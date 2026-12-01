@@ -53,7 +53,7 @@ Teams and SSO, billing and subscriptions, RAG or file search, image generation, 
 
 ### Current status
 
-The MVP scaffold is implemented in this repository: Next.js app, auth, admin control plane, invite-only signup, streaming chat, image attachments, context limits, and per-model thinking controls. CI, unit tests, Docker Compose, and the production Dockerfile are in place. Screenshots, rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The MVP scaffold is implemented in this repository: Next.js app, auth, admin control plane, invite-only signup, streaming chat, image attachments, context limits, and per-model thinking controls. Unit tests, Docker Compose, and the production Dockerfile are in place. The CI workflow is prepared and needs to be published with a token that has `workflow` scope. Screenshots, rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
