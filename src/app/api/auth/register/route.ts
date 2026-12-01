@@ -13,12 +13,13 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    const input = await parseJsonBody(request, registerSchema);
     const settings = await getSettings();
 
     if (!settings.invitesEnabled) {
       throw new ApiError(403, "Account creation is currently invite-only and disabled");
     }
+
+    const input = await parseJsonBody(request, registerSchema);
 
     const tokenHash = hashInviteToken(input.inviteToken);
     const db = getDb();

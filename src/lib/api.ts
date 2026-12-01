@@ -11,11 +11,46 @@ export class ApiError extends Error {
   }
 }
 
+const MAX_JSON_BYTES = 1024 * 1024;
+
+async function readJsonText(request: Request) {
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > MAX_JSON_BYTES) {
+    throw new ApiError(413, "The request body is too large");
+  }
+
+  const reader = request.body?.getReader();
+  if (!reader) throw new ApiError(400, "Request body must be valid JSON");
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_JSON_BYTES) {
+      await reader.cancel();
+      throw new ApiError(413, "The request body is too large");
+    }
+    chunks.push(value);
+  }
+
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(body);
+}
+
 export async function parseJsonBody<T>(request: Request, schema: ZodType<T>): Promise<T> {
   let payload: unknown;
   try {
-    payload = await request.json();
-  } catch {
+    payload = JSON.parse(await readJsonText(request));
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError(400, "Request body must be valid JSON");
   }
 

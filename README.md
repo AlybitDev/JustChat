@@ -129,7 +129,7 @@ Disabling invite links blocks new signups without deleting existing accounts.
 
 Requirements: Node.js current LTS, pnpm, and PostgreSQL 16+ (or Docker for the database).
 
-Generate `AUTH_SECRET`, `ENCRYPTION_KEY`, and `POSTGRES_PASSWORD` in `.env` before starting Compose.
+Generate `AUTH_SECRET`, `ENCRYPTION_KEY`, and `POSTGRES_PASSWORD` in `.env` before starting Compose. Generate `ENCRYPTION_KEY` only for a new installation; if your existing `.env` already encrypts provider API keys, preserve that key. Update `DATABASE_URL` too if you change the database password.
 
 ```bash
 corepack enable
