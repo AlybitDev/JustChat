@@ -15,7 +15,7 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 | Checks before review | `pnpm lint`, `pnpm typecheck`, `pnpm test` (and `pnpm build` when relevant) |
 | Merge method | Squash and merge |
 | Automated reviewer | CodeRabbit |
-| Human approval | Required before merge |
+| Merge authority | A human maintainer merges; no auto-merge or automatic approvals |
 | Never | Push to `main`, commit secrets, disable checks to make CI pass |
 
 ## 1. Project overview
@@ -306,7 +306,7 @@ git pull --ff-only
 git switch -c feat/admin-providers
 ```
 
-Use `feat/`, `fix/`, `docs/`, `refactor/`, `test/`, `chore/`, or `ci/` followed by a short slug. Never push directly to `main`.
+Use `feat/`, `fix/`, `docs/`, `refactor/`, `test/`, `chore/`, or `ci/` followed by a short slug. Never push directly to `main`; the initial repository bootstrap commit is the only exception.
 
 ### Commits
 

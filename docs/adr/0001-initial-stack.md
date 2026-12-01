@@ -15,7 +15,7 @@ Use a single Next.js application with:
 - Next.js App Router, React, and strict TypeScript
 - Tailwind CSS and shadcn/ui for the interface
 - PostgreSQL with Drizzle ORM and drizzle-kit migrations
-- Auth.js for authentication and roles
+- Auth.js for authentication, with roles stored in PostgreSQL
 - Vercel AI SDK (`ai` plus provider packages) for streaming and provider abstraction
 - pnpm for package management
 - Vitest, React Testing Library, and Playwright for tests
