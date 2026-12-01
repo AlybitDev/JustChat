@@ -181,7 +181,11 @@ function ProviderForm({
           <p className="text-sm font-medium">Enabled</p>
           <p className="text-muted-foreground text-xs">Disabled providers hide all their models.</p>
         </div>
-        <Switch checked={form.enabled} onCheckedChange={(value) => update("enabled", value)} />
+        <Switch
+          aria-label="Enable provider"
+          checked={form.enabled}
+          onCheckedChange={(value) => update("enabled", value)}
+        />
       </div>
 
       {error ? (
@@ -206,6 +210,16 @@ export function ProvidersManager({ providers }: { providers: ProviderDTO[] }) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ProviderDTO | null>(null);
+
+  function openNew() {
+    setEditing(null);
+    setDialogOpen(true);
+  }
+
+  function closeDialog() {
+    setDialogOpen(false);
+    setEditing(null);
+  }
   const [testingId, setTestingId] = useState<string | null>(null);
 
   async function testProvider(provider: ProviderDTO) {
@@ -270,7 +284,7 @@ export function ProvidersManager({ providers }: { providers: ProviderDTO[] }) {
             the browser.
           </p>
         </div>
-        <Button onClick={() => setDialogOpen(true)}>
+        <Button onClick={openNew}>
           <Plus className="size-4" />
           Add provider
         </Button>
@@ -282,7 +296,7 @@ export function ProvidersManager({ providers }: { providers: ProviderDTO[] }) {
           <p className="text-muted-foreground mx-auto mt-2 max-w-md text-sm">
             Start with your main provider, then add the models people should be able to use.
           </p>
-          <Button className="mt-5" onClick={() => setDialogOpen(true)}>
+          <Button className="mt-5" onClick={openNew}>
             <Plus className="size-4" />
             Add your first provider
           </Button>
@@ -361,9 +375,9 @@ export function ProvidersManager({ providers }: { providers: ProviderDTO[] }) {
           </DialogHeader>
           <ProviderForm
             key={editing?.id ?? "new"}
-            onCancel={() => setDialogOpen(false)}
+            onCancel={closeDialog}
             onSaved={() => {
-              setDialogOpen(false);
+              closeDialog();
               router.refresh();
             }}
             provider={editing}

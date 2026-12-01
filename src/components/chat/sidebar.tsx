@@ -1,9 +1,18 @@
 "use client";
 
-import { ChevronDown, LogOut, Plus, Search, Shield, UserPlus } from "lucide-react";
+import {
+  ChevronDown,
+  LogOut,
+  PanelLeftClose,
+  Plus,
+  Search,
+  Shield,
+  UserPlus,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { signOut } from "next-auth/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -38,6 +47,7 @@ export function Sidebar({
 }) {
   const [query, setQuery] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
+  const inviteButtonRef = useRef<HTMLButtonElement>(null);
 
   const filtered = conversations.filter((conversation) =>
     conversation.title.toLowerCase().includes(query.trim().toLowerCase()),
@@ -57,7 +67,7 @@ export function Sidebar({
           </Link>
           {onClose ? (
             <Button aria-label="Close sidebar" onClick={onClose} size="icon" variant="ghost">
-              <span className="text-lg leading-none">×</span>
+              <X className="size-4" />
             </Button>
           ) : onCollapse ? (
             <Button
@@ -67,7 +77,7 @@ export function Sidebar({
               size="icon"
               variant="ghost"
             >
-              <span className="text-lg leading-none">⟨</span>
+              <PanelLeftClose className="size-4" />
             </Button>
           ) : null}
         </div>
@@ -124,6 +134,7 @@ export function Sidebar({
             <Button
               className="text-sidebar-foreground/80 hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground w-full justify-start"
               onClick={() => setInviteOpen(true)}
+              ref={inviteButtonRef}
               variant="ghost"
             >
               <UserPlus className="size-4" />
@@ -185,7 +196,11 @@ export function Sidebar({
         </div>
       </div>
 
-      <InviteDialog onOpenChange={setInviteOpen} open={inviteOpen} />
+      <InviteDialog
+        onClosed={() => inviteButtonRef.current?.focus()}
+        onOpenChange={setInviteOpen}
+        open={inviteOpen}
+      />
     </>
   );
 }

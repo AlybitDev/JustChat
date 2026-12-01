@@ -173,7 +173,7 @@ export function LandingPage() {
                   Your server. Your database. Your keys.
                 </h2>
                 <p className="text-muted-foreground mt-4 max-w-xl text-sm leading-relaxed">
-                  One Docker Compose stack brings up the app, PostgreSQL, migrations, and encrypted
+                  One Docker Compose stack brings up the app, PostgreSQL, migrations, and persistent
                   image storage. Add your first admin with one command.
                 </p>
                 <div className="mt-7 flex flex-wrap gap-3">

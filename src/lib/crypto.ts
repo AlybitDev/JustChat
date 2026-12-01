@@ -36,7 +36,7 @@ export function encryptSecret(plaintext: string): string {
 
 export function decryptSecret(payload: string): string {
   const [version, ivValue, tagValue, ciphertextValue] = payload.split(":");
-  if (version !== VERSION || !ivValue || !tagValue || !ciphertextValue) {
+  if (version !== VERSION || !ivValue || !tagValue || ciphertextValue === undefined) {
     throw new Error("Unsupported encrypted secret format");
   }
 

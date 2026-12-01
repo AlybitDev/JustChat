@@ -7,7 +7,7 @@ import { getConversation } from "@/lib/chat/service";
 import { getDb } from "@/lib/db";
 import { attachments, conversations, messages } from "@/lib/db/schema";
 import { deleteStoredImage } from "@/lib/storage";
-import { conversationTitleSchema } from "@/lib/validators";
+import { conversationTitleSchema, uuidParamSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
 
@@ -15,10 +15,17 @@ type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
+function parseConversationId(rawId: string) {
+  const parsed = uuidParamSchema.safeParse(rawId);
+  if (!parsed.success) throw new ApiError(404, "Conversation not found");
+  return parsed.data;
+}
+
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const user = await requireUser();
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = parseConversationId(rawId);
     const conversation = await getConversation(user.id, id);
     if (!conversation) throw new ApiError(404, "Conversation not found");
 
@@ -38,7 +45,8 @@ export async function PATCH(request: Request, context: RouteContext) {
 export async function DELETE(_request: Request, context: RouteContext) {
   try {
     const user = await requireUser();
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = parseConversationId(rawId);
     const conversation = await getConversation(user.id, id);
     if (!conversation) throw new ApiError(404, "Conversation not found");
 

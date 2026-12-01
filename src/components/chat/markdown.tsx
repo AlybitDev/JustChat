@@ -5,6 +5,7 @@ import { isValidElement, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 
@@ -20,9 +21,13 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   const text = nodeToText(children).replace(/\n$/, "");
 
   async function copy() {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      toast.error("Could not copy the code");
+    }
   }
 
   return (
@@ -48,6 +53,9 @@ const components: Components = {
     <a href={href} rel="noreferrer" target="_blank">
       {children}
     </a>
+  ),
+  img: ({ alt }) => (
+    <span className="text-muted-foreground text-xs">[Remote image: {alt || "unnamed"}]</span>
   ),
 };
 

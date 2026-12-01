@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-import { ApiError, handleRouteError } from "@/lib/api";
+import { ApiError, handleRouteError, parseUuidParam } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { invites } from "@/lib/db/schema";
@@ -15,7 +15,8 @@ type RouteContext = {
 export async function DELETE(_request: Request, context: RouteContext) {
   try {
     const user = await requireUser();
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = parseUuidParam(rawId, "Invite not found");
     const db = getDb();
     const [invite] = await db.select().from(invites).where(eq(invites.id, id)).limit(1);
 

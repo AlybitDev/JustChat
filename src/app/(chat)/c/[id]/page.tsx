@@ -5,6 +5,7 @@ import { ChatView } from "@/components/chat/chat-view";
 import { requireUserPage } from "@/lib/auth/session";
 import { loadShellData } from "@/lib/chat/page-data";
 import { getConversation, toChatMessages } from "@/lib/chat/service";
+import { uuidParamSchema } from "@/lib/validators";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -12,7 +13,10 @@ type PageProps = {
 
 export default async function ConversationPage({ params }: PageProps) {
   const user = await requireUserPage();
-  const { id } = await params;
+  const { id: rawId } = await params;
+  const parsedId = uuidParamSchema.safeParse(rawId);
+  if (!parsedId.success) notFound();
+  const id = parsedId.data;
   const conversation = await getConversation(user.id, id);
   if (!conversation) notFound();
 

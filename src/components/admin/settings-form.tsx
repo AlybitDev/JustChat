@@ -78,7 +78,11 @@ export function SettingsForm({
               seven days. Turning this off pauses new signups without deleting existing accounts.
             </p>
           </div>
-          <Switch checked={invitesEnabled} onCheckedChange={setInvitesEnabled} />
+          <Switch
+            aria-label="Enable invite links"
+            checked={invitesEnabled}
+            onCheckedChange={setInvitesEnabled}
+          />
         </div>
       </section>
 
@@ -94,7 +98,7 @@ export function SettingsForm({
             <Input
               id="max-context"
               max={1_000_000}
-              min={1000}
+              min={1024}
               onChange={(event) => setMaxContextTokens(Number(event.target.value))}
               required
               type="number"

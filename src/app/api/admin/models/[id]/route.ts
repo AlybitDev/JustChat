@@ -1,11 +1,17 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-import { ApiError, handleRouteError, isUniqueViolation, parseJsonBody } from "@/lib/api";
+import {
+  ApiError,
+  handleRouteError,
+  parseUuidParam,
+  isUniqueViolation,
+  parseJsonBody,
+} from "@/lib/api";
 import { requireAdmin } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { models, providers } from "@/lib/db/schema";
-import { updateModelSchema } from "@/lib/validators";
+import { hasModelContextRoom, updateModelSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
 
@@ -16,7 +22,8 @@ type RouteContext = {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     await requireAdmin();
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = parseUuidParam(rawId, "Model not found");
     const input = await parseJsonBody(request, updateModelSchema);
     const db = getDb();
     const [existing] = await db.select().from(models).where(eq(models.id, id)).limit(1);
@@ -24,8 +31,11 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     const nextContextWindow = input.contextWindow ?? existing.contextWindow;
     const nextMaxOutputTokens = input.maxOutputTokens ?? existing.maxOutputTokens;
-    if (nextMaxOutputTokens >= nextContextWindow) {
-      throw new ApiError(400, "Max output tokens must be smaller than the context window");
+    if (!hasModelContextRoom(nextContextWindow, nextMaxOutputTokens)) {
+      throw new ApiError(
+        400,
+        "Context window must leave room for input, output, and the system reserve",
+      );
     }
 
     if (input.providerId !== undefined) {
@@ -82,7 +92,8 @@ export async function PATCH(request: Request, context: RouteContext) {
 export async function DELETE(_request: Request, context: RouteContext) {
   try {
     await requireAdmin();
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = parseUuidParam(rawId, "Model not found");
     const db = getDb();
     const [existing] = await db.select().from(models).where(eq(models.id, id)).limit(1);
     if (!existing) throw new ApiError(404, "Model not found");

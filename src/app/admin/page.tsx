@@ -15,8 +15,10 @@ import { Button } from "@/components/ui/button";
 import { getAdminStats, listRecentUsers } from "@/lib/admin/queries";
 import { getSettings } from "@/lib/settings";
 import { formatRelativeTime } from "@/lib/utils";
+import { requireAdminPage } from "@/lib/auth/session";
 
 export default async function AdminOverviewPage() {
+  await requireAdminPage();
   const [stats, recentUsers, settings] = await Promise.all([
     getAdminStats(),
     listRecentUsers(5),

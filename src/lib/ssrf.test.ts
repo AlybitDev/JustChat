@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isPrivateIp } from "./ssrf";
+import { assertProviderTransportSecurity, isPrivateIp } from "./ssrf";
 
 describe("private address detection", () => {
   it("rejects loopback, private, link-local, and metadata addresses", () => {
@@ -32,5 +32,13 @@ describe("private address detection", () => {
 
   it("treats invalid values as private", () => {
     expect(isPrivateIp("not-an-ip")).toBe(true);
+  });
+
+  it("requires HTTPS when a provider key is attached", () => {
+    expect(() => assertProviderTransportSecurity("http://127.0.0.1:11434/v1", false)).not.toThrow();
+    expect(() => assertProviderTransportSecurity("http://provider.example.com", true)).toThrow();
+    expect(() =>
+      assertProviderTransportSecurity("https://provider.example.com", true),
+    ).not.toThrow();
   });
 });

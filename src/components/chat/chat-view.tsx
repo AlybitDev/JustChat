@@ -122,10 +122,14 @@ function MessageItem({
   const [copied, setCopied] = useState(false);
 
   async function copy() {
-    await navigator.clipboard.writeText(message.text);
-    setCopied(true);
-    toast.success("Message copied");
-    window.setTimeout(() => setCopied(false), 1500);
+    try {
+      await navigator.clipboard.writeText(message.text);
+      setCopied(true);
+      toast.success("Message copied");
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      toast.error("Could not copy the message");
+    }
   }
 
   if (message.role === "user") {
@@ -312,6 +316,12 @@ export function ChatView({
       });
     }
   }, [isNearBottom, isStreaming, messages]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   function onScroll() {
     const element = scrollRef.current;

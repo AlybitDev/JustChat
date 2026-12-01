@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { encryptSecret, maskSecret } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
 import { providers } from "@/lib/db/schema";
-import { assertSafeProviderUrl } from "@/lib/ssrf";
+import { assertProviderTransportSecurity, assertSafeProviderUrl } from "@/lib/ssrf";
 import { createProviderSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
@@ -32,6 +32,7 @@ export async function POST(request: Request) {
     }
 
     const apiKey = input.apiKey.trim();
+    assertProviderTransportSecurity(baseUrl, Boolean(apiKey));
     const db = getDb();
     const [provider] = await db
       .insert(providers)

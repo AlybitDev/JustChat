@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ZodError, type ZodType } from "zod";
+import { z, ZodError, type ZodType } from "zod";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -40,6 +40,12 @@ export function handleRouteError(error: unknown) {
   const message = error instanceof Error ? error.name : "Unknown error";
   console.error("[api]", message || "Unknown error");
   return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
+}
+
+export function parseUuidParam(value: string, notFoundMessage = "Not found") {
+  const parsed = z.string().uuid().safeParse(value);
+  if (!parsed.success) throw new ApiError(404, notFoundMessage);
+  return parsed.data;
 }
 
 export function requireString(value: string | null | undefined, field: string): string {

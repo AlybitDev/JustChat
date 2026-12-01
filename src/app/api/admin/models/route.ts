@@ -6,7 +6,7 @@ import { ApiError, handleRouteError, isUniqueViolation, parseJsonBody } from "@/
 import { requireAdmin } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { models, providers } from "@/lib/db/schema";
-import { createModelSchema } from "@/lib/validators";
+import { createModelSchema, hasModelContextRoom } from "@/lib/validators";
 
 export const runtime = "nodejs";
 
@@ -23,8 +23,11 @@ export async function POST(request: Request) {
   try {
     await requireAdmin();
     const input = await parseJsonBody(request, createModelSchema);
-    if (input.maxOutputTokens >= input.contextWindow) {
-      throw new ApiError(400, "Max output tokens must be smaller than the context window");
+    if (!hasModelContextRoom(input.contextWindow, input.maxOutputTokens)) {
+      throw new ApiError(
+        400,
+        "Context window must leave room for input, output, and the system reserve",
+      );
     }
 
     const db = getDb();

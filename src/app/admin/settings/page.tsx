@@ -1,7 +1,9 @@
 import { SettingsForm } from "@/components/admin/settings-form";
 import { getSettings } from "@/lib/settings";
+import { requireAdminPage } from "@/lib/auth/session";
 
 export default async function AdminSettingsPage() {
+  await requireAdminPage();
   const settings = await getSettings();
 
   return (

@@ -7,7 +7,7 @@ import { getModelWithProvider } from "@/lib/ai/models";
 import { decryptSecret } from "@/lib/crypto";
 import type { Model, Provider } from "@/lib/db/schema";
 import { getLanguageModel } from "@/lib/providers/registry";
-import { assertSafeProviderUrl } from "@/lib/ssrf";
+import { assertProviderTransportSecurity, assertSafeProviderUrl } from "@/lib/ssrf";
 
 export type ResolvedModel = {
   model: Model;
@@ -33,6 +33,8 @@ export async function resolveModel(modelId: string): Promise<ResolvedModel> {
   if (!apiKey && row.provider.type !== "openai-compatible") {
     throw new ApiError(400, "The provider API key is not configured");
   }
+
+  assertProviderTransportSecurity(row.provider.baseUrl, Boolean(apiKey));
 
   return {
     model: row.model,

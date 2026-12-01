@@ -30,10 +30,11 @@ export function getDb(): Database {
   });
   const db = createDb(client);
 
-  if (process.env.NODE_ENV !== "production") {
-    globalForDb.justchatDb = db;
-    globalForDb.justchatClient = client;
-  }
+  // Next.js can evaluate multiple server bundles in the same process. Cache on
+  // globalThis so production requests reuse one connection pool instead of
+  // leaking a new pool per module instance.
+  globalForDb.justchatDb = db;
+  globalForDb.justchatClient = client;
 
   return db;
 }

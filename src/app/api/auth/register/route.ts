@@ -20,7 +20,6 @@ export async function POST(request: Request) {
       throw new ApiError(403, "Account creation is currently invite-only and disabled");
     }
 
-    const passwordHash = await hashPassword(input.password);
     const tokenHash = hashInviteToken(input.inviteToken);
     const db = getDb();
 
@@ -35,6 +34,8 @@ export async function POST(request: Request) {
       if (!invite || invite.expiresAt.getTime() <= Date.now()) {
         throw new ApiError(400, "This invite link is invalid or has expired");
       }
+
+      const passwordHash = await hashPassword(input.password);
 
       const [existing] = await tx
         .select({ id: users.id })

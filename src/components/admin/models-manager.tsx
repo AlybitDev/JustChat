@@ -235,6 +235,7 @@ function ModelForm({
             <p className="text-muted-foreground text-xs">Allow image attachments for this model.</p>
           </div>
           <Switch
+            aria-label="Enable vision"
             checked={form.supportsVision}
             onCheckedChange={(value) => update("supportsVision", value)}
           />
@@ -247,6 +248,7 @@ function ModelForm({
             </p>
           </div>
           <Switch
+            aria-label="Enable deep thinking"
             checked={form.supportsDeepThinking}
             onCheckedChange={(value) => update("supportsDeepThinking", value)}
           />
@@ -256,7 +258,11 @@ function ModelForm({
             <p className="text-sm font-medium">Enabled</p>
             <p className="text-muted-foreground text-xs">Disabled models are hidden from users.</p>
           </div>
-          <Switch checked={form.enabled} onCheckedChange={(value) => update("enabled", value)} />
+          <Switch
+            aria-label="Enable model"
+            checked={form.enabled}
+            onCheckedChange={(value) => update("enabled", value)}
+          />
         </div>
         <div className="border-border flex items-center justify-between gap-4 border-t py-1 pt-3">
           <div>
@@ -266,6 +272,7 @@ function ModelForm({
             </p>
           </div>
           <Switch
+            aria-label="Use as default model"
             checked={form.isDefault}
             onCheckedChange={(value) => update("isDefault", value)}
           />
@@ -312,6 +319,16 @@ export function ModelsManager({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ModelDTO | null>(null);
 
+  function openNew() {
+    setEditing(null);
+    setDialogOpen(true);
+  }
+
+  function closeDialog() {
+    setDialogOpen(false);
+    setEditing(null);
+  }
+
   async function removeModel(model: ModelDTO) {
     if (!window.confirm(`Delete “${model.displayName}” from the catalogue?`)) return;
 
@@ -339,7 +356,7 @@ export function ModelsManager({
             and fast/deep thinking effort.
           </p>
         </div>
-        <Button disabled={providers.length === 0} onClick={() => setDialogOpen(true)}>
+        <Button disabled={providers.length === 0} onClick={openNew}>
           <Plus className="size-4" />
           Add model
         </Button>
@@ -361,7 +378,7 @@ export function ModelsManager({
           <p className="text-muted-foreground mx-auto mt-2 max-w-md text-sm">
             Add the provider model IDs your people should be able to chat with.
           </p>
-          <Button className="mt-5" onClick={() => setDialogOpen(true)}>
+          <Button className="mt-5" onClick={openNew}>
             <Plus className="size-4" />
             Add your first model
           </Button>
@@ -442,9 +459,9 @@ export function ModelsManager({
           <ModelForm
             key={editing?.id ?? "new"}
             model={editing}
-            onCancel={() => setDialogOpen(false)}
+            onCancel={closeDialog}
             onSaved={() => {
-              setDialogOpen(false);
+              closeDialog();
               router.refresh();
             }}
             providers={providers}

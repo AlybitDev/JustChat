@@ -1,12 +1,18 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-import { ApiError, handleRouteError, isUniqueViolation, parseJsonBody } from "@/lib/api";
+import {
+  ApiError,
+  handleRouteError,
+  parseUuidParam,
+  isUniqueViolation,
+  parseJsonBody,
+} from "@/lib/api";
 import { requireAdmin } from "@/lib/auth/session";
 import { encryptSecret, maskSecret } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
 import { providers } from "@/lib/db/schema";
-import { assertSafeProviderUrl } from "@/lib/ssrf";
+import { assertProviderTransportSecurity, assertSafeProviderUrl } from "@/lib/ssrf";
 import { updateProviderSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
@@ -18,7 +24,8 @@ type RouteContext = {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     await requireAdmin();
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = parseUuidParam(rawId, "Provider not found");
     const input = await parseJsonBody(request, updateProviderSchema);
     const db = getDb();
     const [existing] = await db.select().from(providers).where(eq(providers.id, id)).limit(1);
@@ -34,6 +41,10 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     const apiKey = input.apiKey?.trim();
+    assertProviderTransportSecurity(
+      nextBaseUrl,
+      Boolean(apiKey) || existing.apiKeyHint !== "No key",
+    );
     const updates: Partial<typeof providers.$inferInsert> = {
       updatedAt: new Date(),
     };
@@ -63,7 +74,8 @@ export async function PATCH(request: Request, context: RouteContext) {
 export async function DELETE(_request: Request, context: RouteContext) {
   try {
     await requireAdmin();
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = parseUuidParam(rawId, "Provider not found");
     const db = getDb();
     const [existing] = await db.select().from(providers).where(eq(providers.id, id)).limit(1);
     if (!existing) throw new ApiError(404, "Provider not found");

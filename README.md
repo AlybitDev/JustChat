@@ -66,14 +66,15 @@ The admin panel controls:
 ## Quick start with Docker Compose
 
 ```bash
-cp .env.example .env
+[ -f .env ] || cp .env.example .env
 ```
 
-Generate the two required secrets and put them in `.env`:
+Generate the required secrets and put them in `.env`:
 
 ```bash
 openssl rand -base64 32   # AUTH_SECRET
 openssl rand -base64 32   # ENCRYPTION_KEY
+openssl rand -hex 24   # POSTGRES_PASSWORD
 ```
 
 Then start the stack:
@@ -85,7 +86,7 @@ docker compose exec -it app node scripts/create-admin.mjs
 
 Open [http://localhost:3000](http://localhost:3000) and sign in with the admin you just created.
 
-For a public deployment, set `AUTH_URL` to the real HTTPS URL and change `POSTGRES_PASSWORD`. The app refuses to start if `AUTH_SECRET` or `ENCRYPTION_KEY` is missing.
+For a public deployment, set `AUTH_URL` to the real HTTPS URL and change `POSTGRES_PASSWORD`. The app refuses to start if `AUTH_SECRET` or `ENCRYPTION_KEY` is missing, or if `POSTGRES_PASSWORD` is still the default.
 
 The app container runs database migrations on startup. PostgreSQL data and uploaded images are kept in named Docker volumes.
 
@@ -115,7 +116,7 @@ Requirements: Node.js current LTS, pnpm, and PostgreSQL 16+ (or Docker for the d
 ```bash
 corepack enable
 pnpm install
-cp .env.example .env
+[ -f .env ] || cp .env.example .env
 docker compose up -d db
 pnpm db:migrate
 pnpm admin:create
@@ -142,6 +143,7 @@ pnpm build
 | `ENCRYPTION_KEY`                       | Yes         | 32-byte base64 key for encrypting provider API keys.                                 |
 | `ALLOW_PRIVATE_PROVIDER_URLS`          | No          | Allow private/loopback provider URLs for local Ollama. Default `false`.              |
 | `UPLOAD_DIR`                           | No          | Image storage directory. Default `./data/uploads`; Compose uses `/app/data/uploads`. |
+| `MAX_USER_STORAGE_MB`                  | No          | Per-user image storage cap. Default `1024` MB.                                       |
 | `NEXT_TELEMETRY_DISABLED`              | No          | Set to `1` to keep Next.js telemetry off.                                            |
 | `POSTGRES_PASSWORD`                    | Compose     | Password for the bundled PostgreSQL service.                                         |
 | `APP_PORT`                             | Compose     | Host port for the app. Default `3000`.                                               |

@@ -211,7 +211,7 @@ Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter 
 - Load conversation history on the server by conversation ID and authenticated user. Never trust client-supplied history or system prompts.
 - Enforce the configured input and attachment limits before saving a user message. Trim old context deliberately, send the trimming metadata in headers, and tell the user when trimming happens.
 - Only include images from the latest user message in the model context; older images are omitted, or represented as a text placeholder when a message has no text.
-- Reject image attachments for models without vision support and enforce the admin image cap on both upload and chat.
+- Reject image attachments for models without vision support and enforce the admin image cap, pending-image cap, and per-user storage cap on upload and chat.
 - Render model output as markdown with sanitization. Disable raw HTML unless a reviewed sanitizer is in place. Code blocks must be escaped and copyable.
 - Record token usage when the provider returns it. Do not silently estimate usage in v1.
 - Do not log full prompts or completions by default. Log provider, model, latency, status, and error type.
@@ -232,7 +232,7 @@ Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter 
 ```bash
 corepack enable
 pnpm install
-cp .env.example .env
+[ -f .env ] || cp .env.example .env
 docker compose up -d db
 pnpm db:migrate
 pnpm admin:create
@@ -278,6 +278,7 @@ Playwright end-to-end tests are planned but not implemented yet.
 | `AUTH_TRUST_HOST`                      | Self-hosted | Set `true` when running behind a reverse proxy or on a non-Vercel host.                  |
 | `ENCRYPTION_KEY`                       | Yes         | 32-byte base64 key for provider key encryption.                                          |
 | `UPLOAD_DIR`                           | No          | Image storage directory. Defaults to `./data/uploads`; Compose uses `/app/data/uploads`. |
+| `MAX_USER_STORAGE_MB`                  | No          | Per-user image storage cap. Default `1024` MB.                                           |
 | `NEXT_TELEMETRY_DISABLED`              | No          | Set to `1` to keep Next.js telemetry off.                                                |
 | `POSTGRES_PASSWORD`                    | Compose     | Password for the bundled PostgreSQL service.                                             |
 | `APP_PORT`                             | Compose     | Host port for the app. Default `3000`.                                                   |

@@ -67,6 +67,7 @@ export async function POST(request: Request) {
     let userMessageId: string | null = null;
     let latestUserMessageId: string;
     let conversationId: string;
+    let previousAssistantId: string | null = null;
 
     if (input.regenerate) {
       if (!conversation) throw new ApiError(400, "Open a conversation before regenerating");
@@ -79,6 +80,10 @@ export async function POST(request: Request) {
 
       const lastUser = [...existingRows].reverse().find(({ message }) => message.role === "user");
       if (!lastUser) throw new ApiError(400, "There is no user message to regenerate from");
+      const hasImages = lastUser.message.parts.some((part) => part.type === "image");
+      if (hasImages && !resolved.model.supportsVision) {
+        throw new ApiError(400, "This model cannot read images");
+      }
       if (estimatePartsTokens(lastUser.message.parts, true) > preliminaryContextLimit) {
         throw new ApiError(
           400,
@@ -86,7 +91,7 @@ export async function POST(request: Request) {
         );
       }
 
-      await db.delete(messages).where(eq(messages.id, last.message.id));
+      previousAssistantId = last.message.id;
       conversationId = conversation.id;
       latestUserMessageId = lastUser.message.id;
     } else {
@@ -191,7 +196,9 @@ export async function POST(request: Request) {
 
     await touchConversation(conversationId, resolved.model.id);
 
-    const rows = await loadMessages(conversationId);
+    const rows = (await loadMessages(conversationId)).filter(
+      (row) => !previousAssistantId || row.message.id !== previousAssistantId,
+    );
     const context = await buildChatContext({
       rows,
       latestUserMessageId,
@@ -225,7 +232,7 @@ export async function POST(request: Request) {
 
     const persistAssistant = async () => {
       if (saved) return;
-      saved = true;
+
       await addMessage({
         id: assistantMessageId,
         conversationId,
@@ -239,7 +246,28 @@ export async function POST(request: Request) {
         inputTokens: usage?.inputTokens ?? null,
         outputTokens: usage?.outputTokens ?? null,
       });
-      await touchConversation(conversationId, resolved.model.id);
+      saved = true;
+
+      try {
+        await touchConversation(conversationId, resolved.model.id);
+      } catch (touchError) {
+        console.error(
+          "[chat] failed to touch conversation",
+          touchError instanceof Error ? touchError.name : "unknown error",
+        );
+      }
+
+      if (previousAssistantId) {
+        try {
+          const idToDelete = finalStatus === "error" ? assistantMessageId : previousAssistantId;
+          await db.delete(messages).where(eq(messages.id, idToDelete));
+        } catch (deleteError) {
+          console.error(
+            "[chat] failed to replace previous assistant message",
+            deleteError instanceof Error ? deleteError.name : "unknown error",
+          );
+        }
+      }
     };
 
     const stream = new ReadableStream<Uint8Array>({

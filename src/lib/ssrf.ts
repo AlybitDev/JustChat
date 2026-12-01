@@ -47,6 +47,19 @@ export function isPrivateIp(ip: string) {
   return true;
 }
 
+export function assertProviderTransportSecurity(baseUrl: string | null, hasApiKey: boolean) {
+  if (!hasApiKey || !baseUrl) return;
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    throw new ApiError(400, "Provider base URL must be a valid URL");
+  }
+  if (url.protocol !== "https:") {
+    throw new ApiError(400, "Provider API keys require an HTTPS base URL");
+  }
+}
+
 function shouldAllowPrivateUrls() {
   return process.env.ALLOW_PRIVATE_PROVIDER_URLS === "true";
 }

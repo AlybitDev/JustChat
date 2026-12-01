@@ -16,6 +16,11 @@ describe("provider secret encryption", () => {
     expect(decryptSecret(encrypted)).toBe("provider-test-secret-1234");
   });
 
+  it("round-trips an empty key for keyless local providers", () => {
+    const encrypted = encryptSecret("");
+    expect(decryptSecret(encrypted)).toBe("");
+  });
+
   it("uses a fresh IV for every encryption", () => {
     expect(encryptSecret("same")).not.toBe(encryptSecret("same"));
   });

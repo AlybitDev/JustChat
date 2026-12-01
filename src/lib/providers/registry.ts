@@ -8,7 +8,8 @@ import type { LanguageModel } from "ai";
 
 import { ApiError } from "@/lib/api";
 import type { Provider } from "@/lib/db/schema";
-import { assertSafeProviderUrl } from "@/lib/ssrf";
+import { assertProviderTransportSecurity, assertSafeProviderUrl } from "@/lib/ssrf";
+import { safeProviderFetch } from "@/lib/providers/safe-fetch";
 
 const DEFAULT_BASE_URLS = {
   openai: "https://api.openai.com/v1",
@@ -26,16 +27,17 @@ export function getLanguageModel(
 
   switch (provider.type) {
     case "openai":
-      return createOpenAI({ apiKey, baseURL })(providerModelId);
+      return createOpenAI({ apiKey, baseURL, fetch: safeProviderFetch })(providerModelId);
     case "anthropic":
-      return createAnthropic({ apiKey, baseURL })(providerModelId);
+      return createAnthropic({ apiKey, baseURL, fetch: safeProviderFetch })(providerModelId);
     case "google":
-      return createGoogle({ apiKey, baseURL })(providerModelId);
+      return createGoogle({ apiKey, baseURL, fetch: safeProviderFetch })(providerModelId);
     case "openrouter":
       return createOpenAICompatible({
         name: "openrouter",
         apiKey,
         baseURL: baseURL || DEFAULT_BASE_URLS.openrouter,
+        fetch: safeProviderFetch,
         headers: {
           "HTTP-Referer": process.env.AUTH_URL || "http://localhost:3000",
           "X-Title": "JustChat",
@@ -49,6 +51,7 @@ export function getLanguageModel(
         name: "openaiCompatible",
         apiKey: apiKey || "not-required",
         baseURL,
+        fetch: safeProviderFetch,
       })(providerModelId);
     default:
       throw new ApiError(400, "Unsupported provider type");
@@ -75,6 +78,8 @@ export async function testProviderConnection(
   provider: Provider,
   apiKey: string,
 ): Promise<ProviderTestResult> {
+  assertProviderTransportSecurity(provider.baseUrl, Boolean(apiKey));
+
   const startedAt = Date.now();
   const baseUrl =
     provider.baseUrl || DEFAULT_BASE_URLS[provider.type as keyof typeof DEFAULT_BASE_URLS] || null;
@@ -118,9 +123,8 @@ export async function testProviderConnection(
   }
 
   try {
-    const response = await fetch(url, {
+    const response = await safeProviderFetch(url, {
       headers,
-      redirect: "error",
       signal: AbortSignal.timeout(10_000),
     });
 

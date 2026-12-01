@@ -22,44 +22,64 @@ export const providerTypeSchema = z.enum([
 
 export const thinkingEffortSchema = z.enum(["minimal", "low", "medium", "high", "max"]);
 
-const providerBaseSchema = z.object({
+const providerFields = {
   name: z.string().trim().min(1, "Enter a provider name").max(80),
   type: providerTypeSchema,
-  baseUrl: z.string().trim().max(500).optional().default(""),
-  apiKey: z.string().max(500).optional().default(""),
-  enabled: z.boolean().optional().default(true),
+  baseUrl: z.string().trim().max(500),
+  apiKey: z.string().max(500),
+  enabled: z.boolean(),
+};
+
+export const createProviderSchema = z.object({
+  ...providerFields,
+  baseUrl: providerFields.baseUrl.optional().default(""),
+  apiKey: providerFields.apiKey.optional().default(""),
+  enabled: providerFields.enabled.optional().default(true),
 });
 
-export const createProviderSchema = providerBaseSchema;
-export const updateProviderSchema = providerBaseSchema.partial().extend({
-  apiKey: z.string().max(500).optional(),
-});
+export const updateProviderSchema = z.object(providerFields).partial();
 
 export const providerTestSchema = z.object({
   id: z.string().uuid(),
 });
 
-const modelBaseSchema = z.object({
+const modelFields = {
   providerId: z.string().uuid(),
   providerModelId: z.string().trim().min(1, "Enter the provider model ID").max(200),
   displayName: z.string().trim().min(1, "Enter a display name").max(120),
   contextWindow: z.coerce.number().int().min(2048).max(2_000_000),
   maxOutputTokens: z.coerce.number().int().min(128).max(200_000),
-  supportsVision: z.boolean().optional().default(false),
-  supportsDeepThinking: z.boolean().optional().default(false),
-  fastThinkingEffort: thinkingEffortSchema.optional().default("low"),
-  deepThinkingEffort: thinkingEffortSchema.optional().default("high"),
-  enabled: z.boolean().optional().default(true),
-  isDefault: z.boolean().optional().default(false),
-  sortOrder: z.coerce.number().int().min(0).max(10000).optional().default(0),
+  supportsVision: z.boolean(),
+  supportsDeepThinking: z.boolean(),
+  fastThinkingEffort: thinkingEffortSchema,
+  deepThinkingEffort: thinkingEffortSchema,
+  enabled: z.boolean(),
+  isDefault: z.boolean(),
+  sortOrder: z.coerce.number().int().min(0).max(10000),
+};
+
+export const createModelSchema = z.object({
+  ...modelFields,
+  supportsVision: modelFields.supportsVision.optional().default(false),
+  supportsDeepThinking: modelFields.supportsDeepThinking.optional().default(false),
+  fastThinkingEffort: modelFields.fastThinkingEffort.optional().default("low"),
+  deepThinkingEffort: modelFields.deepThinkingEffort.optional().default("high"),
+  enabled: modelFields.enabled.optional().default(true),
+  isDefault: modelFields.isDefault.optional().default(false),
+  sortOrder: modelFields.sortOrder.optional().default(0),
 });
 
-export const createModelSchema = modelBaseSchema;
-export const updateModelSchema = modelBaseSchema.partial();
+export const updateModelSchema = z.object(modelFields).partial();
+
+export const MODEL_CONTEXT_RESERVE = 1280;
+
+export function hasModelContextRoom(contextWindow: number, maxOutputTokens: number) {
+  return contextWindow >= maxOutputTokens + MODEL_CONTEXT_RESERVE;
+}
 
 export const settingsSchema = z.object({
   invitesEnabled: z.boolean(),
-  maxContextTokens: z.coerce.number().int().min(1000).max(1_000_000),
+  maxContextTokens: z.coerce.number().int().min(1024).max(1_000_000),
   maxImagesPerMessage: z.coerce.number().int().min(0).max(20),
 });
 
@@ -75,6 +95,8 @@ export const chatSchema = z.object({
 export const conversationTitleSchema = z.object({
   title: z.string().trim().min(1, "Enter a title").max(120),
 });
+
+export const uuidParamSchema = z.string().uuid();
 
 export const messagePartSchema = z.discriminatedUnion("type", [
   z.object({

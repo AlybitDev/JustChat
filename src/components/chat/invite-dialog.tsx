@@ -20,9 +20,11 @@ import type { CreatedInvite, InviteInfo } from "@/types/chat";
 export function InviteDialog({
   open,
   onOpenChange,
+  onClosed,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onClosed?: () => void;
 }) {
   const [invites, setInvites] = useState<InviteInfo[]>([]);
   const [created, setCreated] = useState<CreatedInvite | null>(null);
@@ -88,10 +90,14 @@ export function InviteDialog({
 
   async function copyLink() {
     if (!created) return;
-    await navigator.clipboard.writeText(created.url);
-    setCopied(true);
-    toast.success("Link copied");
-    window.setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(created.url);
+      setCopied(true);
+      toast.success("Link copied");
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Could not copy the invite link");
+    }
   }
 
   async function revoke(id: string) {
@@ -112,7 +118,13 @@ export function InviteDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent
+        className="max-w-xl"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onClosed?.();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Invite people</DialogTitle>
           <DialogDescription>
