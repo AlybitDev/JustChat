@@ -7,7 +7,6 @@ node_modules/
 .next/
 out/
 .vercel
-next-env.d.ts
 
 # Production builds
 build/
@@ -17,6 +16,10 @@ dist/
 .env
 .env.*
 !.env.example
+
+# Local data (uploads, sqlite experiments)
+data/
+.pnpm-store/
 
 # Tests and coverage
 coverage/

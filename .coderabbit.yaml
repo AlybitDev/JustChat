@@ -56,12 +56,27 @@ reviews:
         the boundary, ownership checks for conversation and message IDs, rate
         limiting, and safe error responses. Flag secrets or prompt content in
         logs and responses.
-    - path: "src/lib/{auth,authorization}.ts"
+    - path: "src/lib/auth.ts"
+      instructions: |
+        Check that authentication is server-side, credentials are validated with
+        Zod, password hashes are never logged, and session data does not grant
+        admin access without a fresh database check.
+    - path: "src/lib/auth/session.ts"
       instructions: |
         Check that admin authorization is enforced server-side and does not rely
-        on middleware alone or on a client-supplied role. Look for privilege
-        escalation, unsafe admin bootstrap, and missing last-admin protection.
-    - path: "src/db/**"
+        on a client-supplied role. Look for privilege escalation, unsafe admin
+        bootstrap, and missing last-admin protection.
+    - path: "src/lib/ssrf.ts"
+      instructions: |
+        Check DNS and IP validation for loopback, private, link-local, and cloud
+        metadata addresses. Flag redirects or URL parsing paths that could bypass
+        the private-URL guard.
+    - path: "src/lib/storage.ts"
+      instructions: |
+        Check path traversal protection, upload type/size enforcement, and that
+        stored files are only served to their owner. Flag any public directory
+        exposure or unvalidated storage key.
+    - path: "src/lib/db/**"
       instructions: |
         Review migrations for data loss, locking, and rollback safety. Require
         indexes for foreign keys and frequent filters, unique constraints for

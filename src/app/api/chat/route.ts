@@ -1,0 +1,361 @@
+import { randomUUID } from "node:crypto";
+
+import { streamText, type LanguageModelUsage } from "ai";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+
+import { buildChatContext, SYSTEM_PROMPT } from "@/lib/ai/context";
+import { buildReasoningProviderOptions, minimumOutputTokensForThinking } from "@/lib/ai/reasoning";
+import { resolveModel } from "@/lib/ai/resolve-model";
+import {
+  estimatePartsTokens,
+  estimateTextTokens,
+  getContextLimit,
+  IMAGE_TOKEN_ESTIMATE,
+} from "@/lib/ai/tokens";
+import { ApiError, handleRouteError, parseJsonBody } from "@/lib/api";
+import { requireUser } from "@/lib/auth/session";
+import {
+  addMessage,
+  createConversation,
+  getConversation,
+  loadMessages,
+  titleFromMessage,
+  touchConversation,
+} from "@/lib/chat/service";
+import { getDb } from "@/lib/db";
+import { attachments, messages, type MessagePart } from "@/lib/db/schema";
+import { getSettings } from "@/lib/settings";
+import { deleteStoredImage } from "@/lib/storage";
+import { chatSchema, MAX_STORED_TEXT_LENGTH } from "@/lib/validators";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+export async function POST(request: Request) {
+  try {
+    const user = await requireUser();
+    const input = await parseJsonBody(request, chatSchema);
+    const settings = await getSettings();
+    const resolved = await resolveModel(input.modelId);
+
+    if (input.thinkingMode === "deep" && !resolved.model.supportsDeepThinking) {
+      throw new ApiError(400, "Deep thinking is not enabled for this model");
+    }
+
+    const effectiveMaxOutputTokens = minimumOutputTokensForThinking(
+      resolved.provider.type,
+      input.thinkingMode,
+      resolved.model.supportsDeepThinking,
+      resolved.model.deepThinkingEffort,
+      resolved.model.maxOutputTokens,
+    );
+    const effectiveModel = { ...resolved.model, maxOutputTokens: effectiveMaxOutputTokens };
+    const preliminaryContextLimit = getContextLimit({
+      maxContextTokens: settings.maxContextTokens,
+      modelContextWindow: effectiveModel.contextWindow,
+      maxOutputTokens: effectiveModel.maxOutputTokens,
+    });
+
+    const db = getDb();
+    let conversation = input.conversationId
+      ? await getConversation(user.id, input.conversationId)
+      : null;
+
+    if (input.conversationId && !conversation) {
+      throw new ApiError(404, "Conversation not found");
+    }
+
+    let userMessageId: string | null = null;
+    let latestUserMessageId: string;
+    let conversationId: string;
+    let previousAssistantId: string | null = null;
+
+    if (input.regenerate) {
+      if (!conversation) throw new ApiError(400, "Open a conversation before regenerating");
+
+      const existingRows = await loadMessages(conversation.id);
+      const last = existingRows.at(-1);
+      if (!last || last.message.role !== "assistant") {
+        throw new ApiError(400, "There is no assistant response to regenerate");
+      }
+
+      const lastUser = [...existingRows].reverse().find(({ message }) => message.role === "user");
+      if (!lastUser) throw new ApiError(400, "There is no user message to regenerate from");
+      const hasImages = lastUser.message.parts.some((part) => part.type === "image");
+      if (hasImages && !resolved.model.supportsVision) {
+        throw new ApiError(400, "This model cannot read images");
+      }
+      if (estimatePartsTokens(lastUser.message.parts, true) > preliminaryContextLimit) {
+        throw new ApiError(
+          400,
+          "The original message is larger than the current context limit. Ask an admin to raise it.",
+        );
+      }
+
+      previousAssistantId = last.message.id;
+      conversationId = conversation.id;
+      latestUserMessageId = lastUser.message.id;
+    } else {
+      const content = input.content.trim();
+      if (!content && input.attachmentIds.length === 0) {
+        throw new ApiError(400, "Enter a message or attach an image");
+      }
+
+      if (input.attachmentIds.length > settings.maxImagesPerMessage) {
+        throw new ApiError(
+          400,
+          `This deployment allows at most ${settings.maxImagesPerMessage} images per message`,
+        );
+      }
+
+      if (input.attachmentIds.length > 0 && !resolved.model.supportsVision) {
+        throw new ApiError(400, "This model cannot read images");
+      }
+
+      const attachmentRows =
+        input.attachmentIds.length > 0
+          ? await db
+              .select()
+              .from(attachments)
+              .where(
+                and(
+                  inArray(attachments.id, input.attachmentIds),
+                  eq(attachments.userId, user.id),
+                  isNull(attachments.messageId),
+                ),
+              )
+          : [];
+
+      if (attachmentRows.length !== input.attachmentIds.length) {
+        throw new ApiError(400, "One or more attachments are no longer available");
+      }
+
+      const latestMessageTokens =
+        estimateTextTokens(content) + attachmentRows.length * IMAGE_TOKEN_ESTIMATE;
+      if (latestMessageTokens > preliminaryContextLimit) {
+        throw new ApiError(
+          400,
+          "This message is larger than the configured context limit. Shorten it or ask an admin to raise the limit.",
+        );
+      }
+
+      const parts: MessagePart[] = [];
+      if (content) parts.push({ type: "text", text: content });
+      for (const attachment of attachmentRows) {
+        parts.push({
+          type: "image",
+          attachmentId: attachment.id,
+          mimeType: attachment.mimeType,
+          filename: attachment.filename,
+        });
+      }
+
+      if (!conversation) {
+        conversation = await createConversation({
+          userId: user.id,
+          modelId: resolved.model.id,
+          title: titleFromMessage(content),
+        });
+      }
+
+      const saved = await addMessage({
+        conversationId: conversation.id,
+        role: "user",
+        parts,
+        text: content,
+        modelId: resolved.model.id,
+        modelLabel: resolved.model.displayName,
+        thinkingMode: input.thinkingMode,
+      });
+
+      if (attachmentRows.length > 0) {
+        const linked = await db
+          .update(attachments)
+          .set({ messageId: saved.id })
+          .where(
+            and(
+              inArray(
+                attachments.id,
+                attachmentRows.map((attachment) => attachment.id),
+              ),
+              eq(attachments.userId, user.id),
+              isNull(attachments.messageId),
+            ),
+          )
+          .returning({ id: attachments.id });
+
+        if (linked.length !== attachmentRows.length) {
+          const linkedIds = new Set(linked.map((attachment) => attachment.id));
+          await db.delete(messages).where(eq(messages.id, saved.id));
+          await Promise.all(
+            attachmentRows
+              .filter((attachment) => linkedIds.has(attachment.id))
+              .map((attachment) => deleteStoredImage(attachment.storageKey)),
+          );
+          throw new ApiError(409, "Some attachments were already used. Please upload them again.");
+        }
+      }
+
+      userMessageId = saved.id;
+      latestUserMessageId = saved.id;
+      conversationId = conversation.id;
+    }
+
+    await touchConversation(conversationId, resolved.model.id);
+
+    const rows = (await loadMessages(conversationId)).filter(
+      (row) => !previousAssistantId || row.message.id !== previousAssistantId,
+    );
+    const context = await buildChatContext({
+      rows,
+      latestUserMessageId,
+      maxContextTokens: settings.maxContextTokens,
+      model: effectiveModel,
+    });
+
+    const providerOptions = buildReasoningProviderOptions({
+      providerType: resolved.provider.type,
+      thinkingMode: input.thinkingMode,
+      supportsDeepThinking: resolved.model.supportsDeepThinking,
+      fastThinkingEffort: resolved.model.fastThinkingEffort,
+      deepThinkingEffort: resolved.model.deepThinkingEffort,
+      maxOutputTokens: effectiveMaxOutputTokens,
+    });
+
+    const assistantMessageId = randomUUID();
+    const result = streamText({
+      model: resolved.languageModel,
+      system: SYSTEM_PROMPT,
+      messages: context.messages,
+      maxOutputTokens: effectiveMaxOutputTokens,
+      providerOptions: providerOptions as never,
+      abortSignal: request.signal,
+    });
+
+    let fullText = "";
+    let finalStatus: "complete" | "stopped" | "error" = "complete";
+    let usage: LanguageModelUsage | undefined;
+    let saved = false;
+
+    const persistAssistant = async () => {
+      if (saved) return;
+
+      const truncated = fullText.length > MAX_STORED_TEXT_LENGTH;
+      const storedText = truncated
+        ? `${fullText.slice(0, MAX_STORED_TEXT_LENGTH - 60)}\n\n[Response truncated at the storage limit.]`
+        : fullText;
+      const storedStatus = truncated ? "stopped" : finalStatus;
+
+      await addMessage({
+        id: assistantMessageId,
+        conversationId,
+        role: "assistant",
+        parts: [{ type: "text", text: storedText }],
+        text: storedText,
+        modelId: resolved.model.id,
+        modelLabel: resolved.model.displayName,
+        thinkingMode: input.thinkingMode,
+        status: storedStatus,
+        inputTokens: usage?.inputTokens ?? null,
+        outputTokens: usage?.outputTokens ?? null,
+      });
+      saved = true;
+
+      try {
+        await touchConversation(conversationId, resolved.model.id);
+      } catch (touchError) {
+        console.error(
+          "[chat] failed to touch conversation",
+          touchError instanceof Error ? touchError.name : "unknown error",
+        );
+      }
+
+      if (previousAssistantId) {
+        try {
+          const idToDelete = finalStatus === "error" ? assistantMessageId : previousAssistantId;
+          await db.delete(messages).where(eq(messages.id, idToDelete));
+        } catch (deleteError) {
+          console.error(
+            "[chat] failed to replace previous assistant message",
+            deleteError instanceof Error ? deleteError.name : "unknown error",
+          );
+        }
+      }
+    };
+
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const encoder = new TextEncoder();
+
+        try {
+          for await (const chunk of result.textStream) {
+            fullText += chunk;
+            controller.enqueue(encoder.encode(chunk));
+          }
+
+          usage = await result.usage;
+
+          if (!fullText.trim()) {
+            finalStatus = "error";
+            fullText = "The model returned an empty response. Please try again.";
+            controller.enqueue(encoder.encode(fullText));
+          }
+
+          await persistAssistant();
+          controller.close();
+        } catch (error) {
+          finalStatus = request.signal.aborted ? "stopped" : "error";
+
+          if (finalStatus === "error") {
+            const suffix = fullText
+              ? "\n\nThe response was interrupted. Please try again."
+              : "The model could not generate a response. Please try again.";
+            fullText += suffix;
+            try {
+              controller.enqueue(encoder.encode(suffix));
+            } catch {
+              // The client may already be gone.
+            }
+          }
+
+          console.error(
+            "[chat]",
+            error instanceof Error ? error.name : "The response stream failed",
+          );
+
+          try {
+            await persistAssistant();
+          } catch (saveError) {
+            console.error(
+              "[chat] failed to save assistant message",
+              saveError instanceof Error ? saveError.name : "unknown error",
+            );
+          }
+
+          try {
+            controller.close();
+          } catch {
+            // The stream may already be closed.
+          }
+        }
+      },
+    });
+
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+        "X-Conversation-Id": conversationId,
+        "X-Assistant-Message-Id": assistantMessageId,
+        "X-User-Message-Id": userMessageId ?? "",
+        "X-Model-Label": encodeURIComponent(resolved.model.displayName),
+        "X-Context-Limit": String(context.contextLimit),
+        "X-Context-Tokens": String(context.estimatedTokens),
+        "X-Context-Trimmed": context.trimmed ? "true" : "false",
+      },
+    });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+}
