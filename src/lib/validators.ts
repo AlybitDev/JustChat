@@ -76,6 +76,21 @@ export const conversationTitleSchema = z.object({
   title: z.string().trim().min(1, "Enter a title").max(120),
 });
 
+export const messagePartSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("text"),
+    text: z.string().max(1_000_000),
+  }),
+  z.object({
+    type: z.literal("image"),
+    attachmentId: z.string().uuid(),
+    mimeType: z.string().max(100),
+    filename: z.string().max(255),
+  }),
+]);
+
+export const messagePartsSchema = z.array(messagePartSchema).max(32);
+
 export const userUpdateSchema = z
   .object({
     role: z.enum(["admin", "user"]).optional(),

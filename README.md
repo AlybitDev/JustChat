@@ -142,6 +142,7 @@ pnpm build
 | `ENCRYPTION_KEY`                       | Yes         | 32-byte base64 key for encrypting provider API keys.                                 |
 | `ALLOW_PRIVATE_PROVIDER_URLS`          | No          | Allow private/loopback provider URLs for local Ollama. Default `false`.              |
 | `UPLOAD_DIR`                           | No          | Image storage directory. Default `./data/uploads`; Compose uses `/app/data/uploads`. |
+| `NEXT_TELEMETRY_DISABLED`              | No          | Set to `1` to keep Next.js telemetry off.                                            |
 | `POSTGRES_PASSWORD`                    | Compose     | Password for the bundled PostgreSQL service.                                         |
 | `APP_PORT`                             | Compose     | Host port for the app. Default `3000`.                                               |
 | `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | No          | Reserved for post-MVP OAuth.                                                         |

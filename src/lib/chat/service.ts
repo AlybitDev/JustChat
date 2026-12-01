@@ -11,6 +11,7 @@ import {
   type Message,
   type ThinkingMode,
 } from "@/lib/db/schema";
+import { messagePartsSchema } from "@/lib/validators";
 import type { ChatMessage, ConversationSummary } from "@/types/chat";
 
 export type MessageWithAttachments = {
@@ -159,13 +160,14 @@ export async function addMessage(input: {
   outputTokens?: number | null;
 }) {
   const db = getDb();
+  const parts = messagePartsSchema.parse(input.parts);
   const [message] = await db
     .insert(messages)
     .values({
       id: input.id,
       conversationId: input.conversationId,
       role: input.role,
-      parts: input.parts,
+      parts,
       text: input.text,
       modelId: input.modelId,
       modelLabel: input.modelLabel,

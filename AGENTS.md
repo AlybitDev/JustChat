@@ -278,6 +278,7 @@ Playwright end-to-end tests are planned but not implemented yet.
 | `AUTH_TRUST_HOST`                      | Self-hosted | Set `true` when running behind a reverse proxy or on a non-Vercel host.                  |
 | `ENCRYPTION_KEY`                       | Yes         | 32-byte base64 key for provider key encryption.                                          |
 | `UPLOAD_DIR`                           | No          | Image storage directory. Defaults to `./data/uploads`; Compose uses `/app/data/uploads`. |
+| `NEXT_TELEMETRY_DISABLED`              | No          | Set to `1` to keep Next.js telemetry off.                                                |
 | `POSTGRES_PASSWORD`                    | Compose     | Password for the bundled PostgreSQL service.                                             |
 | `APP_PORT`                             | Compose     | Host port for the app. Default `3000`.                                                   |
 | `ALLOW_PRIVATE_PROVIDER_URLS`          | No          | Defaults to `false`. Set `true` only for intentional local providers.                    |
@@ -319,7 +320,7 @@ Provider API keys are **not** environment variables. They are added through the 
 - Validate all input with Zod at the server boundary: forms, route handlers, server actions, webhooks, and URL parameters.
 - Return user-safe error messages. Keep stack traces and provider payloads server-side.
 - Do not swallow errors. If a failure is expected, return a typed result; otherwise let it propagate to a server error boundary and log it once.
-- Use the shared logger. No `console.log` in committed code.
+- Use `console.error` for server-side failures and no `console.log` in application code. Never pass secrets, prompts, or completions to it.
 - Never log secrets, tokens, full prompts, full completions, or personal data by default.
 
 ### Files and naming

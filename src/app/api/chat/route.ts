@@ -279,7 +279,7 @@ export async function POST(request: Request) {
 
           console.error(
             "[chat]",
-            error instanceof Error ? error.message : "The response stream failed",
+            error instanceof Error ? error.name : "The response stream failed",
           );
 
           try {
@@ -287,7 +287,7 @@ export async function POST(request: Request) {
           } catch (saveError) {
             console.error(
               "[chat] failed to save assistant message",
-              saveError instanceof Error ? saveError.message : "unknown error",
+              saveError instanceof Error ? saveError.name : "unknown error",
             );
           }
 

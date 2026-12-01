@@ -37,8 +37,8 @@ export function handleRouteError(error: unknown) {
     );
   }
 
-  const message = error instanceof Error ? error.message : "Unknown error";
-  console.error("[api]", message);
+  const message = error instanceof Error ? error.name : "Unknown error";
+  console.error("[api]", message || "Unknown error");
   return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
 }
 
