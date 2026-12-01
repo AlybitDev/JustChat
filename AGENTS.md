@@ -229,17 +229,18 @@ Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter 
 
 ### Local setup
 
+Before starting the database, copy `.env.example` and fill in `AUTH_SECRET`, `ENCRYPTION_KEY`, and `POSTGRES_PASSWORD`. Generate the first two with `openssl rand -base64 32` and the database password with `openssl rand -hex 24`. Use different values for `AUTH_SECRET` and `ENCRYPTION_KEY`. Generate `ENCRYPTION_KEY` only for a new installation; preserve an existing key or provider keys become unreadable. If `POSTGRES_PASSWORD` changes, update `DATABASE_URL` as well and update the `justchat` role password with `ALTER USER` on an existing volume (or recreate the volume and lose its data).
+
 ```bash
 corepack enable
 pnpm install
 [ -f .env ] || cp .env.example .env
+# Fill the generated values in .env before continuing.
 docker compose up -d db
 pnpm db:migrate
 pnpm admin:create
 pnpm dev
 ```
-
-Generate required secrets with `openssl rand -base64 32`. Use different values for `AUTH_SECRET` and `ENCRYPTION_KEY`. Generate `ENCRYPTION_KEY` only for a new installation; preserve an existing key or provider keys become unreadable. If `POSTGRES_PASSWORD` changes, update `DATABASE_URL` as well and update the `justchat` role password with `ALTER USER` on an existing volume (or recreate the volume and lose its data).
 
 For a full container run:
 

@@ -85,10 +85,13 @@ Changing `POSTGRES_PASSWORD` on an existing `postgres_data` volume does not chan
 
 ```bash
 docker compose down
-docker volume rm justchat_postgres_data
+db_volume=$(docker volume ls -q \
+  --filter label=com.docker.compose.project=justchat \
+  --filter label=com.docker.compose.volume=postgres_data)
+test -n "$db_volume" && docker volume rm "$db_volume"
 ```
 
-That preserves uploaded images but deletes all database data. `docker compose down -v` also works, but it deletes both the database and the `uploads` volume.
+That preserves uploaded image bytes but deletes all database data, including attachment records. The orphaned files in the `uploads` volume cannot be served without restoring the database. Back up the database first if you need to recover those references. `docker compose down -v` also works, but it deletes both the database and the `uploads` volume.
 
 Then start the stack:
 
@@ -126,10 +129,13 @@ Disabling invite links blocks new signups without deleting existing accounts.
 
 Requirements: Node.js current LTS, pnpm, and PostgreSQL 16+ (or Docker for the database).
 
+Generate `AUTH_SECRET`, `ENCRYPTION_KEY`, and `POSTGRES_PASSWORD` in `.env` before starting Compose.
+
 ```bash
 corepack enable
 pnpm install
 [ -f .env ] || cp .env.example .env
+# Fill the generated values in .env before continuing.
 docker compose up -d db
 pnpm db:migrate
 pnpm admin:create

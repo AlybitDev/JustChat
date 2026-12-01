@@ -2,11 +2,13 @@ services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    entrypoint: ["/bin/sh", "/scripts/db-entrypoint.sh"]
     environment:
       POSTGRES_USER: justchat
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: justchat
     volumes:
+      - ./scripts/db-entrypoint.sh:/scripts/db-entrypoint.sh:ro
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U justchat -d justchat"]

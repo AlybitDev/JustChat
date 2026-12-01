@@ -35,8 +35,6 @@ export async function POST(request: Request) {
         throw new ApiError(400, "This invite link is invalid or has expired");
       }
 
-      const passwordHash = await hashPassword(input.password);
-
       const [existing] = await tx
         .select({ id: users.id })
         .from(users)
@@ -46,6 +44,8 @@ export async function POST(request: Request) {
       if (existing) {
         throw new ApiError(409, "An account with this email already exists");
       }
+
+      const passwordHash = await hashPassword(input.password);
 
       const [created] = await tx
         .insert(users)
