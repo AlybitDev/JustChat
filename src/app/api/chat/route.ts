@@ -25,7 +25,7 @@ import {
 import { getDb } from "@/lib/db";
 import { attachments, messages, type MessagePart } from "@/lib/db/schema";
 import { getSettings } from "@/lib/settings";
-import { chatSchema } from "@/lib/validators";
+import { chatSchema, MAX_STORED_TEXT_LENGTH } from "@/lib/validators";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -233,16 +233,22 @@ export async function POST(request: Request) {
     const persistAssistant = async () => {
       if (saved) return;
 
+      const truncated = fullText.length > MAX_STORED_TEXT_LENGTH;
+      const storedText = truncated
+        ? `${fullText.slice(0, MAX_STORED_TEXT_LENGTH - 60)}\n\n[Response truncated at the storage limit.]`
+        : fullText;
+      const storedStatus = truncated ? "stopped" : finalStatus;
+
       await addMessage({
         id: assistantMessageId,
         conversationId,
         role: "assistant",
-        parts: [{ type: "text", text: fullText }],
-        text: fullText,
+        parts: [{ type: "text", text: storedText }],
+        text: storedText,
         modelId: resolved.model.id,
         modelLabel: resolved.model.displayName,
         thinkingMode: input.thinkingMode,
-        status: finalStatus,
+        status: storedStatus,
         inputTokens: usage?.inputTokens ?? null,
         outputTokens: usage?.outputTokens ?? null,
       });

@@ -7,27 +7,40 @@ import { isPrivateIp } from "@/lib/ssrf";
 
 const allowPrivate = process.env.ALLOW_PRIVATE_PROVIDER_URLS === "true";
 
+type LookupAddress = { address: string; family: number };
+type ConnectorLookupCallback = (
+  error: Error | null,
+  address: string | LookupAddress[],
+  family?: number,
+) => void;
+
+export function formatLookupResult(addresses: LookupAddress[], all: boolean) {
+  const first = addresses[0];
+  if (!first) throw new Error("Could not resolve the provider host");
+  return all ? { addresses } : { address: first.address, family: first.family };
+}
+
 const agent = new Agent({
   connect: {
-    lookup(hostname, _options, callback) {
+    lookup(hostname, options, callback) {
       dnsLookup(hostname, { all: true, verbatim: true }, (error, addresses) => {
+        const done = callback as unknown as ConnectorLookupCallback;
         if (error) {
-          callback(error, "", 4);
+          done(error, "", 4);
           return;
         }
 
         if (!allowPrivate && addresses.some((entry) => isPrivateIp(entry.address))) {
-          callback(new Error("Private provider addresses are disabled"), "", 4);
+          done(new Error("Private provider addresses are disabled"), "", 4);
           return;
         }
 
-        const first = addresses[0];
-        if (!first) {
-          callback(new Error("Could not resolve the provider host"), "", 4);
-          return;
+        const result = formatLookupResult(addresses, Boolean(options.all));
+        if (result.addresses) {
+          done(null, result.addresses);
+        } else {
+          done(null, result.address, result.family);
         }
-
-        callback(null, first.address, first.family);
       });
     },
   },

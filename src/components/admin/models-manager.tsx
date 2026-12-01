@@ -3,7 +3,7 @@
 import { Pencil, Plus, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -318,15 +318,32 @@ export function ModelsManager({
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ModelDTO | null>(null);
+  const sessionRef = useRef(0);
+  const [session, setSession] = useState(0);
 
-  function openNew() {
-    setEditing(null);
+  function beginSession(nextEditing: ModelDTO | null) {
+    sessionRef.current += 1;
+    setSession(sessionRef.current);
+    setEditing(nextEditing);
     setDialogOpen(true);
   }
 
+  function openNew() {
+    beginSession(null);
+  }
+
   function closeDialog() {
+    sessionRef.current += 1;
+    setSession(sessionRef.current);
     setDialogOpen(false);
     setEditing(null);
+  }
+
+  function handleSaved(savedSession: number) {
+    router.refresh();
+    if (sessionRef.current === savedSession) {
+      closeDialog();
+    }
   }
 
   async function removeModel(model: ModelDTO) {
@@ -418,8 +435,7 @@ export function ModelsManager({
                 <Button
                   aria-label={`Edit ${model.displayName}`}
                   onClick={() => {
-                    setEditing(model);
-                    setDialogOpen(true);
+                    beginSession(model);
                   }}
                   size="icon"
                   variant="ghost"
@@ -444,8 +460,8 @@ export function ModelsManager({
       <Dialog
         open={dialogOpen}
         onOpenChange={(open) => {
-          setDialogOpen(open);
-          if (!open) setEditing(null);
+          if (open) setDialogOpen(true);
+          else closeDialog();
         }}
       >
         <DialogContent className="max-w-2xl">
@@ -460,10 +476,7 @@ export function ModelsManager({
             key={editing?.id ?? "new"}
             model={editing}
             onCancel={closeDialog}
-            onSaved={() => {
-              closeDialog();
-              router.refresh();
-            }}
+            onSaved={() => handleSaved(session)}
             providers={providers}
           />
         </DialogContent>

@@ -2,7 +2,7 @@
 
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -210,15 +210,32 @@ export function ProvidersManager({ providers }: { providers: ProviderDTO[] }) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ProviderDTO | null>(null);
+  const sessionRef = useRef(0);
+  const [session, setSession] = useState(0);
 
-  function openNew() {
-    setEditing(null);
+  function beginSession(nextEditing: ProviderDTO | null) {
+    sessionRef.current += 1;
+    setSession(sessionRef.current);
+    setEditing(nextEditing);
     setDialogOpen(true);
   }
 
+  function openNew() {
+    beginSession(null);
+  }
+
   function closeDialog() {
+    sessionRef.current += 1;
+    setSession(sessionRef.current);
     setDialogOpen(false);
     setEditing(null);
+  }
+
+  function handleSaved(savedSession: number) {
+    router.refresh();
+    if (sessionRef.current === savedSession) {
+      closeDialog();
+    }
   }
   const [testingId, setTestingId] = useState<string | null>(null);
 
@@ -334,8 +351,7 @@ export function ProvidersManager({ providers }: { providers: ProviderDTO[] }) {
                 <Button
                   aria-label={`Edit ${provider.name}`}
                   onClick={() => {
-                    setEditing(provider);
-                    setDialogOpen(true);
+                    beginSession(provider);
                   }}
                   size="icon"
                   variant="ghost"
@@ -360,8 +376,8 @@ export function ProvidersManager({ providers }: { providers: ProviderDTO[] }) {
       <Dialog
         open={dialogOpen}
         onOpenChange={(open) => {
-          setDialogOpen(open);
-          if (!open) setEditing(null);
+          if (open) setDialogOpen(true);
+          else closeDialog();
         }}
       >
         <DialogContent>
@@ -376,10 +392,7 @@ export function ProvidersManager({ providers }: { providers: ProviderDTO[] }) {
           <ProviderForm
             key={editing?.id ?? "new"}
             onCancel={closeDialog}
-            onSaved={() => {
-              closeDialog();
-              router.refresh();
-            }}
+            onSaved={() => handleSaved(session)}
             provider={editing}
           />
         </DialogContent>

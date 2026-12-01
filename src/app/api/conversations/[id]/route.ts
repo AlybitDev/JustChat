@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { ApiError, handleRouteError, parseJsonBody } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
-import { getConversation } from "@/lib/chat/service";
+import { getConversation, toChatMessages } from "@/lib/chat/service";
 import { getDb } from "@/lib/db";
 import { attachments, conversations, messages } from "@/lib/db/schema";
 import { deleteStoredImage } from "@/lib/storage";
@@ -19,6 +19,21 @@ function parseConversationId(rawId: string) {
   const parsed = uuidParamSchema.safeParse(rawId);
   if (!parsed.success) throw new ApiError(404, "Conversation not found");
   return parsed.data;
+}
+
+export async function GET(_request: Request, context: RouteContext) {
+  try {
+    const user = await requireUser();
+    const { id: rawId } = await context.params;
+    const id = parseConversationId(rawId);
+    const conversation = await getConversation(user.id, id);
+    if (!conversation) throw new ApiError(404, "Conversation not found");
+
+    const { messages } = await toChatMessages(conversation.id);
+    return NextResponse.json({ messages });
+  } catch (error) {
+    return handleRouteError(error);
+  }
 }
 
 export async function PATCH(request: Request, context: RouteContext) {

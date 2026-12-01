@@ -2,11 +2,13 @@ import "server-only";
 
 import { asc, count, desc, eq } from "drizzle-orm";
 
+import { requireAdmin } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { conversations, models, providers, users } from "@/lib/db/schema";
 import type { AdminStats, AdminUserDTO, ModelDTO, ProviderDTO } from "@/types/admin";
 
 export async function listProvidersWithCounts(): Promise<ProviderDTO[]> {
+  await requireAdmin();
   const db = getDb();
   const rows = await db
     .select({
@@ -32,6 +34,7 @@ export async function listProvidersWithCounts(): Promise<ProviderDTO[]> {
 }
 
 export async function listModelsForAdmin(): Promise<ModelDTO[]> {
+  await requireAdmin();
   const db = getDb();
   const rows = await db
     .select({
@@ -62,6 +65,7 @@ export async function listModelsForAdmin(): Promise<ModelDTO[]> {
 }
 
 export async function listUsersForAdmin(): Promise<AdminUserDTO[]> {
+  await requireAdmin();
   const db = getDb();
   const rows = await db
     .select({
@@ -84,6 +88,7 @@ export async function listUsersForAdmin(): Promise<AdminUserDTO[]> {
 }
 
 export async function getAdminStats(): Promise<AdminStats> {
+  await requireAdmin();
   const db = getDb();
   const [[providerCount], [modelCount], [userCount], [conversationCount], [defaultModel]] =
     await Promise.all([
@@ -104,6 +109,7 @@ export async function getAdminStats(): Promise<AdminStats> {
 }
 
 export async function listRecentUsers(limit = 5): Promise<AdminUserDTO[]> {
+  await requireAdmin();
   const db = getDb();
   const rows = await db
     .select({

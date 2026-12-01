@@ -74,10 +74,14 @@ Generate the required secrets and put them in `.env`:
 ```bash
 openssl rand -base64 32   # AUTH_SECRET
 openssl rand -base64 32   # ENCRYPTION_KEY
-openssl rand -hex 24   # POSTGRES_PASSWORD
+openssl rand -hex 24      # POSTGRES_PASSWORD
 ```
 
+Generate `ENCRYPTION_KEY` for a new installation only. If you already have provider keys encrypted with an existing key, keep that key; replacing it makes those keys unreadable until you run a rotation procedure.
+
 If you change `POSTGRES_PASSWORD`, also update the password in your local `DATABASE_URL`. Docker Compose builds its own database URL from `POSTGRES_PASSWORD`.
+
+Changing `POSTGRES_PASSWORD` on an existing `postgres_data` volume does not change the password stored for the `justchat` role. Either run `ALTER USER justchat WITH PASSWORD '...';` inside the running `db` container and then update `.env`, or remove the volume with `docker compose down -v` and start again. Removing the volume deletes all database data.
 
 Then start the stack:
 
@@ -88,7 +92,7 @@ docker compose exec -it app node scripts/create-admin.mjs
 
 Open [http://localhost:3000](http://localhost:3000) and sign in with the admin you just created.
 
-For a public deployment, set `AUTH_URL` to the real HTTPS URL and change `POSTGRES_PASSWORD`. The app refuses to start if `AUTH_SECRET` or `ENCRYPTION_KEY` is missing, or if `POSTGRES_PASSWORD` is still the default.
+For a public deployment, set `AUTH_URL` to the real HTTPS URL and change `POSTGRES_PASSWORD`. The container refuses to start if `AUTH_SECRET` or `ENCRYPTION_KEY` is missing, or if `POSTGRES_PASSWORD` is still the default.
 
 The app container runs database migrations on startup. PostgreSQL data and uploaded images are kept in named Docker volumes.
 

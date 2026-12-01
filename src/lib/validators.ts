@@ -97,11 +97,12 @@ export const conversationTitleSchema = z.object({
 });
 
 export const uuidParamSchema = z.string().uuid();
+export const MAX_STORED_TEXT_LENGTH = 1_000_000;
 
 export const messagePartSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("text"),
-    text: z.string().max(1_000_000),
+    text: z.string().max(MAX_STORED_TEXT_LENGTH),
   }),
   z.object({
     type: z.literal("image"),

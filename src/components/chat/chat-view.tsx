@@ -323,6 +323,32 @@ export function ChatView({
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/uploads")
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return (await response.json()) as { attachments: PendingAttachment[] };
+      })
+      .then((data) => {
+        if (cancelled || !data) return;
+        setAttachments((current) => {
+          const existing = new Set(current.map((attachment) => attachment.id));
+          return [
+            ...current,
+            ...data.attachments.filter((attachment) => !existing.has(attachment.id)),
+          ];
+        });
+      })
+      .catch(() => {
+        // Pending uploads are a convenience; ignore a failed restore.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   function onScroll() {
     const element = scrollRef.current;
     if (!element) return;
@@ -381,6 +407,17 @@ export function ChatView({
     void fetch(`/api/attachments/${id}`, { method: "DELETE" }).catch(() => {
       // The preview is already gone; cleanup is best-effort.
     });
+  }
+
+  async function syncConversationMessages(id: string) {
+    try {
+      const response = await fetch(`/api/conversations/${id}`);
+      if (!response.ok) return;
+      const data = (await response.json()) as { messages: ChatMessage[] };
+      setMessages(data.messages);
+    } catch {
+      // Keep the optimistic view if the sync request fails.
+    }
   }
 
   async function send(options?: { regenerate?: boolean }) {
@@ -588,6 +625,9 @@ export function ChatView({
     } finally {
       setIsStreaming(false);
       abortRef.current = null;
+      if (regenerate && conversationId) {
+        await syncConversationMessages(conversationId);
+      }
     }
   }
 

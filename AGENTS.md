@@ -239,7 +239,7 @@ pnpm admin:create
 pnpm dev
 ```
 
-Generate required secrets with `openssl rand -base64 32`. Use different values for `AUTH_SECRET` and `ENCRYPTION_KEY`.
+Generate required secrets with `openssl rand -base64 32`. Use different values for `AUTH_SECRET` and `ENCRYPTION_KEY`. Generate `ENCRYPTION_KEY` only for a new installation; preserve an existing key or provider keys become unreadable. If `POSTGRES_PASSWORD` changes on an existing volume, update the `justchat` role password with `ALTER USER` or recreate the volume and lose its data.
 
 For a full container run:
 

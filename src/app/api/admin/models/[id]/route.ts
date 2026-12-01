@@ -26,17 +26,6 @@ export async function PATCH(request: Request, context: RouteContext) {
     const id = parseUuidParam(rawId, "Model not found");
     const input = await parseJsonBody(request, updateModelSchema);
     const db = getDb();
-    const [existing] = await db.select().from(models).where(eq(models.id, id)).limit(1);
-    if (!existing) throw new ApiError(404, "Model not found");
-
-    const nextContextWindow = input.contextWindow ?? existing.contextWindow;
-    const nextMaxOutputTokens = input.maxOutputTokens ?? existing.maxOutputTokens;
-    if (!hasModelContextRoom(nextContextWindow, nextMaxOutputTokens)) {
-      throw new ApiError(
-        400,
-        "Context window must leave room for input, output, and the system reserve",
-      );
-    }
 
     if (input.providerId !== undefined) {
       const [provider] = await db
@@ -47,30 +36,48 @@ export async function PATCH(request: Request, context: RouteContext) {
       if (!provider) throw new ApiError(400, "Choose a valid provider");
     }
 
-    const updates: Partial<typeof models.$inferInsert> = {
-      updatedAt: new Date(),
-    };
-
-    if (input.providerId !== undefined) updates.providerId = input.providerId;
-    if (input.providerModelId !== undefined) updates.providerModelId = input.providerModelId;
-    if (input.displayName !== undefined) updates.displayName = input.displayName;
-    if (input.contextWindow !== undefined) updates.contextWindow = input.contextWindow;
-    if (input.maxOutputTokens !== undefined) updates.maxOutputTokens = input.maxOutputTokens;
-    if (input.supportsVision !== undefined) updates.supportsVision = input.supportsVision;
-    if (input.supportsDeepThinking !== undefined) {
-      updates.supportsDeepThinking = input.supportsDeepThinking;
-    }
-    if (input.fastThinkingEffort !== undefined) {
-      updates.fastThinkingEffort = input.fastThinkingEffort;
-    }
-    if (input.deepThinkingEffort !== undefined) {
-      updates.deepThinkingEffort = input.deepThinkingEffort;
-    }
-    if (input.enabled !== undefined) updates.enabled = input.enabled;
-    if (input.isDefault !== undefined) updates.isDefault = input.isDefault;
-    if (input.sortOrder !== undefined) updates.sortOrder = input.sortOrder;
-
     await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(models)
+        .where(eq(models.id, id))
+        .limit(1)
+        .for("update");
+
+      if (!existing) throw new ApiError(404, "Model not found");
+
+      const nextContextWindow = input.contextWindow ?? existing.contextWindow;
+      const nextMaxOutputTokens = input.maxOutputTokens ?? existing.maxOutputTokens;
+      if (!hasModelContextRoom(nextContextWindow, nextMaxOutputTokens)) {
+        throw new ApiError(
+          400,
+          "Context window must leave room for input, output, and the system reserve",
+        );
+      }
+
+      const updates: Partial<typeof models.$inferInsert> = {
+        updatedAt: new Date(),
+      };
+
+      if (input.providerId !== undefined) updates.providerId = input.providerId;
+      if (input.providerModelId !== undefined) updates.providerModelId = input.providerModelId;
+      if (input.displayName !== undefined) updates.displayName = input.displayName;
+      if (input.contextWindow !== undefined) updates.contextWindow = input.contextWindow;
+      if (input.maxOutputTokens !== undefined) updates.maxOutputTokens = input.maxOutputTokens;
+      if (input.supportsVision !== undefined) updates.supportsVision = input.supportsVision;
+      if (input.supportsDeepThinking !== undefined) {
+        updates.supportsDeepThinking = input.supportsDeepThinking;
+      }
+      if (input.fastThinkingEffort !== undefined) {
+        updates.fastThinkingEffort = input.fastThinkingEffort;
+      }
+      if (input.deepThinkingEffort !== undefined) {
+        updates.deepThinkingEffort = input.deepThinkingEffort;
+      }
+      if (input.enabled !== undefined) updates.enabled = input.enabled;
+      if (input.isDefault !== undefined) updates.isDefault = input.isDefault;
+      if (input.sortOrder !== undefined) updates.sortOrder = input.sortOrder;
+
       if (input.isDefault) {
         await tx.update(models).set({ isDefault: false }).where(eq(models.isDefault, true));
       }

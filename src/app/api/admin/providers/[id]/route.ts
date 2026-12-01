@@ -41,10 +41,19 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     const apiKey = input.apiKey?.trim();
-    assertProviderTransportSecurity(
-      nextBaseUrl,
-      Boolean(apiKey) || existing.apiKeyHint !== "No key",
-    );
+    const hasExistingKey = existing.apiKeyHint !== "No key";
+    const destinationChanged =
+      nextBaseUrl !== existing.baseUrl ||
+      (input.type !== undefined && input.type !== existing.type);
+
+    if (destinationChanged && hasExistingKey && !apiKey) {
+      throw new ApiError(
+        400,
+        "Re-enter the provider API key when changing the provider destination",
+      );
+    }
+
+    assertProviderTransportSecurity(nextBaseUrl, Boolean(apiKey) || hasExistingKey);
     const updates: Partial<typeof providers.$inferInsert> = {
       updatedAt: new Date(),
     };
