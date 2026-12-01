@@ -81,7 +81,14 @@ Generate `ENCRYPTION_KEY` for a new installation only. If you already have provi
 
 If you change `POSTGRES_PASSWORD`, also update the password in your local `DATABASE_URL`. Docker Compose builds its own database URL from `POSTGRES_PASSWORD`.
 
-Changing `POSTGRES_PASSWORD` on an existing `postgres_data` volume does not change the password stored for the `justchat` role. Either run `ALTER USER justchat WITH PASSWORD '...';` inside the running `db` container and then update `.env`, or remove the volume with `docker compose down -v` and start again. Removing the volume deletes all database data.
+Changing `POSTGRES_PASSWORD` on an existing `postgres_data` volume does not change the password stored for the `justchat` role. Either run `ALTER USER justchat WITH PASSWORD '...';` inside the running `db` container and then update `.env`, or stop the stack and remove only the database volume:
+
+```bash
+docker compose down
+docker volume rm justchat_postgres_data
+```
+
+That preserves uploaded images but deletes all database data. `docker compose down -v` also works, but it deletes both the database and the `uploads` volume.
 
 Then start the stack:
 

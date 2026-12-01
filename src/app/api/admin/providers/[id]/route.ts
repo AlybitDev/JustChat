@@ -28,46 +28,56 @@ export async function PATCH(request: Request, context: RouteContext) {
     const id = parseUuidParam(rawId, "Provider not found");
     const input = await parseJsonBody(request, updateProviderSchema);
     const db = getDb();
-    const [existing] = await db.select().from(providers).where(eq(providers.id, id)).limit(1);
-    if (!existing) throw new ApiError(404, "Provider not found");
 
-    const nextType = input.type ?? existing.type;
-    const nextBaseUrl =
-      input.baseUrl !== undefined ? input.baseUrl.trim() || null : existing.baseUrl;
+    await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(providers)
+        .where(eq(providers.id, id))
+        .limit(1)
+        .for("update");
 
-    if (nextBaseUrl) await assertSafeProviderUrl(nextBaseUrl);
-    if (nextType === "openai-compatible" && !nextBaseUrl) {
-      throw new ApiError(400, "OpenAI-compatible providers require a base URL");
-    }
+      if (!existing) throw new ApiError(404, "Provider not found");
 
-    const apiKey = input.apiKey?.trim();
-    const hasExistingKey = existing.apiKeyHint !== "No key";
-    const destinationChanged =
-      nextBaseUrl !== existing.baseUrl ||
-      (input.type !== undefined && input.type !== existing.type);
+      const nextType = input.type ?? existing.type;
+      const nextBaseUrl =
+        input.baseUrl !== undefined ? input.baseUrl.trim() || null : existing.baseUrl;
 
-    if (destinationChanged && hasExistingKey && !apiKey) {
-      throw new ApiError(
-        400,
-        "Re-enter the provider API key when changing the provider destination",
-      );
-    }
+      if (nextBaseUrl) await assertSafeProviderUrl(nextBaseUrl);
+      if (nextType === "openai-compatible" && !nextBaseUrl) {
+        throw new ApiError(400, "OpenAI-compatible providers require a base URL");
+      }
 
-    assertProviderTransportSecurity(nextBaseUrl, Boolean(apiKey) || hasExistingKey);
-    const updates: Partial<typeof providers.$inferInsert> = {
-      updatedAt: new Date(),
-    };
+      const apiKey = input.apiKey?.trim();
+      const hasExistingKey = existing.apiKeyHint !== "No key";
+      const destinationChanged =
+        nextBaseUrl !== existing.baseUrl ||
+        (input.type !== undefined && input.type !== existing.type);
 
-    if (input.name !== undefined) updates.name = input.name;
-    if (input.type !== undefined) updates.type = input.type;
-    if (input.baseUrl !== undefined) updates.baseUrl = nextBaseUrl;
-    if (input.enabled !== undefined) updates.enabled = input.enabled;
-    if (apiKey) {
-      updates.apiKeyEncrypted = encryptSecret(apiKey);
-      updates.apiKeyHint = maskSecret(apiKey);
-    }
+      if (destinationChanged && hasExistingKey && !apiKey) {
+        throw new ApiError(
+          400,
+          "Re-enter the provider API key when changing the provider destination",
+        );
+      }
 
-    await db.update(providers).set(updates).where(eq(providers.id, existing.id));
+      assertProviderTransportSecurity(nextBaseUrl, Boolean(apiKey) || hasExistingKey);
+      const updates: Partial<typeof providers.$inferInsert> = {
+        updatedAt: new Date(),
+      };
+
+      if (input.name !== undefined) updates.name = input.name;
+      if (input.type !== undefined) updates.type = input.type;
+      if (input.baseUrl !== undefined) updates.baseUrl = nextBaseUrl;
+      if (input.enabled !== undefined) updates.enabled = input.enabled;
+      if (apiKey) {
+        updates.apiKeyEncrypted = encryptSecret(apiKey);
+        updates.apiKeyHint = maskSecret(apiKey);
+      }
+
+      await tx.update(providers).set(updates).where(eq(providers.id, existing.id));
+    });
+
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (isUniqueViolation(error)) {

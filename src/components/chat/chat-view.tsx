@@ -41,6 +41,7 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
+import { conversationMessagesResponseSchema, pendingUploadsResponseSchema } from "@/lib/validators";
 import { cn, formatTokens } from "@/lib/utils";
 import type {
   AppSettingsValues,
@@ -268,6 +269,7 @@ export function ChatView({
   const [selectedModelId, setSelectedModelId] = useState(defaultModelId ?? models[0]?.id ?? "");
   const [thinkingMode, setThinkingMode] = useState<ThinkingMode>("fast");
   const [isStreaming, setIsStreaming] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isNearBottom, setIsNearBottom] = useState(true);
@@ -277,6 +279,7 @@ export function ChatView({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const attachmentsTouchedRef = useRef(false);
 
   const selectedModel = models.find((model) => model.id === selectedModelId) ?? models[0];
   const contextLimit = selectedModel
@@ -298,6 +301,7 @@ export function ChatView({
   const canSend =
     Boolean(selectedModel) &&
     !isStreaming &&
+    !isSyncing &&
     !isUploading &&
     (input.trim().length > 0 || attachments.length > 0);
 
@@ -325,13 +329,16 @@ export function ChatView({
 
   useEffect(() => {
     let cancelled = false;
+    const touchedAtStart = attachmentsTouchedRef.current;
+
     fetch("/api/uploads")
       .then(async (response) => {
         if (!response.ok) return null;
-        return (await response.json()) as { attachments: PendingAttachment[] };
+        const parsed = pendingUploadsResponseSchema.safeParse(await response.json());
+        return parsed.success ? parsed.data : null;
       })
       .then((data) => {
-        if (cancelled || !data) return;
+        if (cancelled || !data || attachmentsTouchedRef.current !== touchedAtStart) return;
         setAttachments((current) => {
           const existing = new Set(current.map((attachment) => attachment.id));
           return [
@@ -383,6 +390,7 @@ export function ChatView({
     }
     const selected = files.slice(0, remainingImages);
     if (selected.length === 0) return;
+    attachmentsTouchedRef.current = true;
 
     setIsUploading(true);
     try {
@@ -403,6 +411,7 @@ export function ChatView({
   }
 
   function removeAttachment(id: string) {
+    attachmentsTouchedRef.current = true;
     setAttachments((current) => current.filter((attachment) => attachment.id !== id));
     void fetch(`/api/attachments/${id}`, { method: "DELETE" }).catch(() => {
       // The preview is already gone; cleanup is best-effort.
@@ -413,8 +422,9 @@ export function ChatView({
     try {
       const response = await fetch(`/api/conversations/${id}`);
       if (!response.ok) return;
-      const data = (await response.json()) as { messages: ChatMessage[] };
-      setMessages(data.messages);
+      const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
+      if (!parsed.success) return;
+      setMessages(parsed.data.messages);
     } catch {
       // Keep the optimistic view if the sync request fails.
     }
@@ -422,7 +432,7 @@ export function ChatView({
 
   async function send(options?: { regenerate?: boolean }) {
     const regenerate = options?.regenerate ?? false;
-    if (isStreaming || !selectedModel) return;
+    if (isStreaming || isSyncing || !selectedModel) return;
 
     const content = input.trim();
     if (!regenerate && !content && attachments.length === 0) return;
@@ -487,6 +497,7 @@ export function ChatView({
 
     const baseMessages = regenerate ? messages.slice(0, -1) : messages;
     setMessages([...baseMessages, ...(regenerate ? [] : [userMessage]), assistantMessage]);
+    attachmentsTouchedRef.current = true;
     setInput("");
     setAttachments([]);
     setError(null);
@@ -626,7 +637,9 @@ export function ChatView({
       setIsStreaming(false);
       abortRef.current = null;
       if (regenerate && conversationId) {
+        setIsSyncing(true);
         await syncConversationMessages(conversationId);
+        setIsSyncing(false);
       }
     }
   }

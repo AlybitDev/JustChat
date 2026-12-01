@@ -114,6 +114,35 @@ export const messagePartSchema = z.discriminatedUnion("type", [
 
 export const messagePartsSchema = z.array(messagePartSchema).max(32);
 
+export const attachmentMetaSchema = z.object({
+  id: z.string().uuid(),
+  filename: z.string().max(255),
+  mimeType: z.string().max(100),
+  sizeBytes: z.number().int().nonnegative(),
+});
+
+export const pendingUploadsResponseSchema = z.object({
+  attachments: z.array(attachmentMetaSchema).max(20),
+});
+
+export const chatMessageResponseSchema = z.object({
+  id: z.string().uuid(),
+  role: z.enum(["user", "assistant"]),
+  parts: messagePartsSchema,
+  text: z.string().max(MAX_STORED_TEXT_LENGTH),
+  modelLabel: z.string().max(120).nullable(),
+  thinkingMode: z.enum(["fast", "deep"]),
+  status: z.enum(["streaming", "complete", "stopped", "error"]),
+  inputTokens: z.number().int().nullable(),
+  outputTokens: z.number().int().nullable(),
+  createdAt: z.string(),
+  attachments: z.array(attachmentMetaSchema).max(20),
+});
+
+export const conversationMessagesResponseSchema = z.object({
+  messages: z.array(chatMessageResponseSchema),
+});
+
 export const userUpdateSchema = z
   .object({
     role: z.enum(["admin", "user"]).optional(),

@@ -25,6 +25,7 @@ import {
 import { getDb } from "@/lib/db";
 import { attachments, messages, type MessagePart } from "@/lib/db/schema";
 import { getSettings } from "@/lib/settings";
+import { deleteStoredImage } from "@/lib/storage";
 import { chatSchema, MAX_STORED_TEXT_LENGTH } from "@/lib/validators";
 
 export const runtime = "nodejs";
@@ -184,7 +185,13 @@ export async function POST(request: Request) {
           .returning({ id: attachments.id });
 
         if (linked.length !== attachmentRows.length) {
+          const linkedIds = new Set(linked.map((attachment) => attachment.id));
           await db.delete(messages).where(eq(messages.id, saved.id));
+          await Promise.all(
+            attachmentRows
+              .filter((attachment) => linkedIds.has(attachment.id))
+              .map((attachment) => deleteStoredImage(attachment.storageKey)),
+          );
           throw new ApiError(409, "Some attachments were already used. Please upload them again.");
         }
       }
