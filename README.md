@@ -1,76 +1,244 @@
 # JustChat
 
-**An open-source, self-hosted ChatGPT alternative where the admin controls the AI.**
+**An open-source, self-hosted AI workspace where the admin controls the models.**
 
-JustChat gives you a clean, streaming chat experience without handing your API keys or conversation data to a SaaS vendor. The deployment admin connects providers (OpenAI, Anthropic, Google, OpenRouter, Ollama, or any OpenAI-compatible endpoint), curates the model list, and decides which model users get. Users just sign in and chat.
+JustChat is a clean, Claude-inspired chat app with a ChatGPT-style workspace. Your deployment admin connects the AI providers, curates the model catalogue, and decides what each person can use. Users sign in, pick an enabled model, and chat. API keys never leave the server.
 
-> **Status: pre-alpha / kickoff.** This repository currently contains project docs and workflow setup. The application scaffold is the next milestone; nothing is runnable yet.
+> **Status:** MVP implemented. Hardening, screenshots, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
-- **Admin-managed providers.** Add API providers and keys in the admin panel. Users never see or manage them.
+- **Admin-managed providers.** Add OpenAI, Anthropic, Google, OpenRouter, Ollama, or any OpenAI-compatible endpoint.
 - **Curated models.** Enable only the models you want, set a global default, and override it per user.
-- **Self-hosted by default.** Your database, your conversations, your keys.
-- **No lock-in.** Works with hosted APIs and local models through OpenAI-compatible endpoints.
-- **Open source.** MIT licensed.
+- **Admin-defined thinking.** Set deep-thinking availability and fast/deep reasoning effort per model.
+- **Invite-only by default.** Public signup is off. When the admin enables invites, members can create single-use links.
+- **Context and image limits.** Cap the context used by every chat and set the maximum images per message.
+- **Self-hosted.** PostgreSQL, local image storage, Docker Compose, and no required cloud services.
+- **Open source.** MIT licensed, no telemetry by default.
 
-## Planned MVP
+## Design
 
-| Area | What ships |
-| --- | --- |
-| Auth | Email/password sign-in, `admin` and `user` roles, first-admin CLI bootstrap |
-| Admin | Provider CRUD with connection test, model catalogue, default model, per-user default |
-| Chat | Streaming responses, conversation history, markdown + code blocks, stop/regenerate, model picker |
-| Security | Encrypted provider keys, server-side authorization, SSRF guard, sanitized markdown |
-| Ops | PostgreSQL, Docker Compose, migrations, seed/dev scripts |
-| UX | Responsive layout, light/dark theme, loading/empty/error states |
+JustChat mixes the two interfaces in the reference screenshots:
 
-Non-goals for v1: teams/SSO, billing, RAG, image generation, agents/tools, mobile apps, public chat sharing.
+- **Claude palette.** Warm charcoal surfaces, cream text, and the signature terracotta accent (`#D97757`), with a cream light theme.
+- **ChatGPT structure.** A collapsible left sidebar, a focused message canvas, a centered composer, and a sparse, distraction-free empty state.
+- **Claude details.** A serif display face for greeting moments, rounded “thinking” controls, soft surfaces, and calm spacing.
+
+The result should feel like a quiet place to think, not a dashboard.
+
+## Features
+
+| Area      | What it does                                                                                              |
+| --------- | --------------------------------------------------------------------------------------------------------- |
+| Providers | Admin CRUD, encrypted API keys, per-provider connection test, enable/disable                              |
+| Models    | Curated catalogue, context window, vision support, deep-thinking support, fast/deep effort, default model |
+| Users     | Admin and user roles, per-user default model, last-admin protection                                       |
+| Access    | Credentials auth, first-admin CLI, invite-only signup, user-created single-use invite links               |
+| Chat      | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, model picker       |
+| Images    | Image attachments with an admin-set cap (5 by default) and vision checks                                  |
+| Context   | Admin-set token budget per chat, estimated context meter, automatic trimming                              |
+| Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                      |
+| Ops       | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                    |
+
+### Admin settings
+
+The admin panel controls:
+
+- Provider credentials, base URLs, and enabled state
+- The model catalogue and capabilities
+- The global default model and each user’s default model
+- Whether members can create invite links
+- The maximum context tokens used per chat
+- The maximum images per message (default `5`)
+- Fast-thinking effort and deep-thinking effort per model
+- User roles
 
 ## Stack
 
-- **App:** Next.js (App Router), React, TypeScript
-- **UI:** Tailwind CSS, shadcn/ui
+- **App:** Next.js App Router, React, TypeScript
+- **UI:** Tailwind CSS v4, hand-built shadcn-style primitives, Radix UI, Lucide icons
 - **Data:** PostgreSQL, Drizzle ORM
-- **Auth:** Auth.js
+- **Auth:** Auth.js credentials with JWT sessions and Argon2id hashing
 - **AI:** Vercel AI SDK with OpenAI, Anthropic, Google, OpenRouter, and OpenAI-compatible providers
-- **Tooling:** pnpm, ESLint, Prettier, Vitest, Playwright
+- **Tooling:** pnpm, ESLint, Prettier, Vitest
+- **Deploy:** Docker Compose, production Next.js server
 
-The decisions and conventions are documented in [AGENTS.md](./AGENTS.md) and [docs/adr/0001-initial-stack.md](./docs/adr/0001-initial-stack.md).
+## Quick start with Docker Compose
 
-## Getting started
+```bash
+cp .env.example .env
+```
 
-The app scaffold is not in place yet. Once it lands, local development will be:
+Generate the two required secrets and put them in `.env`:
+
+```bash
+openssl rand -base64 32   # AUTH_SECRET
+openssl rand -base64 32   # ENCRYPTION_KEY
+```
+
+Then start the stack:
+
+```bash
+docker compose up -d --build
+docker compose exec -it app node scripts/create-admin.mjs
+```
+
+Open [http://localhost:3000](http://localhost:3000) and sign in with the admin you just created.
+
+For a public deployment, set `AUTH_URL` to the real HTTPS URL and change `POSTGRES_PASSWORD`. The app refuses to start if `AUTH_SECRET` or `ENCRYPTION_KEY` is missing.
+
+The app container runs database migrations on startup. PostgreSQL data and uploaded images are kept in named Docker volumes.
+
+### First admin
+
+```bash
+docker compose exec -it app node scripts/create-admin.mjs
+```
+
+The command prompts for a name, email, and password. It refuses to create a second admin unless you pass `--force`.
+
+### Invite-only access
+
+Public account creation is always off. After signing in as the admin:
+
+1. Open **Admin → Settings**.
+2. Enable **Invite links**.
+3. Any signed-in member can use **Invite people** in the sidebar to create a single-use link.
+4. The invitee opens the link and creates an account.
+
+Disabling invite links blocks new signups without deleting existing accounts.
+
+## Local development
+
+Requirements: Node.js current LTS, pnpm, and PostgreSQL 16+ (or Docker for the database).
 
 ```bash
 corepack enable
 pnpm install
-cp .env.example .env.local
+cp .env.example .env
 docker compose up -d db
 pnpm db:migrate
 pnpm admin:create
 pnpm dev
 ```
 
-See [AGENTS.md](./AGENTS.md#4-local-development) for the target environment variables and scripts.
+Run the checks:
 
-## Contributing
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
 
-Read [AGENTS.md](./AGENTS.md) before opening a PR. It covers the architecture, coding standards, branch/commit conventions, the PR checklist, and how to work with CodeRabbit.
+## Configuration
 
-- Open an issue before large changes.
-- Keep PRs focused and small.
-- Never commit secrets, `.env` files, or real API keys.
-- Report vulnerabilities privately via [SECURITY.md](./SECURITY.md), not in a public issue.
+| Variable                               | Required    | Description                                                                          |
+| -------------------------------------- | ----------- | ------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                         | Yes         | PostgreSQL connection string. Compose overrides it with the `db` service host.       |
+| `AUTH_SECRET`                          | Yes         | Auth.js session secret. Generate with `openssl rand -base64 32`.                     |
+| `AUTH_URL`                             | Yes         | Public app URL, for example `http://localhost:3000`.                                 |
+| `AUTH_TRUST_HOST`                      | Self-hosted | Set `true` behind a reverse proxy or on a non-Vercel host.                           |
+| `ENCRYPTION_KEY`                       | Yes         | 32-byte base64 key for encrypting provider API keys.                                 |
+| `ALLOW_PRIVATE_PROVIDER_URLS`          | No          | Allow private/loopback provider URLs for local Ollama. Default `false`.              |
+| `UPLOAD_DIR`                           | No          | Image storage directory. Default `./data/uploads`; Compose uses `/app/data/uploads`. |
+| `POSTGRES_PASSWORD`                    | Compose     | Password for the bundled PostgreSQL service.                                         |
+| `APP_PORT`                             | Compose     | Host port for the app. Default `3000`.                                               |
+| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | No          | Reserved for post-MVP OAuth.                                                         |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | No          | Reserved for post-MVP OAuth.                                                         |
+
+Provider API keys are added in the admin panel and stored encrypted. They are never environment variables.
+
+## Project structure
+
+```text
+src/
+  app/                    Next.js routes, API handlers, auth pages, admin pages
+  components/             UI primitives, chat shell, admin forms
+  lib/
+    ai/                   model resolution, context trimming, reasoning options
+    db/                   Drizzle schema and client
+    providers/            provider factories and connection tests
+    auth/                 Auth.js config and authorization helpers
+scripts/                  migrations, first-admin bootstrap
+drizzle/                  generated SQL migrations
+docker-compose.yml        app + PostgreSQL
+Dockerfile                production image (Next.js server + migrations)
+```
 
 ## Roadmap
 
-- [x] Repository, docs, and review workflow
-- [ ] App scaffold, CI, Docker Compose
-- [ ] Auth, admin providers/models, per-user defaults
-- [ ] Streaming chat and conversation history
-- [ ] Hardening, self-hosting guide, container image
-- [ ] Post-MVP: OAuth, attachments, sharing, teams, usage quotas
+### Phase 0 — Foundation
+
+- [x] Public repository, MIT license, README
+- [x] `AGENTS.md` with architecture, conventions, PR flow, and CodeRabbit guide
+- [x] CodeRabbit configuration and branch protection
+- [x] PR → CodeRabbit → fixes → squash merge workflow
+
+### Phase 1 — App foundation and design
+
+- [x] Next.js App Router, TypeScript, Tailwind v4
+- [x] Claude-inspired warm palette and ChatGPT-inspired workspace layout
+- [x] Responsive sidebar, empty state, composer, message canvas
+- [x] Light and dark themes
+- [x] Dockerfile and `docker-compose.yml` with PostgreSQL and uploads volumes
+- [x] Health endpoint and startup migrations
+- [ ] Screenshot and demo recording in the README
+
+### Phase 2 — Access and admin control plane
+
+- [x] Auth.js credentials sign-in, Argon2id hashing, JWT sessions
+- [x] First-admin CLI bootstrap
+- [x] Admin provider CRUD, encrypted keys, connection tests
+- [x] Admin model catalogue, default model, capabilities, thinking effort
+- [x] Admin user roles and per-user default model
+- [x] Admin settings for invites, context limit, and image limit
+- [x] Invite-only signup with single-use member-created links
+- [ ] Audit log for admin actions
+
+### Phase 3 — Chat experience
+
+- [x] Streaming responses and server-side persistence
+- [x] Conversation list, rename, delete, and auto-title
+- [x] Markdown, code blocks, copy button, stop and regenerate
+- [x] Model picker limited to enabled models
+- [x] Image uploads with admin-set maximum (default 5)
+- [x] Per-chat context meter and automatic history trimming
+- [x] Deep-thinking toggle and per-model fast/deep reasoning effort
+- [ ] Message editing and branching
+- [ ] Prompt library and saved system prompts
+
+### Phase 4 — Hardening and self-hosting
+
+- [x] Unit tests for crypto, invites, tokens, and security helpers
+- [x] GitHub Actions CI for lint, typecheck, tests, and build
+- [ ] Rate limiting for auth, invites, uploads, and chat
+- [ ] Encryption-key rotation script
+- [ ] Backup and restore guide
+- [ ] Playwright end-to-end tests
+- [ ] Usage analytics and per-user quotas
+
+### Phase 5 — Later
+
+- [ ] OAuth providers
+- [ ] Public conversation sharing
+- [ ] Teams and shared workspaces
+- [ ] RAG and file search
+- [ ] Image generation
+- [ ] Tools and MCP support
+- [ ] Mobile apps
+
+## Contributing
+
+Read [AGENTS.md](./AGENTS.md) before opening a PR. The short version:
+
+1. Branch from `main`.
+2. Keep the change focused and add tests.
+3. Open a PR using the template.
+4. Fix or answer every CodeRabbit finding.
+5. A maintainer squash-merges after CI and review are green.
+
+Never commit secrets, real API keys, or `.env` files. Report vulnerabilities privately via [SECURITY.md](./SECURITY.md).
 
 ## License
 

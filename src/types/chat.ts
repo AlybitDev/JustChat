@@ -1,0 +1,86 @@
+export const THINKING_EFFORTS = ["minimal", "low", "medium", "high", "max"] as const;
+export type ThinkingEffort = (typeof THINKING_EFFORTS)[number];
+
+export const THINKING_MODES = ["fast", "deep"] as const;
+export type ThinkingMode = (typeof THINKING_MODES)[number];
+
+export const PROVIDER_TYPES = [
+  "openai",
+  "anthropic",
+  "google",
+  "openrouter",
+  "openai-compatible",
+] as const;
+export type ProviderType = (typeof PROVIDER_TYPES)[number];
+
+export type ChatPart =
+  | { type: "text"; text: string }
+  | { type: "image"; attachmentId: string; mimeType: string; filename: string };
+
+export type AttachmentMeta = {
+  id: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+};
+
+export type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  parts: ChatPart[];
+  text: string;
+  modelLabel: string | null;
+  thinkingMode: ThinkingMode;
+  status: "streaming" | "complete" | "stopped" | "error";
+  inputTokens: number | null;
+  outputTokens: number | null;
+  createdAt: string;
+  attachments: AttachmentMeta[];
+};
+
+export type ModelOption = {
+  id: string;
+  displayName: string;
+  providerName: string;
+  providerType: ProviderType;
+  contextWindow: number;
+  maxOutputTokens: number;
+  supportsVision: boolean;
+  supportsDeepThinking: boolean;
+  fastThinkingEffort: ThinkingEffort;
+  deepThinkingEffort: ThinkingEffort;
+  isDefault: boolean;
+};
+
+export type ConversationSummary = {
+  id: string;
+  title: string;
+  modelId: string | null;
+  updatedAt: string;
+};
+
+export type AppSettingsValues = {
+  invitesEnabled: boolean;
+  maxContextTokens: number;
+  maxImagesPerMessage: number;
+};
+
+export type SessionUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: "admin" | "user";
+  defaultModelId: string | null;
+};
+
+export type InviteInfo = {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt: string | null;
+  status: "active" | "expired" | "used";
+};
+
+export type CreatedInvite = InviteInfo & {
+  url: string;
+};

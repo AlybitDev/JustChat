@@ -1,0 +1,180 @@
+import "server-only";
+
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+
+import { getDb } from "@/lib/db";
+import {
+  attachments,
+  conversations,
+  messages,
+  type Attachment,
+  type Message,
+  type ThinkingMode,
+} from "@/lib/db/schema";
+import type { ChatMessage, ConversationSummary } from "@/types/chat";
+
+export type MessageWithAttachments = {
+  message: Message;
+  attachments: Attachment[];
+};
+
+export function titleFromMessage(text: string) {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (!normalized) return "Image chat";
+  return normalized.length > 56 ? `${normalized.slice(0, 56).trimEnd()}…` : normalized;
+}
+
+export async function listConversations(userId: string): Promise<ConversationSummary[]> {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(eq(conversations.userId, userId))
+    .orderBy(desc(conversations.updatedAt))
+    .limit(100);
+
+  return rows.map((conversation) => ({
+    id: conversation.id,
+    title: conversation.title,
+    modelId: conversation.modelId,
+    updatedAt: conversation.updatedAt.toISOString(),
+  }));
+}
+
+export async function getConversation(userId: string, conversationId: string) {
+  const db = getDb();
+  const [conversation] = await db
+    .select()
+    .from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
+    .limit(1);
+  return conversation ?? null;
+}
+
+export async function loadMessages(conversationId: string): Promise<MessageWithAttachments[]> {
+  const db = getDb();
+  const messageRows = await db
+    .select()
+    .from(messages)
+    .where(eq(messages.conversationId, conversationId))
+    .orderBy(asc(messages.createdAt), asc(messages.id));
+
+  if (messageRows.length === 0) return [];
+
+  const attachmentRows = await db
+    .select()
+    .from(attachments)
+    .where(
+      inArray(
+        attachments.messageId,
+        messageRows.map((message) => message.id),
+      ),
+    );
+
+  const byMessage = new Map<string, Attachment[]>();
+  for (const attachment of attachmentRows) {
+    if (!attachment.messageId) continue;
+    const existing = byMessage.get(attachment.messageId) ?? [];
+    existing.push(attachment);
+    byMessage.set(attachment.messageId, existing);
+  }
+
+  return messageRows.map((message) => ({
+    message,
+    attachments: byMessage.get(message.id) ?? [],
+  }));
+}
+
+export function toChatMessage({
+  message,
+  attachments: messageAttachments,
+}: MessageWithAttachments): ChatMessage {
+  return {
+    id: message.id,
+    role: message.role === "assistant" ? "assistant" : "user",
+    parts: message.parts,
+    text: message.text,
+    modelLabel: message.modelLabel,
+    thinkingMode: message.thinkingMode,
+    status: message.status,
+    inputTokens: message.inputTokens,
+    outputTokens: message.outputTokens,
+    createdAt: message.createdAt.toISOString(),
+    attachments: messageAttachments.map((attachment) => ({
+      id: attachment.id,
+      filename: attachment.filename,
+      mimeType: attachment.mimeType,
+      sizeBytes: attachment.sizeBytes,
+    })),
+  };
+}
+
+export async function toChatMessages(
+  conversationId: string,
+): Promise<{ rows: MessageWithAttachments[]; messages: ChatMessage[] }> {
+  const rows = await loadMessages(conversationId);
+  return { rows, messages: rows.map(toChatMessage) };
+}
+
+export async function createConversation(input: {
+  userId: string;
+  modelId: string | null;
+  title: string;
+}) {
+  const db = getDb();
+  const [conversation] = await db
+    .insert(conversations)
+    .values({
+      userId: input.userId,
+      modelId: input.modelId,
+      title: input.title,
+    })
+    .returning();
+  if (!conversation) throw new Error("Could not create conversation");
+  return conversation;
+}
+
+export async function touchConversation(conversationId: string, modelId?: string) {
+  const db = getDb();
+  await db
+    .update(conversations)
+    .set({
+      updatedAt: new Date(),
+      ...(modelId ? { modelId } : {}),
+    })
+    .where(eq(conversations.id, conversationId));
+}
+
+export async function addMessage(input: {
+  id?: string;
+  conversationId: string;
+  role: "user" | "assistant";
+  parts: Message["parts"];
+  text: string;
+  modelId: string | null;
+  modelLabel: string | null;
+  thinkingMode: ThinkingMode;
+  status?: Message["status"];
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+}) {
+  const db = getDb();
+  const [message] = await db
+    .insert(messages)
+    .values({
+      id: input.id,
+      conversationId: input.conversationId,
+      role: input.role,
+      parts: input.parts,
+      text: input.text,
+      modelId: input.modelId,
+      modelLabel: input.modelLabel,
+      thinkingMode: input.thinkingMode,
+      status: input.status ?? "complete",
+      inputTokens: input.inputTokens ?? null,
+      outputTokens: input.outputTokens ?? null,
+    })
+    .returning();
+  if (!message) throw new Error("Could not save message");
+  return message;
+}

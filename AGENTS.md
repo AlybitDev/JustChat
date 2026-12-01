@@ -6,17 +6,17 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 
 ## Quick reference
 
-| Item | Rule |
-| --- | --- |
-| Package manager | `pnpm` only |
-| Branch from | `main` |
-| Branch names | `feat/...`, `fix/...`, `docs/...`, `chore/...` |
-| Commit and PR titles | [Conventional Commits](https://www.conventionalcommits.org/) |
+| Item                 | Rule                                                                        |
+| -------------------- | --------------------------------------------------------------------------- |
+| Package manager      | `pnpm` only                                                                 |
+| Branch from          | `main`                                                                      |
+| Branch names         | `feat/...`, `fix/...`, `docs/...`, `chore/...`                              |
+| Commit and PR titles | [Conventional Commits](https://www.conventionalcommits.org/)                |
 | Checks before review | `pnpm lint`, `pnpm typecheck`, `pnpm test` (and `pnpm build` when relevant) |
-| Merge method | Squash and merge |
-| Automated reviewer | CodeRabbit |
-| Merge authority | A human maintainer merges; no auto-merge or automatic approvals |
-| Never | Push to `main`, commit secrets, disable checks to make CI pass |
+| Merge method         | Squash and merge                                                            |
+| Automated reviewer   | CodeRabbit                                                                  |
+| Merge authority      | A human maintainer merges; no auto-merge or automatic approvals             |
+| Never                | Push to `main`, commit secrets, disable checks to make CI pass              |
 
 ## 1. Project overview
 
@@ -37,9 +37,12 @@ JustChat is an open-source, self-hostable ChatGPT alternative. A deployment admi
 - First-admin bootstrap through a CLI command, not automatic promotion by email.
 - Admin provider CRUD: name, type, base URL, API key, enabled state, connection test.
 - Admin model catalogue: provider, provider model ID, display name, context window, capabilities, enabled state, default model.
+- Per-model deep-thinking support and fast/deep reasoning effort.
 - Per-user default model override.
-- Chat: conversation list, create/rename/delete, streaming responses, markdown and code blocks with copy, stop generation, regenerate, model picker limited to enabled models.
-- Server-side persistence of conversations and messages.
+- Invite-only signup with an admin toggle and single-use links created by members.
+- Admin limits for context tokens per chat and images per message (default `5`).
+- Chat: conversation list, create/rename/delete, streaming responses, markdown and code blocks with copy, stop generation, regenerate, image attachments, model picker limited to enabled models.
+- Server-side persistence of conversations, messages, and uploaded image metadata.
 - Responsive UI with light/dark themes, loading, empty, and error states.
 - Docker Compose for local PostgreSQL and self-hosted deployment.
 - Setup, configuration, and self-hosting documentation.
@@ -50,23 +53,23 @@ Teams and SSO, billing and subscriptions, RAG or file search, image generation, 
 
 ### Current status
 
-The repository is docs-only at kickoff. The application scaffold is the next milestone. Commands in the local development section describe the target setup and become available when the scaffold lands. Do not claim a feature exists until it is implemented and tested.
+The MVP scaffold is implemented in this repository: Next.js app, auth, admin control plane, invite-only signup, streaming chat, image attachments, context limits, and per-model thinking controls. CI, unit tests, Docker Compose, and the production Dockerfile are in place. Screenshots, rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
-| Layer | Choice | Notes |
-| --- | --- | --- |
-| Framework | Next.js App Router, React, TypeScript | Strict TypeScript. Server Components by default. |
-| UI | Tailwind CSS, shadcn/ui | Components live in `src/components/ui`. Use variants before forking. |
-| Database | PostgreSQL | Use `timestamptz`, foreign keys, and real constraints. |
-| ORM | Drizzle ORM + drizzle-kit | Schema in `src/db/schema.ts`; migrations committed. |
-| Auth | Auth.js | Credentials provider for v1, JWT sessions. OAuth is post-MVP. |
-| AI | Vercel AI SDK | `ai` plus provider packages; `createOpenAICompatible` for Ollama/LM Studio/vLLM. |
-| Validation | Zod | Validate every external boundary. Infer TypeScript types from schemas. |
-| Package manager | pnpm | Do not add npm/yarn lockfiles. |
-| Tests | Vitest, React Testing Library, Playwright | Unit, integration, and E2E. Mock all AI providers in CI. |
-| Lint/format | ESLint, Prettier | Next.js config; Tailwind class sorting via Prettier plugin. |
-| Local infra | Docker Compose | PostgreSQL for development. |
+| Layer           | Choice                                   | Notes                                                                                              |
+| --------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Framework       | Next.js App Router, React, TypeScript    | Strict TypeScript. Server Components by default.                                                   |
+| UI              | Tailwind CSS v4, shadcn-style primitives | Components live in `src/components/ui`. Use variants before forking.                               |
+| Database        | PostgreSQL                               | Use `timestamptz`, foreign keys, and real constraints.                                             |
+| ORM             | Drizzle ORM + drizzle-kit                | Schema in `src/lib/db/schema.ts`; migrations committed in `drizzle/`.                              |
+| Auth            | Auth.js                                  | Credentials provider for v1, JWT sessions. OAuth is post-MVP.                                      |
+| AI              | Vercel AI SDK                            | `ai` plus provider packages; `createOpenAICompatible` for Ollama/LM Studio/vLLM.                   |
+| Validation      | Zod                                      | Validate every external boundary. Infer TypeScript types from schemas.                             |
+| Package manager | pnpm                                     | Do not add npm/yarn lockfiles.                                                                     |
+| Tests           | Vitest                                   | Unit tests today; Playwright and integration tests are roadmap items. Mock all AI providers in CI. |
+| Lint/format     | ESLint, Prettier                         | Next.js config; Tailwind class sorting via Prettier plugin.                                        |
+| Local infra     | Docker Compose                           | PostgreSQL for development.                                                                        |
 
 Changing a core choice (framework, database, ORM, auth library, AI SDK) requires an ADR in `docs/adr/` and maintainer approval. Do not silently introduce a second library for the same job.
 
@@ -86,61 +89,84 @@ PostgreSQL (Drizzle)       Vercel AI SDK ──► Provider API
 
 All provider calls and key decryption happen on the server. The browser never receives an API key, a decrypted secret, or a provider client instance.
 
-### Planned directory layout
+### Directory layout
 
 ```text
 src/
   app/
-    (auth)/
-      sign-in/page.tsx
-      sign-up/page.tsx
     (chat)/
+      page.tsx                 # landing for guests, new chat for members
+      c/[id]/page.tsx          # conversation
+    admin/
       layout.tsx
       page.tsx
-      c/[conversationId]/page.tsx
-    (admin)/
-      admin/
-        layout.tsx
-        providers/page.tsx
-        models/page.tsx
-        users/page.tsx
+      providers/page.tsx
+      models/page.tsx
+      users/page.tsx
+      settings/page.tsx
     api/
+      admin/...                # provider, model, user, settings endpoints
+      attachments/[id]/route.ts
       auth/[...nextauth]/route.ts
+      auth/register/route.ts
       chat/route.ts
+      conversations/[id]/route.ts
+      health/route.ts
+      invites/...
+      models/route.ts
+      uploads/route.ts
+    sign-in/page.tsx
+    sign-up/page.tsx
   components/
-    ui/                    # shadcn/ui primitives
+    ui/                        # local shadcn-style primitives
     chat/
     admin/
-  db/
-    schema.ts
-    index.ts
-    migrations/
+    auth/
+    landing/
   lib/
-    auth.ts                # Auth.js config and session helpers
-    authorization.ts       # role and ownership checks
-    crypto.ts              # provider key encryption
+    admin/queries.ts
     ai/
-      resolve-model.ts     # model lookup, access check, provider instantiation
-    providers/
-      registry.ts          # provider type -> AI SDK factory
-    validators/
-    logger.ts
+      context.ts               # history trimming and model messages
+      models.ts                # available model catalogue
+      reasoning.ts             # provider-specific thinking options
+      resolve-model.ts         # access check, key decryption, provider instance
+      tokens.ts                # token estimates and context selection
+    auth.ts                    # Auth.js config
+    auth/session.ts            # DB-backed user and admin guards
+    chat/service.ts            # conversation and message persistence
+    db/
+      schema.ts
+      index.ts
+    providers/registry.ts      # provider type -> AI SDK factory
+    crypto.ts                  # provider key encryption
+    invites.ts
+    storage.ts                 # image storage
+    ssrf.ts                    # provider URL validation
+    validators.ts
+    settings.ts
     utils.ts
   types/
-middleware.ts               # coarse redirects only; never the only auth check
+scripts/
+  migrate.mjs
+  create-admin.mjs
+drizzle/                       # generated SQL migrations
 ```
 
 ### Data model
 
-| Table | Purpose | Key rules |
-| --- | --- | --- |
-| `users` | Accounts and roles | `role` is `admin` or `user`; `default_model_id` nullable. |
-| `accounts`, `sessions`, `verification_tokens` | Auth.js adapter tables | Add only when OAuth or database sessions are enabled. |
-| `providers` | AI provider connections | Encrypted API key; type enum; optional base URL; enabled flag. |
-| `models` | Curated model catalogue | Unique `(provider_id, provider_model_id)`; capability flags; one default. |
-| `conversations` | Chat threads | Owner `user_id`; timestamps; optional `archived_at`. |
-| `messages` | Chat messages | Conversation FK; role; JSONB parts; model snapshot; usage metadata. |
-| `audit_logs` | Admin actions | Actor, action, target, metadata, timestamp. No secrets. |
+| Table           | Purpose                       | Key rules                                                                          |
+| --------------- | ----------------------------- | ---------------------------------------------------------------------------------- |
+| `users`         | Accounts and roles            | `role` is `admin` or `user`; `default_model_id` nullable.                          |
+| `providers`     | AI provider connections       | Encrypted API key; type enum; optional base URL; enabled flag.                     |
+| `models`        | Curated model catalogue       | Unique `(provider_id, provider_model_id)`; capability flags; one default.          |
+| `invites`       | Single-use signup links       | Only a SHA-256 token hash is stored; expiry and used state.                        |
+| `conversations` | Chat threads                  | Owner `user_id`; timestamps; last model FK.                                        |
+| `messages`      | Chat messages                 | Conversation FK; role; JSONB parts; model snapshot; thinking mode; usage metadata. |
+| `attachments`   | Uploaded images               | Owner and optional message FK; storage key; no public directory.                   |
+| `app_settings`  | Singleton deployment settings | Invite toggle, context budget, image cap.                                          |
+| `audit_logs`    | Admin actions (planned)       | Actor, action, target, metadata, timestamp. No secrets.                            |
+
+Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter tables only if database sessions or OAuth are introduced.
 
 ### Provider and model rules
 
@@ -149,6 +175,8 @@ middleware.ts               # coarse redirects only; never the only auth check
 - Model resolution order: user's `default_model_id`, then the global default model, then the first enabled model. If none exist, show a clear "no model configured" state.
 - Resolve models on the server by database ID. Never trust a client-supplied provider or model ID without loading it from the database and checking that it is enabled.
 - The model picker only lists enabled models. Conversations keep a model snapshot so history remains readable if a model is later disabled or deleted.
+- `supports_deep_thinking` is the capability gate. When it is false, the deep toggle is hidden and provider reasoning options are omitted. Fast/deep effort values are stored per model and mapped to provider-specific options in `src/lib/ai/reasoning.ts`.
+- The admin can set a global default model and override it per user. The effective default falls back to the first enabled model.
 - Provider API keys are write-only from the UI's perspective. On edit, an empty key field means "keep the existing key".
 - Test provider connections from a server action or route handler with a short timeout. Do not store the test result as proof of correctness.
 - Deleting a provider cascades to its models; warn the admin and require confirmation. Do not delete conversations.
@@ -158,11 +186,13 @@ middleware.ts               # coarse redirects only; never the only auth check
 - v1 uses Auth.js Credentials with JWT sessions. Hash passwords with Argon2id.
 - Bootstrap the first admin with `pnpm admin:create`. The command is interactive and refuses to create another bootstrap admin once an admin exists unless `--force` is passed. Never auto-promote users because their email is in an environment variable; credentials sign-up does not prove email ownership.
 - Store roles in the database. Authorization helpers load the current role from the database for admin actions instead of trusting a stale token claim.
-- Protect `/(admin)/admin/**` in its server layout and re-check authorization in every server action and route handler. Middleware is for redirects and coarse checks only.
+- Protect `/admin/**` and its API handlers with server-side role checks. Middleware alone is never sufficient; there is intentionally no middleware-only authorization path.
+- Invite-only signup: `app_settings.invites_enabled` gates both invite creation and redemption. Invite tokens are single-use, hashed at rest, and expire after seven days by default.
+- Admin settings define the maximum context tokens per chat and the maximum images per message. The effective context limit is the smaller of that budget and the model's context window minus its output reserve.
 - Check conversation ownership on every read and write. A valid conversation ID does not grant access.
 - Prevent demoting or deleting the last admin.
 - Use `httpOnly`, `secure` (in production), and `sameSite=lax` cookies. Never expose secrets through `NEXT_PUBLIC_*` variables.
-- Rate-limit sign-in attempts and log failures without logging passwords.
+- Rate-limit sign-in attempts as a production hardening step; log failures without logging passwords.
 
 ### Secrets and provider keys
 
@@ -176,14 +206,17 @@ middleware.ts               # coarse redirects only; never the only auth check
 
 ### Chat and streaming rules
 
-- Use the AI SDK's streaming response helper in `src/app/api/chat/route.ts` and its React hook on the client.
-- Persist the user message before starting generation. Persist the assistant message in the stream completion callback. Handle abort and provider errors explicitly, and leave a usable error message in the conversation.
+- Use the AI SDK's `streamText` in `src/app/api/chat/route.ts`. The client reads the plain-text response stream and receives metadata through response headers. Keep both sides in sync when changing the protocol.
+- Persist the assistant message before closing the response stream so a client navigation cannot race the database write. Handle abort and provider errors explicitly, and leave a usable error message in the conversation.
 - Load conversation history on the server by conversation ID and authenticated user. Never trust client-supplied history or system prompts.
-- Enforce a maximum input length and a per-user request rate limit. Truncate old context deliberately and tell the user when truncation happens.
+- Enforce the configured input and attachment limits before saving a user message. Trim old context deliberately, send the trimming metadata in headers, and tell the user when trimming happens.
+- Only include images from the latest user message in the model context; older images are omitted, or represented as a text placeholder when a message has no text.
+- Reject image attachments for models without vision support and enforce the admin image cap on both upload and chat.
 - Render model output as markdown with sanitization. Disable raw HTML unless a reviewed sanitizer is in place. Code blocks must be escaped and copyable.
 - Record token usage when the provider returns it. Do not silently estimate usage in v1.
 - Do not log full prompts or completions by default. Log provider, model, latency, status, and error type.
 - Do not expose provider error payloads to users; map them to safe messages and keep details in server logs.
+- Per-user rate limiting for chat, auth, invites, and uploads is a roadmap hardening item. Do not remove the existing input, attachment, or context limits while waiting for it.
 
 ## 4. Local development
 
@@ -194,14 +227,12 @@ middleware.ts               # coarse redirects only; never the only auth check
 - Docker with Compose
 - PostgreSQL is provided by Compose; a local install is optional
 
-### Target setup
-
-These commands become available after the scaffold PR:
+### Local setup
 
 ```bash
 corepack enable
 pnpm install
-cp .env.example .env.local
+cp .env.example .env
 docker compose up -d db
 pnpm db:migrate
 pnpm admin:create
@@ -210,36 +241,48 @@ pnpm dev
 
 Generate required secrets with `openssl rand -base64 32`. Use different values for `AUTH_SECRET` and `ENCRYPTION_KEY`.
 
-### Target scripts
+For a full container run:
 
-| Command | Purpose |
-| --- | --- |
-| `pnpm dev` | Start the Next.js development server |
-| `pnpm build` / `pnpm start` | Production build and server |
-| `pnpm lint` / `pnpm lint:fix` | ESLint |
-| `pnpm format` / `pnpm format:check` | Prettier |
-| `pnpm typecheck` | `tsc --noEmit` |
-| `pnpm test` / `pnpm test:watch` | Vitest |
-| `pnpm test:e2e` | Playwright |
-| `pnpm check` | Lint, typecheck, and unit tests |
-| `pnpm db:generate` | Generate a Drizzle migration |
-| `pnpm db:migrate` | Apply migrations |
-| `pnpm db:seed` | Load development seed data |
-| `pnpm db:studio` | Open Drizzle Studio |
-| `pnpm admin:create` | Create or promote the first admin |
+```bash
+docker compose up -d --build
+docker compose exec -it app node scripts/create-admin.mjs
+```
+
+The app container applies migrations before it starts.
+
+### Scripts
+
+| Command                             | Purpose                              |
+| ----------------------------------- | ------------------------------------ |
+| `pnpm dev`                          | Start the Next.js development server |
+| `pnpm build` / `pnpm start`         | Production build and server          |
+| `pnpm lint` / `pnpm lint:fix`       | ESLint                               |
+| `pnpm format` / `pnpm format:check` | Prettier                             |
+| `pnpm typecheck`                    | `tsc --noEmit`                       |
+| `pnpm test` / `pnpm test:watch`     | Vitest                               |
+| `pnpm check`                        | Lint, typecheck, and unit tests      |
+| `pnpm db:generate`                  | Generate a Drizzle migration         |
+| `pnpm db:migrate`                   | Apply migrations                     |
+| `pnpm db:studio`                    | Open Drizzle Studio                  |
+| `pnpm admin:create`                 | Create or promote an admin           |
+
+Playwright end-to-end tests are planned but not implemented yet.
 
 ### Environment variables
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `DATABASE_URL` | Yes | PostgreSQL connection string. |
-| `AUTH_SECRET` | Yes | Auth.js session signing secret. |
-| `AUTH_URL` | Yes | Public app URL, for example `http://localhost:3000`. |
-| `AUTH_TRUST_HOST` | Self-hosted | Set `true` when running behind a reverse proxy or on a non-Vercel host. |
-| `ENCRYPTION_KEY` | Yes | 32-byte base64 key for provider key encryption. |
-| `ALLOW_PRIVATE_PROVIDER_URLS` | No | Defaults to `false`. Set `true` only for intentional local providers. |
-| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | No | Post-MVP OAuth. |
-| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | No | Post-MVP OAuth. |
+| Variable                               | Required    | Purpose                                                                                  |
+| -------------------------------------- | ----------- | ---------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                         | Yes         | PostgreSQL connection string. Compose overrides the host with the `db` service.          |
+| `AUTH_SECRET`                          | Yes         | Auth.js session signing secret.                                                          |
+| `AUTH_URL`                             | Yes         | Public app URL, for example `http://localhost:3000`.                                     |
+| `AUTH_TRUST_HOST`                      | Self-hosted | Set `true` when running behind a reverse proxy or on a non-Vercel host.                  |
+| `ENCRYPTION_KEY`                       | Yes         | 32-byte base64 key for provider key encryption.                                          |
+| `UPLOAD_DIR`                           | No          | Image storage directory. Defaults to `./data/uploads`; Compose uses `/app/data/uploads`. |
+| `POSTGRES_PASSWORD`                    | Compose     | Password for the bundled PostgreSQL service.                                             |
+| `APP_PORT`                             | Compose     | Host port for the app. Default `3000`.                                                   |
+| `ALLOW_PRIVATE_PROVIDER_URLS`          | No          | Defaults to `false`. Set `true` only for intentional local providers.                    |
+| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | No          | Post-MVP OAuth.                                                                          |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | No          | Post-MVP OAuth.                                                                          |
 
 Provider API keys are **not** environment variables. They are added through the admin UI and stored encrypted in PostgreSQL.
 
@@ -258,7 +301,7 @@ Provider API keys are **not** environment variables. They are added through the 
 - Server Components by default. Add `"use client"` only at the smallest interactive leaf.
 - Never import server-only modules into client components. Use `import "server-only"` to enforce it.
 - Put data loading in server components, server actions, or route handlers. Do not fetch provider APIs from the browser.
-- Use server actions for mutations and route handlers for streaming and webhooks.
+- Use route handlers for mutations and streaming, or server actions when a form-first flow is clearly simpler. Keep authorization in the server layer either way.
 - Model UI state explicitly: idle, loading, streaming, error, empty. No optimistic success without a server response.
 - Clean up streams, timers, and event listeners on unmount.
 
@@ -418,20 +461,20 @@ CodeRabbit is **advisory**. It can miss bugs and it can be wrong. A human remain
 
 Post these as PR comments unless noted otherwise.
 
-| Command | What it does | When to use |
-| --- | --- | --- |
-| `@coderabbitai review` | Incremental review of changes since the last review | After pushing fixes |
-| `@coderabbitai full review` | Full review from scratch | After a large rewrite or a confusing review history |
-| `@coderabbitai pause` / `@coderabbitai resume` | Pause or resume automatic reviews for this PR | While pushing noisy work-in-progress commits |
-| `@coderabbitai ignore` | Placed in the PR description to disable automatic reviews for that PR | Rarely; document why |
-| `@coderabbitai summary` | Regenerate the PR summary | When the description or scope changed |
-| `@coderabbitai generate sequence diagram` | Post a sequence diagram of the change | For complex request flows |
-| `@coderabbitai resolve` | Resolve all CodeRabbit discussions; as a thread reply, resolve that thread | Only after fixing or answering |
-| `@coderabbitai approve` | Resolve findings and attempt approval only when automatic approvals are enabled | Not effective here; approvals are disabled |
-| `@coderabbitai configuration` | Show the resolved CodeRabbit configuration | When changing `.coderabbit.yaml` |
-| `@coderabbitai help` | Show the command quick reference | When unsure |
-| `@coderabbitai fix comments` | Ask CodeRabbit to apply fixes as a finishing touch | Only after reviewing what it will change |
-| `@coderabbitai emit path instructions` | Propose path instructions from recent review feedback | Maintainers, after recurring false positives |
+| Command                                        | What it does                                                                    | When to use                                         |
+| ---------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `@coderabbitai review`                         | Incremental review of changes since the last review                             | After pushing fixes                                 |
+| `@coderabbitai full review`                    | Full review from scratch                                                        | After a large rewrite or a confusing review history |
+| `@coderabbitai pause` / `@coderabbitai resume` | Pause or resume automatic reviews for this PR                                   | While pushing noisy work-in-progress commits        |
+| `@coderabbitai ignore`                         | Placed in the PR description to disable automatic reviews for that PR           | Rarely; document why                                |
+| `@coderabbitai summary`                        | Regenerate the PR summary                                                       | When the description or scope changed               |
+| `@coderabbitai generate sequence diagram`      | Post a sequence diagram of the change                                           | For complex request flows                           |
+| `@coderabbitai resolve`                        | Resolve all CodeRabbit discussions; as a thread reply, resolve that thread      | Only after fixing or answering                      |
+| `@coderabbitai approve`                        | Resolve findings and attempt approval only when automatic approvals are enabled | Not effective here; approvals are disabled          |
+| `@coderabbitai configuration`                  | Show the resolved CodeRabbit configuration                                      | When changing `.coderabbit.yaml`                    |
+| `@coderabbitai help`                           | Show the command quick reference                                                | When unsure                                         |
+| `@coderabbitai fix comments`                   | Ask CodeRabbit to apply fixes as a finishing touch                              | Only after reviewing what it will change            |
+| `@coderabbitai emit path instructions`         | Propose path instructions from recent review feedback                           | Maintainers, after recurring false positives        |
 
 You can also reply in a CodeRabbit review thread to ask a question about that finding. Keep the discussion in the thread so the context stays attached.
 
@@ -492,7 +535,7 @@ A PR is ready to merge only when:
 - Never serialize secrets to the client or into logs.
 - Guard provider base URLs against SSRF; block private and loopback addresses by default.
 - Sanitize markdown and model output before rendering. Avoid raw HTML.
-- Rate-limit authentication, chat, and provider test endpoints.
+- Enforce input, attachment, and context limits now; add shared rate limiting before horizontal scaling.
 - Use parameterized queries through Drizzle. Do not interpolate user input into SQL.
 - Keep the last admin account protected from demotion or deletion.
 - Validate redirect and callback URLs to prevent open redirects.
@@ -502,7 +545,7 @@ A PR is ready to merge only when:
 
 ## 11. Database and migrations
 
-- Schema lives in `src/db/schema.ts`. Committed SQL migrations live in `src/db/migrations/`.
+- Schema lives in `src/lib/db/schema.ts`. Committed SQL migrations live in `drizzle/`.
 - Generate migrations with `pnpm db:generate`, review the SQL, then apply with `pnpm db:migrate`.
 - Never edit an already-applied migration. Add a new migration.
 - Never use `drizzle-kit push` against production.
@@ -514,9 +557,9 @@ A PR is ready to merge only when:
 
 ## 12. Testing
 
-- **Unit tests:** pure logic, validators, model resolution, authorization helpers, crypto round-trips and tamper detection.
-- **Integration tests:** route handlers and server actions with a test database. Verify admin access denial, conversation ownership, and provider key redaction.
-- **E2E tests:** sign-up/sign-in, first-admin bootstrap, admin adds a provider and model, user starts a chat. Use a mock provider.
+- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers.
+- **Integration tests (planned):** route handlers with a test database. Verify admin access denial, conversation ownership, invite redemption, and provider key redaction.
+- **E2E tests (planned):** sign-up/sign-in, first-admin bootstrap, admin adds a provider and model, user starts a chat. Use a mock provider.
 - **Never call a real AI provider from CI.** Inject a mock model or a test provider.
 - Tests must be deterministic. No arbitrary sleeps. Clean or isolate database state per test.
 - Bug fixes include a test that fails without the fix.
@@ -539,14 +582,14 @@ When an agent is asked to change this repository:
 
 ## 14. Roadmap
 
-| Phase | Scope |
-| --- | --- |
-| 0. Kickoff | Repository, README, AGENTS.md, PR template, CodeRabbit config, security policy |
-| 1. Scaffold | Next.js app, Tailwind/shadcn, Drizzle schema, Auth.js, Docker Compose, CI, test setup |
-| 2. Admin | First-admin CLI, provider CRUD and connection test, model catalogue, defaults, user roles |
-| 3. Chat | Streaming, conversation history, markdown/code rendering, model picker, stop/regenerate |
-| 4. Hardening | Rate limits, audit logs, usage metadata, SSRF and key-rotation hardening, self-hosting guide, container image |
-| 5. Post-MVP | OAuth, attachments, public sharing, teams, usage quotas |
+| Phase               | Scope                                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| 0. Foundation       | Repository, README, AGENTS.md, PR template, CodeRabbit config, security policy, branch protection  |
+| 1. App foundation   | Next.js, Tailwind theme, responsive shell, Docker Compose, CI, unit tests                          |
+| 2. Access and admin | Auth.js, first-admin CLI, provider/model CRUD, users, settings, invite-only signup                 |
+| 3. Chat             | Streaming, history, markdown/code rendering, image attachments, context budget, deep/fast thinking |
+| 4. Hardening        | Rate limits, audit logs, encryption-key rotation, backups, Playwright E2E, self-hosting guide      |
+| 5. Later            | OAuth, public sharing, teams, RAG, image generation, tools/MCP                                     |
 
 ## 15. Maintaining this file
 
