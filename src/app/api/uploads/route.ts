@@ -50,7 +50,11 @@ async function readFormDataWithLimit(request: Request, maxBytes: number) {
     offset += chunk.byteLength;
   }
 
-  return new Response(body, { headers: { "content-type": contentType } }).formData();
+  try {
+    return await new Response(body, { headers: { "content-type": contentType } }).formData();
+  } catch {
+    throw new ApiError(400, "Could not parse the upload");
+  }
 }
 
 export async function POST(request: Request) {

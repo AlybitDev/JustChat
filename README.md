@@ -77,6 +77,8 @@ openssl rand -base64 32   # ENCRYPTION_KEY
 openssl rand -hex 24   # POSTGRES_PASSWORD
 ```
 
+If you change `POSTGRES_PASSWORD`, also update the password in your local `DATABASE_URL`. Docker Compose builds its own database URL from `POSTGRES_PASSWORD`.
+
 Then start the stack:
 
 ```bash
