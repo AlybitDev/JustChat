@@ -1,0 +1,556 @@
+# AGENTS.md
+
+**Read this before changing anything in this repository.** It is the operating manual for AI coding agents and human contributors. CodeRabbit also reads this file automatically as project-wide code guidelines, so changes here affect both development and review.
+
+If an instruction here conflicts with a direct instruction from a maintainer, ask for clarification. When a decision is durable, update this file in the same PR.
+
+## Quick reference
+
+| Item | Rule |
+| --- | --- |
+| Package manager | `pnpm` only |
+| Branch from | `main` |
+| Branch names | `feat/...`, `fix/...`, `docs/...`, `chore/...` |
+| Commit and PR titles | [Conventional Commits](https://www.conventionalcommits.org/) |
+| Checks before review | `pnpm lint`, `pnpm typecheck`, `pnpm test` (and `pnpm build` when relevant) |
+| Merge method | Squash and merge |
+| Automated reviewer | CodeRabbit |
+| Human approval | Required before merge |
+| Never | Push to `main`, commit secrets, disable checks to make CI pass |
+
+## 1. Project overview
+
+JustChat is an open-source, self-hostable ChatGPT alternative. A deployment admin connects AI providers and decides which models users can use. Users get a focused chat experience and never handle API keys.
+
+### Product principles
+
+1. **Admin-controlled AI access.** Providers, API keys, and the model catalogue are managed by admins. Users never see or provide API keys.
+2. **Self-host first.** Everything must run from this repository with PostgreSQL and Docker Compose. Hosted deployment is optional, not required.
+3. **Open source, no lock-in.** MIT licensed. No telemetry by default. Support hosted APIs and local OpenAI-compatible servers.
+4. **Streaming-first UX.** Responses stream, can be stopped, and survive page reloads through server-side persistence.
+5. **Secure by default.** Provider keys are encrypted at rest, authorization is enforced on the server, and model output is treated as untrusted input.
+6. **Small, reviewable changes.** One logical change per PR. Boring, explicit code beats clever abstractions.
+
+### MVP scope (v1)
+
+- Email/password authentication with `admin` and `user` roles.
+- First-admin bootstrap through a CLI command, not automatic promotion by email.
+- Admin provider CRUD: name, type, base URL, API key, enabled state, connection test.
+- Admin model catalogue: provider, provider model ID, display name, context window, capabilities, enabled state, default model.
+- Per-user default model override.
+- Chat: conversation list, create/rename/delete, streaming responses, markdown and code blocks with copy, stop generation, regenerate, model picker limited to enabled models.
+- Server-side persistence of conversations and messages.
+- Responsive UI with light/dark themes, loading, empty, and error states.
+- Docker Compose for local PostgreSQL and self-hosted deployment.
+- Setup, configuration, and self-hosting documentation.
+
+### Explicit non-goals for v1
+
+Teams and SSO, billing and subscriptions, RAG or file search, image generation, autonomous agents and tool marketplaces, mobile apps, public conversation sharing, and fine-tuning. Do not smuggle these into a PR; open an issue and discuss scope first.
+
+### Current status
+
+The repository is docs-only at kickoff. The application scaffold is the next milestone. Commands in the local development section describe the target setup and become available when the scaffold lands. Do not claim a feature exists until it is implemented and tested.
+
+## 2. Stack
+
+| Layer | Choice | Notes |
+| --- | --- | --- |
+| Framework | Next.js App Router, React, TypeScript | Strict TypeScript. Server Components by default. |
+| UI | Tailwind CSS, shadcn/ui | Components live in `src/components/ui`. Use variants before forking. |
+| Database | PostgreSQL | Use `timestamptz`, foreign keys, and real constraints. |
+| ORM | Drizzle ORM + drizzle-kit | Schema in `src/db/schema.ts`; migrations committed. |
+| Auth | Auth.js | Credentials provider for v1, JWT sessions. OAuth is post-MVP. |
+| AI | Vercel AI SDK | `ai` plus provider packages; `createOpenAICompatible` for Ollama/LM Studio/vLLM. |
+| Validation | Zod | Validate every external boundary. Infer TypeScript types from schemas. |
+| Package manager | pnpm | Do not add npm/yarn lockfiles. |
+| Tests | Vitest, React Testing Library, Playwright | Unit, integration, and E2E. Mock all AI providers in CI. |
+| Lint/format | ESLint, Prettier | Next.js config; Tailwind class sorting via Prettier plugin. |
+| Local infra | Docker Compose | PostgreSQL for development. |
+
+Changing a core choice (framework, database, ORM, auth library, AI SDK) requires an ADR in `docs/adr/` and maintainer approval. Do not silently introduce a second library for the same job.
+
+## 3. Architecture
+
+### Request flow
+
+```text
+Browser (Server Components + client islands)
+        │
+        ▼
+Next.js server (Auth.js, Zod, authorization, rate limits)
+        │                         │
+        ▼                         ▼
+PostgreSQL (Drizzle)       Vercel AI SDK ──► Provider API
+```
+
+All provider calls and key decryption happen on the server. The browser never receives an API key, a decrypted secret, or a provider client instance.
+
+### Planned directory layout
+
+```text
+src/
+  app/
+    (auth)/
+      sign-in/page.tsx
+      sign-up/page.tsx
+    (chat)/
+      layout.tsx
+      page.tsx
+      c/[conversationId]/page.tsx
+    (admin)/
+      admin/
+        layout.tsx
+        providers/page.tsx
+        models/page.tsx
+        users/page.tsx
+    api/
+      auth/[...nextauth]/route.ts
+      chat/route.ts
+  components/
+    ui/                    # shadcn/ui primitives
+    chat/
+    admin/
+  db/
+    schema.ts
+    index.ts
+    migrations/
+  lib/
+    auth.ts                # Auth.js config and session helpers
+    authorization.ts       # role and ownership checks
+    crypto.ts              # provider key encryption
+    ai/
+      resolve-model.ts     # model lookup, access check, provider instantiation
+    providers/
+      registry.ts          # provider type -> AI SDK factory
+    validators/
+    logger.ts
+    utils.ts
+  types/
+middleware.ts               # coarse redirects only; never the only auth check
+```
+
+### Data model
+
+| Table | Purpose | Key rules |
+| --- | --- | --- |
+| `users` | Accounts and roles | `role` is `admin` or `user`; `default_model_id` nullable. |
+| `accounts`, `sessions`, `verification_tokens` | Auth.js adapter tables | Add only when OAuth or database sessions are enabled. |
+| `providers` | AI provider connections | Encrypted API key; type enum; optional base URL; enabled flag. |
+| `models` | Curated model catalogue | Unique `(provider_id, provider_model_id)`; capability flags; one default. |
+| `conversations` | Chat threads | Owner `user_id`; timestamps; optional `archived_at`. |
+| `messages` | Chat messages | Conversation FK; role; JSONB parts; model snapshot; usage metadata. |
+| `audit_logs` | Admin actions | Actor, action, target, metadata, timestamp. No secrets. |
+
+### Provider and model rules
+
+- Supported provider types: `openai`, `anthropic`, `google`, `openrouter`, `openai-compatible`.
+- Store the provider's native model ID separately from the display name. Never use a display name to call an API.
+- Model resolution order: user's `default_model_id`, then the global default model, then the first enabled model. If none exist, show a clear "no model configured" state.
+- Resolve models on the server by database ID. Never trust a client-supplied provider or model ID without loading it from the database and checking that it is enabled.
+- The model picker only lists enabled models. Conversations keep a model snapshot so history remains readable if a model is later disabled or deleted.
+- Provider API keys are write-only from the UI's perspective. On edit, an empty key field means "keep the existing key".
+- Test provider connections from a server action or route handler with a short timeout. Do not store the test result as proof of correctness.
+- Deleting a provider cascades to its models; warn the admin and require confirmation. Do not delete conversations.
+
+### Authentication and authorization
+
+- v1 uses Auth.js Credentials with JWT sessions. Hash passwords with Argon2id.
+- Bootstrap the first admin with `pnpm admin:create`. The command is interactive and refuses to create another bootstrap admin once an admin exists unless `--force` is passed. Never auto-promote users because their email is in an environment variable; credentials sign-up does not prove email ownership.
+- Store roles in the database. Authorization helpers load the current role from the database for admin actions instead of trusting a stale token claim.
+- Protect `/(admin)/admin/**` in its server layout and re-check authorization in every server action and route handler. Middleware is for redirects and coarse checks only.
+- Check conversation ownership on every read and write. A valid conversation ID does not grant access.
+- Prevent demoting or deleting the last admin.
+- Use `httpOnly`, `secure` (in production), and `sameSite=lax` cookies. Never expose secrets through `NEXT_PUBLIC_*` variables.
+- Rate-limit sign-in attempts and log failures without logging passwords.
+
+### Secrets and provider keys
+
+- `ENCRYPTION_KEY` is a 32-byte base64 key, separate from `AUTH_SECRET`. Generate both with `openssl rand -base64 32`.
+- Encrypt provider API keys with AES-256-GCM. Use a random IV per encryption and store a versioned payload (for example `v1:iv:tag:ciphertext`) so keys can be rotated later.
+- Decrypt only in server-only modules. Add `import "server-only"` to modules that touch keys or provider clients.
+- Mask keys in the UI (show at most the last four characters). Never return a key in an API response, server action result, log, error, or client bundle.
+- Redact authorization headers and provider error bodies before logging. Provider errors can echo the key.
+- Validate provider base URLs. By default, reject loopback, link-local, private, and cloud metadata addresses, and revalidate redirects. Allow private addresses only when `ALLOW_PRIVATE_PROVIDER_URLS=true` for intentional local Ollama/LM Studio setups.
+- Rotating `ENCRYPTION_KEY` requires a re-encryption script. Do not change the key without running it; document the procedure when the script is added.
+
+### Chat and streaming rules
+
+- Use the AI SDK's streaming response helper in `src/app/api/chat/route.ts` and its React hook on the client.
+- Persist the user message before starting generation. Persist the assistant message in the stream completion callback. Handle abort and provider errors explicitly, and leave a usable error message in the conversation.
+- Load conversation history on the server by conversation ID and authenticated user. Never trust client-supplied history or system prompts.
+- Enforce a maximum input length and a per-user request rate limit. Truncate old context deliberately and tell the user when truncation happens.
+- Render model output as markdown with sanitization. Disable raw HTML unless a reviewed sanitizer is in place. Code blocks must be escaped and copyable.
+- Record token usage when the provider returns it. Do not silently estimate usage in v1.
+- Do not log full prompts or completions by default. Log provider, model, latency, status, and error type.
+- Do not expose provider error payloads to users; map them to safe messages and keep details in server logs.
+
+## 4. Local development
+
+### Prerequisites
+
+- Node.js current LTS
+- pnpm
+- Docker with Compose
+- PostgreSQL is provided by Compose; a local install is optional
+
+### Target setup
+
+These commands become available after the scaffold PR:
+
+```bash
+corepack enable
+pnpm install
+cp .env.example .env.local
+docker compose up -d db
+pnpm db:migrate
+pnpm admin:create
+pnpm dev
+```
+
+Generate required secrets with `openssl rand -base64 32`. Use different values for `AUTH_SECRET` and `ENCRYPTION_KEY`.
+
+### Target scripts
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Start the Next.js development server |
+| `pnpm build` / `pnpm start` | Production build and server |
+| `pnpm lint` / `pnpm lint:fix` | ESLint |
+| `pnpm format` / `pnpm format:check` | Prettier |
+| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm test` / `pnpm test:watch` | Vitest |
+| `pnpm test:e2e` | Playwright |
+| `pnpm check` | Lint, typecheck, and unit tests |
+| `pnpm db:generate` | Generate a Drizzle migration |
+| `pnpm db:migrate` | Apply migrations |
+| `pnpm db:seed` | Load development seed data |
+| `pnpm db:studio` | Open Drizzle Studio |
+| `pnpm admin:create` | Create or promote the first admin |
+
+### Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostgreSQL connection string. |
+| `AUTH_SECRET` | Yes | Auth.js session signing secret. |
+| `AUTH_URL` | Yes | Public app URL, for example `http://localhost:3000`. |
+| `AUTH_TRUST_HOST` | Self-hosted | Set `true` when running behind a reverse proxy or on a non-Vercel host. |
+| `ENCRYPTION_KEY` | Yes | 32-byte base64 key for provider key encryption. |
+| `ALLOW_PRIVATE_PROVIDER_URLS` | No | Defaults to `false`. Set `true` only for intentional local providers. |
+| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | No | Post-MVP OAuth. |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | No | Post-MVP OAuth. |
+
+Provider API keys are **not** environment variables. They are added through the admin UI and stored encrypted in PostgreSQL.
+
+## 5. Coding conventions
+
+### TypeScript
+
+- `strict` mode. Do not use `any`; use `unknown` and narrow it.
+- Avoid type assertions. If an assertion is unavoidable, explain why in a comment.
+- Prefer `type` for object shapes and unions; use `interface` when extension is intended.
+- Use Zod schemas at boundaries and infer types from them instead of duplicating shapes.
+- Keep shared types in `src/types` or beside their feature, not in a dumping ground.
+
+### Next.js and React
+
+- Server Components by default. Add `"use client"` only at the smallest interactive leaf.
+- Never import server-only modules into client components. Use `import "server-only"` to enforce it.
+- Put data loading in server components, server actions, or route handlers. Do not fetch provider APIs from the browser.
+- Use server actions for mutations and route handlers for streaming and webhooks.
+- Model UI state explicitly: idle, loading, streaming, error, empty. No optimistic success without a server response.
+- Clean up streams, timers, and event listeners on unmount.
+
+### Styling and UI
+
+- Tailwind utilities first. Use the `cn()` helper for conditional classes.
+- shadcn/ui components live in `src/components/ui`; customize with variants and composition rather than editing generated primitives unnecessarily.
+- Support light and dark themes. Do not hardcode colors that break in either theme.
+- Every interactive control needs a visible focus state, an accessible label, and keyboard support.
+- Use semantic HTML before ARIA. Test dialogs, menus, and forms with the keyboard.
+- Show loading, empty, and error states for every asynchronous view.
+
+### Validation, errors, and logging
+
+- Validate all input with Zod at the server boundary: forms, route handlers, server actions, webhooks, and URL parameters.
+- Return user-safe error messages. Keep stack traces and provider payloads server-side.
+- Do not swallow errors. If a failure is expected, return a typed result; otherwise let it propagate to a server error boundary and log it once.
+- Use the shared logger. No `console.log` in committed code.
+- Never log secrets, tokens, full prompts, full completions, or personal data by default.
+
+### Files and naming
+
+- `kebab-case` for files, `PascalCase` for components, `camelCase` for functions and variables.
+- Hooks start with `use-` in filenames and `use` in code.
+- Keep one clear responsibility per file. Split when a file starts owning multiple concerns.
+- Co-locate feature-specific components, tests, and helpers with the feature.
+- Use the `@/` import alias instead of long relative paths.
+
+### Dependencies
+
+- Do not add a dependency for a small utility that can be written clearly in a few lines.
+- Before adding a package, check maintenance status, bundle impact, license, and whether the platform already provides the capability.
+- Explain new dependencies in the PR description. Commit the lockfile.
+- Do not upgrade unrelated dependencies in a feature PR.
+
+## 6. Git conventions
+
+### Branches
+
+Create branches from an up-to-date `main`:
+
+```bash
+git switch main
+git pull --ff-only
+git switch -c feat/admin-providers
+```
+
+Use `feat/`, `fix/`, `docs/`, `refactor/`, `test/`, `chore/`, or `ci/` followed by a short slug. Never push directly to `main`.
+
+### Commits
+
+Use Conventional Commits in the imperative mood:
+
+```text
+feat(admin): add provider connection form
+fix(chat): abort stream when the user stops generation
+docs: document CodeRabbit review workflow
+refactor(auth): centralize admin role checks
+test(providers): cover private URL rejection
+chore(deps): update drizzle-kit
+```
+
+Keep commits logically separate. Do not commit generated build output, `.env` files, secrets, or unrelated formatting changes.
+
+## 7. Pull request workflow
+
+### 1. Prepare
+
+- Confirm the change is wanted. Open an issue for features, schema changes, auth changes, or anything with more than one reasonable design.
+- Read the relevant code and this file before editing. Check `git status`; never overwrite someone else's work.
+- For a multi-file change, state a short plan before implementing.
+
+### 2. Implement
+
+- Keep the PR focused on one concern. Split refactors from behavior changes.
+- Add or update tests with the change. Bug fixes require a regression test.
+- Update documentation, `.env.example`, and migrations when the change requires it.
+- Do not leave commented-out code, debug statements, or unused exports.
+
+### 3. Verify locally
+
+Run the checks that exist:
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+If a check cannot run, say so in the PR description. Do not mark it as passing when it was skipped.
+
+### 4. Commit and open the PR
+
+```bash
+git add <paths>
+git commit -m "feat(admin): add provider connection form"
+git push -u origin HEAD
+gh pr create --draft
+```
+
+Fill in `.github/pull_request_template.md`. Mark the PR ready for review only when it is complete enough for automated review.
+
+The PR title must be a Conventional Commit because squash merge uses it as the commit subject. The description must include:
+
+- What changed and why
+- Linked issue (`Closes #123`) when one exists
+- How it was tested
+- Screenshots or recordings for UI changes
+- Migrations, new environment variables, and breaking changes, or "None"
+- Known limitations or follow-ups
+
+### 5. Review loop
+
+1. Wait for CI and CodeRabbit. Fix failures before asking a human to review.
+2. Read every CodeRabbit finding. Fix valid issues or reply with evidence and a rationale.
+3. Resolve conversations only after acting on them.
+4. Request a human review when CI is green and automated findings are addressed.
+5. Do not merge your own PR without the approval policy described below.
+
+### 6. Merge
+
+- Use **Squash and merge**. The PR title becomes the commit subject.
+- Delete the remote branch after merge.
+- Keep `main` linear. Rebase on `main` to resolve conflicts; avoid merging `main` into a feature branch unless there is a specific reason.
+- Do not force-push a branch under review without leaving a comment explaining why.
+- A maintainer may merge a solo-authored PR after CI and CodeRabbit have reported, but only when every finding is fixed or explicitly answered. Once there is more than one maintainer, require at least one human approval.
+- Never merge with failing checks, unresolved review conversations, or known security issues.
+
+## 8. CodeRabbit
+
+### What it is
+
+CodeRabbit is the project's automated AI reviewer. Once its GitHub app is installed on `AlybitDev/JustChat`, it reviews every non-draft pull request, posts a walkthrough summary, leaves inline findings, and reports a `CodeRabbit` status check. It performs incremental reviews when new commits are pushed.
+
+CodeRabbit is **advisory**. It can miss bugs and it can be wrong. A human remains responsible for correctness, security, and the merge decision. This repository keeps automatic approvals off.
+
+### One-time setup checklist
+
+- [ ] Install the CodeRabbit GitHub app and grant it access to `AlybitDev/JustChat`.
+- [ ] Confirm `.coderabbit.yaml` exists on the default branch.
+- [ ] Open a small test PR and confirm the walkthrough comment and `CodeRabbit` check appear.
+- [ ] Add `CodeRabbit` to required status checks in branch protection after its first successful run.
+- [ ] Add the CI check to required status checks once the scaffold workflow exists.
+- [ ] Keep automatic approvals disabled. A human merges.
+- [ ] Post `@coderabbitai configuration` on a PR to verify the resolved settings.
+
+### Review lifecycle
+
+1. **PR opened.** CodeRabbit posts a summary, walkthrough, effort estimate, and inline comments. Draft PRs are not reviewed because `reviews.auto_review.drafts` is `false`.
+2. **New commits.** CodeRabbit reviews the new changes incrementally. Long-running PRs can hit its automatic pause limit; use `@coderabbitai review` or `@coderabbitai resume` when needed.
+3. **Author response.** Fix valid findings, reply with evidence for false positives, and re-run local checks.
+4. **Resolution.** Resolve each discussion after acting on it. Use the top-level resolve command only when all findings are addressed.
+5. **Human review.** A maintainer reviews the final diff, confirms checks and conversations, and merges.
+
+### Command reference
+
+Post these as PR comments unless noted otherwise.
+
+| Command | What it does | When to use |
+| --- | --- | --- |
+| `@coderabbitai review` | Incremental review of changes since the last review | After pushing fixes |
+| `@coderabbitai full review` | Full review from scratch | After a large rewrite or a confusing review history |
+| `@coderabbitai pause` / `@coderabbitai resume` | Pause or resume automatic reviews for this PR | While pushing noisy work-in-progress commits |
+| `@coderabbitai ignore` | Placed in the PR description to disable automatic reviews for that PR | Rarely; document why |
+| `@coderabbitai summary` | Regenerate the PR summary | When the description or scope changed |
+| `@coderabbitai generate sequence diagram` | Post a sequence diagram of the change | For complex request flows |
+| `@coderabbitai resolve` | Resolve all CodeRabbit discussions; as a thread reply, resolve that thread | Only after fixing or answering |
+| `@coderabbitai approve` | Resolve findings and attempt approval only when automatic approvals are enabled | Not effective here; approvals are disabled |
+| `@coderabbitai configuration` | Show the resolved CodeRabbit configuration | When changing `.coderabbit.yaml` |
+| `@coderabbitai help` | Show the command quick reference | When unsure |
+| `@coderabbitai fix comments` | Ask CodeRabbit to apply fixes as a finishing touch | Only after reviewing what it will change |
+| `@coderabbitai emit path instructions` | Propose path instructions from recent review feedback | Maintainers, after recurring false positives |
+
+You can also reply in a CodeRabbit review thread to ask a question about that finding. Keep the discussion in the thread so the context stays attached.
+
+### How to respond to findings
+
+1. Read the full comment and the surrounding code. Do not react to the first line alone.
+2. Classify it: blocking (security, correctness, data loss), should-fix, nitpick, or question.
+3. Verify the claim. If it is valid, fix it. If it is wrong, reply with concrete evidence: code path, test, provider documentation, or expected behavior.
+4. For fixes, reply with the commit SHA and a one-line description of the change.
+5. Run the relevant checks again.
+6. Resolve the thread only after the fix is pushed or the explanation is accepted.
+7. If the finding is a recurring false positive, add a narrow path instruction in `.coderabbit.yaml` with a reason. Do not add broad ignores.
+8. Never dismiss a security finding without maintainer sign-off. If it cannot be fixed in this PR, create a tracked issue and state the mitigation and follow-up in the PR.
+
+### Guardrails
+
+- **Do not blindly apply suggestions.** CodeRabbit does not have full runtime context. Review every proposed patch, especially around auth, encryption, migrations, and streaming.
+- **Do not paste secrets or personal data into CodeRabbit comments.** This is a public repository. Use the private security advisory flow for vulnerabilities.
+- **Do not weaken checks to silence findings.** Fix the root cause. Disabling `gitleaks`, `eslint`, or security rules requires maintainer approval and a documented reason.
+- **Do not merge because CodeRabbit was quiet.** A skipped, rate-limited, or failed review is not approval.
+- **Do not rely on automatic approval.** It is disabled in `.coderabbit.yaml`; a human must approve.
+- **Keep `AGENTS.md` accurate.** CodeRabbit uses it as project-wide review guidance. Outdated instructions produce misleading reviews.
+
+### Configuration
+
+`.coderabbit.yaml` is version-controlled and reviewed like code. It uses V2 configuration with:
+
+- `reviews.profile: chill` for balanced feedback
+- Automatic reviews for non-draft PRs with incremental reviews on push
+- Automatic approvals disabled
+- Path filters for lockfiles and generated output
+- Path instructions for security-sensitive areas
+- ESLint and gitleaks enabled
+- `AGENTS.md` automatically loaded as code guidelines
+
+Change the config in a focused PR. Validate it by posting `@coderabbitai configuration` on the PR and checking for parse warnings. Do not add path filters for application code just to reduce noise; prefer precise path instructions.
+
+## 9. Definition of done
+
+A PR is ready to merge only when:
+
+- Acceptance criteria are met and the scope matches the PR description.
+- Authorization and ownership checks are enforced on the server.
+- No secret, API key, token, or personal data appears in code, logs, fixtures, screenshots, or the client bundle.
+- Tests are added or updated, including a regression test for bug fixes.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass; `pnpm build` passes for routing, rendering, or deployment changes.
+- Database migrations are committed, reviewed, and safe for existing data.
+- `.env.example` and documentation are updated for new configuration or behavior.
+- UI work includes loading, empty, and error states, keyboard access, and a check on mobile and desktop.
+- CodeRabbit findings are fixed or answered, and conversations are resolved.
+- The PR description is honest about what was tested and what was not.
+
+## 10. Security checklist
+
+- Authenticate and authorize on the server for every admin action and every conversation/message access.
+- Validate input with Zod; never trust IDs, roles, model IDs, or URLs from the client.
+- Encrypt provider keys at rest and decrypt only server-side.
+- Never serialize secrets to the client or into logs.
+- Guard provider base URLs against SSRF; block private and loopback addresses by default.
+- Sanitize markdown and model output before rendering. Avoid raw HTML.
+- Rate-limit authentication, chat, and provider test endpoints.
+- Use parameterized queries through Drizzle. Do not interpolate user input into SQL.
+- Keep the last admin account protected from demotion or deletion.
+- Validate redirect and callback URLs to prevent open redirects.
+- Do not log prompts, completions, or provider error bodies by default.
+- Treat dependencies and lockfile changes as security-relevant.
+- Report vulnerabilities through `SECURITY.md`, never in a public issue.
+
+## 11. Database and migrations
+
+- Schema lives in `src/db/schema.ts`. Committed SQL migrations live in `src/db/migrations/`.
+- Generate migrations with `pnpm db:generate`, review the SQL, then apply with `pnpm db:migrate`.
+- Never edit an already-applied migration. Add a new migration.
+- Never use `drizzle-kit push` against production.
+- Use UUID primary keys, `timestamptz` timestamps, foreign keys with explicit delete behavior, and unique constraints where the domain requires them.
+- Add indexes for foreign keys and frequent filters. Use a partial unique index to guarantee a single default model.
+- Destructive changes (dropping columns or tables, rewriting data) require explicit maintainer approval, a backup plan, and an expand/contract migration strategy.
+- Seed data is for development and tests only. Never seed production.
+- JSONB columns such as message parts must be validated with Zod on write. Prefer explicit columns for data that needs indexing.
+
+## 12. Testing
+
+- **Unit tests:** pure logic, validators, model resolution, authorization helpers, crypto round-trips and tamper detection.
+- **Integration tests:** route handlers and server actions with a test database. Verify admin access denial, conversation ownership, and provider key redaction.
+- **E2E tests:** sign-up/sign-in, first-admin bootstrap, admin adds a provider and model, user starts a chat. Use a mock provider.
+- **Never call a real AI provider from CI.** Inject a mock model or a test provider.
+- Tests must be deterministic. No arbitrary sleeps. Clean or isolate database state per test.
+- Bug fixes include a test that fails without the fix.
+- Coverage is not a target by itself; critical paths and security checks must be covered.
+
+## 13. Agent playbook
+
+When an agent is asked to change this repository:
+
+1. **Read first.** Read `README.md`, this file, and the files you will touch. Check `git status` and preserve uncommitted work.
+2. **Plan.** For multi-file changes, state the plan and the files involved before editing.
+3. **Ask before:** adding dependencies, changing the schema, changing auth or permissions, changing public APIs, or performing a large refactor. Do not invent product requirements.
+4. **Stay in scope.** Do not reformat unrelated files, upgrade unrelated dependencies, or mix refactors with features.
+5. **Verify.** Run the available checks and report the exact commands and results. If something cannot run, say so.
+6. **Commit carefully.** Work on a feature branch. Commit only when the task includes creating a PR or the user asks for commits. Never push to `main`.
+7. **Report clearly.** Summarize files changed, behavior changed, commands run, test results, and follow-ups.
+8. **Never:** commit `.env` files, force-push a shared branch, disable lint/typecheck/tests, delete branches you did not create, or modify `LICENSE` without permission.
+9. **Security issues:** do not open a public issue or PR. Follow `SECURITY.md`.
+10. **Update this file** when a durable convention changes. Keep it accurate and reasonably concise; both coding agents and CodeRabbit read it.
+
+## 14. Roadmap
+
+| Phase | Scope |
+| --- | --- |
+| 0. Kickoff | Repository, README, AGENTS.md, PR template, CodeRabbit config, security policy |
+| 1. Scaffold | Next.js app, Tailwind/shadcn, Drizzle schema, Auth.js, Docker Compose, CI, test setup |
+| 2. Admin | First-admin CLI, provider CRUD and connection test, model catalogue, defaults, user roles |
+| 3. Chat | Streaming, conversation history, markdown/code rendering, model picker, stop/regenerate |
+| 4. Hardening | Rate limits, audit logs, usage metadata, SSRF and key-rotation hardening, self-hosting guide, container image |
+| 5. Post-MVP | OAuth, attachments, public sharing, teams, usage quotas |
+
+## 15. Maintaining this file
+
+- Update `AGENTS.md` in the same PR when a convention, command, environment variable, or workflow changes.
+- Keep instructions testable. Prefer exact commands and paths over vague advice.
+- Do not let this file describe features that do not exist. Mark planned work clearly.
+- If CodeRabbit repeatedly flags something because this file is ambiguous, clarify the relevant section rather than weakening the review config.

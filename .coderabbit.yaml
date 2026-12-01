@@ -1,0 +1,87 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  high_level_summary_instructions: |
+    Summarize what changed and why. Call out changes to authentication,
+    authorization, provider/model handling, database migrations, environment
+    variables, and anything that affects self-hosting or secrets.
+  sequence_diagrams: true
+  estimate_code_review_effort: true
+  assess_linked_issues: true
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+
+  # A human always merges. Keep automatic approvals off.
+  auto_approvals:
+    enabled: false
+
+  pre_merge_checks:
+    title:
+      mode: warning
+      requirements: "Use Conventional Commits, for example: feat(admin): add provider form."
+    description:
+      mode: warning
+
+  path_filters:
+    - "!**/pnpm-lock.yaml"
+    - "!**/package-lock.json"
+    - "!**/yarn.lock"
+    - "!.next/**"
+    - "!coverage/**"
+    - "!playwright-report/**"
+    - "!test-results/**"
+
+  path_instructions:
+    - path: "src/lib/providers/**"
+      instructions: |
+        Treat provider configuration as security-sensitive. Check that API keys
+        are encrypted at rest, never returned to the client, and never logged.
+        Validate provider base URLs and reject private or loopback addresses
+        unless ALLOW_PRIVATE_PROVIDER_URLS is explicitly enabled. Flag any
+        provider calls made from client code.
+    - path: "src/lib/crypto.ts"
+      instructions: |
+        Check for authenticated encryption (AES-256-GCM or equivalent), a random
+        IV or nonce per encryption, versioned ciphertext, and no key material in
+        logs or error messages. Flag home-grown cryptography.
+    - path: "src/app/api/**"
+      instructions: |
+        Verify authentication and authorization on the server, Zod validation at
+        the boundary, ownership checks for conversation and message IDs, rate
+        limiting, and safe error responses. Flag secrets or prompt content in
+        logs and responses.
+    - path: "src/lib/auth/**"
+      instructions: |
+        Check that admin authorization is enforced server-side and does not rely
+        on middleware alone or on a client-supplied role. Look for privilege
+        escalation, unsafe admin bootstrap, and missing last-admin protection.
+    - path: "src/db/**"
+      instructions: |
+        Review migrations for data loss, locking, and rollback safety. Require
+        indexes for foreign keys and frequent filters, unique constraints for
+        provider/model pairs, and no edits to already-applied migrations.
+    - path: "src/components/chat/**"
+      instructions: |
+        Check that model output is sanitized before rendering, streaming errors
+        and aborts are handled, and the chat UI is keyboard accessible with
+        loading, empty, and error states.
+    - path: "**/*.md"
+      instructions: |
+        Check that documented commands, paths, environment variables, and
+        features match the repository. Flag claims about features that do not
+        exist yet.
+
+  tools:
+    eslint:
+      enabled: true
+    gitleaks:
+      enabled: true
+
+chat:
+  auto_reply: true
