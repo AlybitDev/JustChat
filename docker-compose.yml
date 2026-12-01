@@ -7,6 +7,8 @@ services:
       POSTGRES_USER: justchat
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: justchat
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - ./scripts/db-entrypoint.sh:/scripts/db-entrypoint.sh:ro
       - postgres_data:/var/lib/postgresql/data
