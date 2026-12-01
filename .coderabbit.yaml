@@ -56,7 +56,7 @@ reviews:
         the boundary, ownership checks for conversation and message IDs, rate
         limiting, and safe error responses. Flag secrets or prompt content in
         logs and responses.
-    - path: "src/lib/auth/**"
+    - path: "src/lib/{auth,authorization}.ts"
       instructions: |
         Check that admin authorization is enforced server-side and does not rely
         on middleware alone or on a client-supplied role. Look for privilege
