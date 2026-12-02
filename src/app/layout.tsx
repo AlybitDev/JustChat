@@ -3,6 +3,7 @@ import { Toaster } from "sonner";
 
 import { AppProviders } from "@/components/providers";
 
+import "katex/dist/katex.min.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
     template: "%s · JustChat",
   },
   description:
-    "An open-source, self-hosted AI workspace with admin-managed providers, models, invites, and chat limits.",
+    "An open-source, self-hosted AI study workspace with admin-managed providers, models, invites, and context limits.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

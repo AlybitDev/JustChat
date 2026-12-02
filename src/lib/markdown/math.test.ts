@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+
+import { normalizeDisplayMath } from "./math";
+
+describe("normalizeDisplayMath", () => {
+  it("splits a one-line display equation into a block", () => {
+    expect(normalizeDisplayMath("$$ x^2 + y^2 = 1 $$")).toBe("$$\nx^2 + y^2 = 1\n$$");
+  });
+
+  it("preserves indentation", () => {
+    expect(normalizeDisplayMath("  $$ x^2 $$")).toBe("  $$\n  x^2\n  $$");
+  });
+
+  it("does not touch inline math or fenced code", () => {
+    const input = ["Inline $x^2$ stays.", "", "```tex", "$$ x^2 $$", "```"].join("\n");
+    expect(normalizeDisplayMath(input)).toBe(input);
+  });
+
+  it("leaves already-block display math unchanged", () => {
+    const input = ["$$", "x^2", "$$"].join("\n");
+    expect(normalizeDisplayMath(input)).toBe(input);
+  });
+});
