@@ -6,7 +6,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { SignUpForm } from "@/components/auth/sign-up-form";
 import { buttonVariants } from "@/components/ui/button";
-import { auth } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { invites, users } from "@/lib/db/schema";
 import { hashInviteToken, inviteStatus } from "@/lib/invites";
@@ -34,8 +34,9 @@ function AccessMessage({ title, description }: { title: string; description: str
 }
 
 export default async function SignUpPage({ searchParams }: PageProps) {
-  const session = await auth();
-  if (session?.user) redirect("/");
+  // A stale session or an unavailable database should still show the invite flow.
+  const user = await getCurrentUser().catch(() => null);
+  if (user) redirect("/");
 
   const params = await searchParams;
   const token = Array.isArray(params.invite) ? params.invite[0] : params.invite;

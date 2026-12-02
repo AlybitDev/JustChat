@@ -6,15 +6,10 @@ import {
   ArrowUp,
   Brain,
   Check,
-  Code2,
   Copy,
-  GraduationCap,
   ImagePlus,
-  LineChart,
   Loader2,
-  PenLine,
   RotateCcw,
-  Sparkles,
   Square,
   X,
 } from "lucide-react";
@@ -31,7 +26,6 @@ import { toast } from "sonner";
 
 import { ContextMeter } from "@/components/chat/context-meter";
 import { Markdown } from "@/components/chat/markdown";
-import { ModelPicker } from "@/components/chat/model-picker";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -61,34 +55,6 @@ type ChatViewProps = {
 };
 
 type PendingAttachment = AttachmentMeta;
-
-const suggestions = [
-  {
-    label: "Code",
-    prompt: "Help me design a clean TypeScript module for a feature I am building.",
-    icon: Code2,
-  },
-  {
-    label: "Strategize",
-    prompt: "Help me think through a decision with clear trade-offs and a recommendation.",
-    icon: LineChart,
-  },
-  {
-    label: "Create",
-    prompt: "Help me brainstorm a few distinctive names and directions for a new project.",
-    icon: Sparkles,
-  },
-  {
-    label: "Write",
-    prompt: "Help me write a concise, warm message that gets to the point.",
-    icon: PenLine,
-  },
-  {
-    label: "Learn",
-    prompt: "Explain this topic to me from first principles, with a simple example.",
-    icon: GraduationCap,
-  },
-];
 
 function decodeHeader(value: string | null) {
   if (!value) return "";
@@ -226,30 +192,13 @@ function MessageItem({
   );
 }
 
-function Welcome({ onSuggestion }: { onSuggestion: (prompt: string) => void }) {
+function Welcome() {
   return (
     <div className="animate-slide-up text-center">
       <Logo className="mx-auto mb-6" size={40} />
       <h1 className="font-serif text-4xl font-medium tracking-tight sm:text-5xl">
         Where should we begin?
       </h1>
-      <p className="text-muted-foreground mx-auto mt-4 max-w-md text-sm leading-relaxed">
-        Ask anything, or start with an idea. Your admin has configured the models and limits.
-      </p>
-
-      <div className="mt-8 flex flex-wrap justify-center gap-2">
-        {suggestions.map((suggestion) => (
-          <button
-            className="border-border bg-card/70 text-muted-foreground hover:border-accent/30 hover:bg-card hover:text-foreground flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors"
-            key={suggestion.label}
-            onClick={() => onSuggestion(suggestion.prompt)}
-            type="button"
-          >
-            <suggestion.icon className="text-accent size-3.5" />
-            {suggestion.label}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -266,7 +215,9 @@ export function ChatView({
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
-  const [selectedModelId, setSelectedModelId] = useState(defaultModelId ?? models[0]?.id ?? "");
+  const [assignedModelId, setAssignedModelId] = useState<string | null>(defaultModelId);
+  const fallbackModelId = conversationId ? "" : (models[0]?.id ?? "");
+  const selectedModelId = assignedModelId ?? fallbackModelId;
   const [thinkingMode, setThinkingMode] = useState<ThinkingMode>("fast");
   const [isStreaming, setIsStreaming] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -281,7 +232,9 @@ export function ChatView({
   const abortRef = useRef<AbortController | null>(null);
   const attachmentsTouchedRef = useRef(false);
 
-  const selectedModel = models.find((model) => model.id === selectedModelId) ?? models[0];
+  const selectedModel = models.find((model) => model.id === selectedModelId);
+  const modelUnavailable =
+    (Boolean(conversationId) && !assignedModelId) || (Boolean(selectedModelId) && !selectedModel);
   const contextLimit = selectedModel
     ? getContextLimit({
         maxContextTokens: settings.maxContextTokens,
@@ -362,22 +315,13 @@ export function ChatView({
     setIsNearBottom(element.scrollHeight - element.scrollTop - element.clientHeight < 140);
   }
 
-  function focusComposer() {
-    window.requestAnimationFrame(() => textareaRef.current?.focus());
-  }
-
-  function useSuggestion(prompt: string) {
-    setInput(prompt);
-    focusComposer();
-  }
-
   async function onFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
     if (files.length === 0) return;
 
     if (!selectedModel?.supportsVision) {
-      toast.error("This model cannot read images. Choose a vision model first.");
+      toast.error("This model cannot read images. Ask an admin to enable a vision model.");
       return;
     }
     if (settings.maxImagesPerMessage === 0) {
@@ -438,7 +382,7 @@ export function ChatView({
     if (!regenerate && !content && attachments.length === 0) return;
     if (regenerate && messages.at(-1)?.role !== "assistant") return;
     if (!regenerate && attachments.length > 0 && !selectedModel.supportsVision) {
-      toast.error("This model cannot read images. Choose a vision model first.");
+      toast.error("This model cannot read images. Ask an admin to enable a vision model.");
       return;
     }
     if (!regenerate && attachments.length > settings.maxImagesPerMessage) {
@@ -515,7 +459,6 @@ export function ChatView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           conversationId,
-          modelId: selectedModel.id,
           content: regenerate ? "" : content,
           attachmentIds: regenerate ? [] : sentAttachments.map((attachment) => attachment.id),
           thinkingMode: effectiveThinkingMode,
@@ -533,7 +476,9 @@ export function ChatView({
       const serverConversationId = response.headers.get("X-Conversation-Id");
       const serverUserMessageId = response.headers.get("X-User-Message-Id");
       const serverAssistantId = response.headers.get("X-Assistant-Message-Id");
+      const headerModelId = response.headers.get("X-Model-Id");
       const headerModelLabel = decodeHeader(response.headers.get("X-Model-Label"));
+      if (headerModelId) setAssignedModelId(headerModelId);
       if (serverConversationId) setConversationId(serverConversationId);
       if (serverAssistantId) finalAssistantId = serverAssistantId;
 
@@ -674,7 +619,7 @@ export function ChatView({
           )}
         >
           {messages.length === 0 ? (
-            <Welcome onSuggestion={useSuggestion} />
+            <Welcome />
           ) : (
             messages.map((message, index) => (
               <MessageItem
@@ -692,7 +637,13 @@ export function ChatView({
 
       <div className="bg-background shrink-0 px-4 pt-2 pb-4 sm:px-6">
         <div className="mx-auto w-full max-w-3xl">
-          {models.length === 0 ? (
+          {modelUnavailable ? (
+            <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              This conversation&apos;s model is no longer available. Start a new chat or ask an
+              admin to re-enable it.
+            </div>
+          ) : models.length === 0 ? (
             <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               No models are available. Ask an admin to add a provider and enable a model.
@@ -747,7 +698,9 @@ export function ChatView({
               placeholder={
                 selectedModel
                   ? "How can I help you today?"
-                  : "Add a model in the admin panel to start chatting"
+                  : modelUnavailable
+                    ? "This conversation's model is unavailable"
+                    : "Add a model in the admin panel to start chatting"
               }
               ref={textareaRef}
               rows={1}
@@ -787,13 +740,6 @@ export function ChatView({
                     : "This model cannot read images"}
                 </TooltipContent>
               </Tooltip>
-
-              <ModelPicker
-                disabled={isStreaming}
-                models={models}
-                onChange={setSelectedModelId}
-                value={selectedModel?.id ?? ""}
-              />
 
               {selectedModel?.supportsDeepThinking ? (
                 <Button

@@ -1,7 +1,6 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useState } from "react";
@@ -88,12 +87,6 @@ export function SignInForm({ invitesEnabled }: { invitesEnabled: boolean }) {
         {invitesEnabled
           ? "Have an invite? Ask a member for a link, then open it to create your account."
           : "Account creation is invite-only. Ask an existing member for access."}
-      </p>
-
-      <p className="text-muted-foreground text-center text-xs">
-        <Link className="hover:text-foreground underline underline-offset-4" href="/">
-          Back to JustChat
-        </Link>
       </p>
     </form>
   );

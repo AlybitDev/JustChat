@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { auth } from "@/lib/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { SignInForm } from "@/components/auth/sign-in-form";
+import { getCurrentUser } from "@/lib/auth/session";
 import { getSettings } from "@/lib/settings";
 
 export const metadata: Metadata = {
@@ -11,8 +11,9 @@ export const metadata: Metadata = {
 };
 
 export default async function SignInPage() {
-  const session = await auth();
-  if (session?.user) redirect("/");
+  // A stale session or an unavailable database should still show the form.
+  const user = await getCurrentUser().catch(() => null);
+  if (user) redirect("/");
 
   let invitesEnabled = false;
   try {

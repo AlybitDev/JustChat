@@ -20,7 +20,7 @@ JustChat is a clean, Claude-inspired chat app with a ChatGPT-style workspace. Yo
 
 JustChat mixes the two interfaces in the reference screenshots:
 
-- **Claude palette.** Warm charcoal surfaces, cream text, and the signature terracotta accent (`#D97757`), with a cream light theme.
+- **Claude palette.** Warm charcoal surfaces, cream text, and a calm blue accent (`#2563EB` in light, `#7C9EFF` in dark), with a cream light theme.
 - **ChatGPT structure.** A collapsible left sidebar, a focused message canvas, a centered composer, and a sparse, distraction-free empty state.
 - **Claude details.** A serif display face for greeting moments, rounded “thinking” controls, soft surfaces, and calm spacing.
 
@@ -28,17 +28,17 @@ The result should feel like a quiet place to think, not a dashboard.
 
 ## Features
 
-| Area      | What it does                                                                                              |
-| --------- | --------------------------------------------------------------------------------------------------------- |
-| Providers | Admin CRUD, encrypted API keys, per-provider connection test, enable/disable                              |
-| Models    | Curated catalogue, context window, vision support, deep-thinking support, fast/deep effort, default model |
-| Users     | Admin and user roles, per-user default model, last-admin protection                                       |
-| Access    | Credentials auth, first-admin CLI, invite-only signup, user-created single-use invite links               |
-| Chat      | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, model picker       |
-| Images    | Image attachments with an admin-set cap (5 by default) and vision checks                                  |
-| Context   | Admin-set token budget per chat, estimated context meter, automatic trimming                              |
-| Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                      |
-| Ops       | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                    |
+| Area      | What it does                                                                                                |
+| --------- | ----------------------------------------------------------------------------------------------------------- |
+| Providers | Admin CRUD, encrypted API keys, per-provider connection test, enable/disable                                |
+| Models    | Curated catalogue, context window, vision support, deep-thinking support, fast/deep effort, default model   |
+| Users     | Admin and user roles, per-user default model, last-admin protection                                         |
+| Access    | Credentials auth, first-admin CLI, invite-only signup, user-created single-use invite links                 |
+| Chat      | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, admin-assigned model |
+| Images    | Image attachments with an admin-set cap (5 by default) and vision checks                                    |
+| Context   | Admin-set token budget per chat, estimated context meter, automatic trimming                                |
+| Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                        |
+| Ops       | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                      |
 
 ### Admin settings
 
@@ -223,7 +223,7 @@ Dockerfile                production image (Next.js server + migrations)
 - [x] Streaming responses and server-side persistence
 - [x] Conversation list, rename, delete, and auto-title
 - [x] Markdown, code blocks, copy button, stop and regenerate
-- [x] Model picker limited to enabled models
+- [x] Server-enforced model assignment (no user-facing picker)
 - [x] Image uploads with admin-set maximum (default 5)
 - [x] Per-chat context meter and automatic history trimming
 - [x] Deep-thinking toggle and per-model fast/deep reasoning effort
