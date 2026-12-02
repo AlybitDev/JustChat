@@ -10,6 +10,11 @@ export type FolderSummary = {
   updatedAt: string;
 };
 
+export type FolderCounts = {
+  courses: Record<string, number>;
+  chats: Record<string, number>;
+};
+
 export type CourseSummary = {
   id: string;
   name: string;

@@ -9,14 +9,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { STUDY_MODE_META } from "@/lib/study/modes";
 import type { ConversationSummary } from "@/types/chat";
-import type { CourseSummary, FolderSummary } from "@/types/study";
+import type { CourseSummary, FolderCounts, FolderSummary } from "@/types/study";
 
 export function StudyDashboard({
   folders,
+  folderCounts,
   courses,
   conversations,
 }: {
   folders: FolderSummary[];
+  folderCounts: FolderCounts;
   courses: CourseSummary[];
   conversations: ConversationSummary[];
 }) {
@@ -31,20 +33,6 @@ export function StudyDashboard({
     .filter((conversation) => !conversation.folderId || !chatFolderIds.has(conversation.folderId))
     .slice(0, 8);
   const courseNames = new Map(courses.map((course) => [course.id, course.name]));
-
-  const courseCountByFolder = new Map<string, number>();
-  for (const course of courses) {
-    if (!course.folderId) continue;
-    courseCountByFolder.set(course.folderId, (courseCountByFolder.get(course.folderId) ?? 0) + 1);
-  }
-  const chatCountByFolder = new Map<string, number>();
-  for (const conversation of conversations) {
-    if (!conversation.folderId) continue;
-    chatCountByFolder.set(
-      conversation.folderId,
-      (chatCountByFolder.get(conversation.folderId) ?? 0) + 1,
-    );
-  }
 
   return (
     <div className="flex-1 scrollbar-thin overflow-y-auto">
@@ -92,7 +80,7 @@ export function StudyDashboard({
               {courseFolders.length > 0 ? (
                 <div className="mb-3 grid gap-3 sm:grid-cols-2">
                   {courseFolders.map((folder) => {
-                    const count = courseCountByFolder.get(folder.id) ?? 0;
+                    const count = folderCounts.courses[folder.id] ?? 0;
                     return (
                       <FolderCard
                         countLabel={`${count} ${count === 1 ? "course" : "courses"}`}
@@ -148,7 +136,7 @@ export function StudyDashboard({
           {chatFolders.length > 0 ? (
             <div className="mb-3 grid gap-3 sm:grid-cols-2">
               {chatFolders.map((folder) => {
-                const count = chatCountByFolder.get(folder.id) ?? 0;
+                const count = folderCounts.chats[folder.id] ?? 0;
                 return (
                   <FolderCard
                     countLabel={`${count} ${count === 1 ? "chat" : "chats"}`}

@@ -1,7 +1,7 @@
 "use client";
 
 import { Folder, Inbox } from "lucide-react";
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { toast } from "sonner";
 
 import { buttonVariants } from "@/components/ui/button";
@@ -21,6 +21,7 @@ export function MoveToFolderDialog({
   folders,
   currentFolderId,
   onMove,
+  returnFocusTo,
   title = "Move to folder",
   description = "Choose a folder for this item.",
 }: {
@@ -29,6 +30,7 @@ export function MoveToFolderDialog({
   folders: FolderSummary[];
   currentFolderId: string | null;
   onMove: (folderId: string | null) => Promise<void>;
+  returnFocusTo?: RefObject<HTMLElement | null>;
   title?: string;
   description?: string;
 }) {
@@ -53,7 +55,13 @@ export function MoveToFolderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          if (!returnFocusTo?.current) return;
+          event.preventDefault();
+          returnFocusTo.current.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

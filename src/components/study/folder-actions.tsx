@@ -2,7 +2,7 @@
 
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ export function FolderActions({ folder }: { folder: FolderSummary }) {
   const [name, setName] = useState(folder.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const actionsButtonRef = useRef<HTMLButtonElement>(null);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,7 +89,12 @@ export function FolderActions({ folder }: { folder: FolderSummary }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button aria-label={`Actions for ${folder.name}`} size="icon" variant="ghost">
+          <Button
+            aria-label={`Actions for ${folder.name}`}
+            ref={actionsButtonRef}
+            size="icon"
+            variant="ghost"
+          >
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
@@ -111,7 +117,12 @@ export function FolderActions({ folder }: { folder: FolderSummary }) {
       </DropdownMenu>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            actionsButtonRef.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Rename folder</DialogTitle>
             <DialogDescription>Choose a short, descriptive name.</DialogDescription>
