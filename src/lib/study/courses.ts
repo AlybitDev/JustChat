@@ -3,7 +3,7 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { courses, materials, type Course } from "@/lib/db/schema";
+import { courses, materials, users, type Course } from "@/lib/db/schema";
 import { deleteStoredMaterial } from "@/lib/storage";
 import type { CourseSummary } from "@/types/study";
 
@@ -107,6 +107,15 @@ export async function updateCourse(
 export async function deleteCourse(userId: string, courseId: string): Promise<boolean> {
   const db = getDb();
   const storageKeys = await db.transaction(async (tx) => {
+    // Serialize with createMaterial so a concurrent upload cannot commit
+    // between collecting storage keys and deleting the course.
+    await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+      .for("update");
+
     const rows = await tx
       .select({ storageKey: materials.storageKey })
       .from(materials)

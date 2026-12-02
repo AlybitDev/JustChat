@@ -134,7 +134,16 @@ export async function storeMaterial(input: {
 
   const filename = `${randomUUID()}.${extension}`;
   const storageKey = path.posix.join(input.userId, "materials", filename);
-  await writeFile(path.join(/* turbopackIgnore: true */ directory, filename), input.bytes);
+  const fullPath = path.join(/* turbopackIgnore: true */ directory, filename);
+
+  try {
+    await writeFile(fullPath, input.bytes);
+  } catch (error) {
+    await unlink(fullPath).catch(() => {
+      // The write may have failed before creating the file.
+    });
+    throw error;
+  }
 
   return { storageKey };
 }

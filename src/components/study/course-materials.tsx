@@ -174,8 +174,8 @@ export function CourseMaterials({
           <FileText className="text-muted-foreground mx-auto mb-3 size-6" />
           <h3 className="font-medium">No materials yet</h3>
           <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-sm leading-relaxed">
-            Upload lecture notes or a textbook chapter. Chats in this course can then read and cite
-            its pages.
+            Upload lecture notes or a textbook chapter. Text is extracted page by page for upcoming
+            study tools; chat access to these pages is planned.
           </p>
           <Button
             className="mt-4"

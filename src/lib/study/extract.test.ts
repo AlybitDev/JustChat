@@ -25,6 +25,23 @@ describe("material type detection", () => {
     expect(detectMaterialMimeType(Buffer.from("Chapter 1\nLinear algebra"))).toBe("text/plain");
   });
 
+  it("does not treat a text file that mentions the PDF marker as a PDF", () => {
+    expect(
+      detectMaterialMimeType(
+        Buffer.from("These notes explain the %PDF-1.7 marker used in PDF headers."),
+      ),
+    ).toBe("text/plain");
+    expect(detectMaterialMimeType(Buffer.from("The %PDF- marker has no version."))).toBe(
+      "text/plain",
+    );
+  });
+
+  it("accepts a PDF with a small binary prefix", () => {
+    expect(detectMaterialMimeType(Buffer.concat([Buffer.from([0x00, 0x01, 0x02]), fixture]))).toBe(
+      "application/pdf",
+    );
+  });
+
   it("rejects empty and binary files", () => {
     expect(detectMaterialMimeType(Buffer.alloc(0))).toBeNull();
     expect(detectMaterialMimeType(Buffer.from([0x00, 0x01, 0x02, 0x03]))).toBeNull();

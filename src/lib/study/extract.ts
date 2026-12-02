@@ -1,6 +1,6 @@
 import "server-only";
 
-import { extractText, getDocumentProxy } from "unpdf";
+import { getDocumentProxy } from "unpdf";
 
 import {
   MAX_MATERIAL_BYTES,
@@ -85,13 +85,29 @@ function decodeUtf8Text(bytes: Uint8Array): string | null {
 export function detectMaterialMimeType(bytes: Uint8Array): MaterialMimeType | null {
   if (bytes.byteLength === 0) return null;
 
-  const header = toBuffer(bytes)
-    .subarray(0, Math.min(bytes.byteLength, PDF_HEADER_WINDOW))
-    .toString("latin1");
-  if (header.includes(PDF_HEADER)) return "application/pdf";
+  if (findPdfHeader(bytes) !== null) return "application/pdf";
 
   if (decodeUtf8Text(bytes)) return "text/plain";
   return null;
+}
+
+function findPdfHeader(bytes: Uint8Array): number | null {
+  const window = toBuffer(bytes).subarray(0, Math.min(bytes.byteLength, PDF_HEADER_WINDOW));
+  const index = window.indexOf(PDF_HEADER);
+  if (index < 0) return null;
+
+  const version = window
+    .subarray(index + PDF_HEADER.length, index + PDF_HEADER.length + 8)
+    .toString("latin1");
+  if (!/^\d+\.\d+/.test(version)) return null;
+
+  // A plain-text document may mention "%PDF-1.7". Real PDFs with a prefix
+  // contain binary bytes, not valid UTF-8 text, before the header.
+  if (index > 0 && decodeUtf8Text(bytes.subarray(0, index)) !== null) {
+    return null;
+  }
+
+  return index;
 }
 
 export function friendlyPdfError(error: unknown): string {
@@ -154,23 +170,72 @@ async function extractPdfPages(bytes: Uint8Array): Promise<string[]> {
     throw new MaterialExtractionError(friendlyPdfError(error));
   }
 
-  if (pdf.numPages === 0) {
-    throw new MaterialExtractionError("This PDF has no pages.");
-  }
-  if (pdf.numPages > MAX_MATERIAL_PAGES) {
-    throw new MaterialExtractionError(
-      `Materials can have at most ${MAX_MATERIAL_PAGES} pages. Split the file and upload the parts separately.`,
-    );
-  }
-
   try {
-    const result = await extractText(pdf, { mergePages: false });
-    const pages = Array.isArray(result.text)
-      ? result.text.map(normalizePageText)
-      : [normalizePageText(result.text)];
+    if (pdf.numPages === 0) {
+      throw new MaterialExtractionError("This PDF has no pages.");
+    }
+    if (pdf.numPages > MAX_MATERIAL_PAGES) {
+      throw new MaterialExtractionError(
+        `Materials can have at most ${MAX_MATERIAL_PAGES} pages. Split the file and upload the parts separately.`,
+      );
+    }
+
+    const deadline = Date.now() + EXTRACTION_TIMEOUT_MS;
+    const pages: string[] = [];
+    let totalCharacters = 0;
+
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+      if (Date.now() > deadline) {
+        throw new MaterialExtractionError("This PDF took too long to read. Try a smaller file.");
+      }
+
+      const page = await pdf.getPage(pageNumber);
+      try {
+        const content = await page.getTextContent();
+        let pageText = "";
+        let pageCharacters = 0;
+
+        for (const item of content.items) {
+          if (!("str" in item) || typeof item.str !== "string") continue;
+
+          if (totalCharacters + pageCharacters + item.str.length > MAX_MATERIAL_TEXT_CHARS) {
+            throw new MaterialExtractionError(
+              "The extracted text is too large. Split the file and upload the parts separately.",
+            );
+          }
+
+          pageText += item.str;
+          pageCharacters += item.str.length;
+          pageText += item.hasEOL ? "\n" : "";
+        }
+
+        const normalized = normalizePageText(pageText);
+        totalCharacters += normalized.length;
+        if (totalCharacters > MAX_MATERIAL_TEXT_CHARS) {
+          throw new MaterialExtractionError(
+            "The extracted text is too large. Split the file and upload the parts separately.",
+          );
+        }
+        pages.push(normalized);
+      } finally {
+        await page.cleanup();
+      }
+    }
+
     return pages;
   } catch (error) {
+    if (error instanceof MaterialExtractionError) throw error;
     throw new MaterialExtractionError(friendlyPdfError(error));
+  } finally {
+    // unpdf's declaration omits `loadingTask`, but its implementation exposes
+    // it and uses it to destroy documents. Without this, PDF resources leak.
+    const loadingTask = (pdf as typeof pdf & { loadingTask?: { destroy: () => Promise<void> } })
+      .loadingTask;
+    try {
+      await loadingTask?.destroy();
+    } catch {
+      // Cleanup failures must not mask the extraction result.
+    }
   }
 }
 
