@@ -34,13 +34,15 @@ Then set `OPENAI_API_KEY` in `.env` or your process manager. The key is encrypte
 invites_enabled = false
 max_context_tokens = 32000
 max_images_per_message = 5
+material_tools_enabled = true
 ```
 
-| Key                      | Default | Meaning                                                     |
-| ------------------------ | ------- | ----------------------------------------------------------- |
-| `invites_enabled`        | `false` | Allow signed-in members to create single-use invite links.  |
-| `max_context_tokens`     | `32000` | Context budget per chat before model-window limits apply.   |
-| `max_images_per_message` | `5`     | Maximum images attached to one message. Use `0` to disable. |
+| Key                      | Default | Meaning                                                               |
+| ------------------------ | ------- | --------------------------------------------------------------------- |
+| `invites_enabled`        | `false` | Allow signed-in members to create single-use invite links.            |
+| `max_context_tokens`     | `32000` | Context budget per chat before model-window limits apply.             |
+| `max_images_per_message` | `5`     | Maximum images attached to one message. Use `0` to disable.           |
+| `material_tools_enabled` | `true`  | Let course chats list, search, and read uploaded materials via tools. |
 
 ## Providers
 
@@ -70,25 +72,27 @@ context_window = 400000
 max_output_tokens = 128000
 supports_vision = true
 supports_deep_thinking = true
+supports_tools = true
 fast_thinking_effort = "low"
 deep_thinking_effort = "high"
 default = true
 ```
 
-| Key                      | Default  | Meaning                                               |
-| ------------------------ | -------- | ----------------------------------------------------- |
-| `provider`               | required | `name` of a provider in this file.                    |
-| `provider_model_id`      | required | Native model ID used for API calls.                   |
-| `display_name`           | required | Name shown in the app and stored on messages.         |
-| `context_window`         | `128000` | Provider context window.                              |
-| `max_output_tokens`      | `8192`   | Output budget per response.                           |
-| `supports_vision`        | `false`  | Allow image attachments.                              |
-| `supports_deep_thinking` | `false`  | Show the fast/deep toggle and pass reasoning options. |
-| `fast_thinking_effort`   | `"low"`  | `minimal`, `low`, `medium`, `high`, or `max`.         |
-| `deep_thinking_effort`   | `"high"` | `minimal`, `low`, `medium`, `high`, or `max`.         |
-| `enabled`                | `true`   | Include the model in the available catalogue.         |
-| `default`                | `false`  | Exactly one enabled model must set this to `true`.    |
-| `sort_order`             | `0`      | Lower numbers appear first.                           |
+| Key                      | Default  | Meaning                                                              |
+| ------------------------ | -------- | -------------------------------------------------------------------- |
+| `provider`               | required | `name` of a provider in this file.                                   |
+| `provider_model_id`      | required | Native model ID used for API calls.                                  |
+| `display_name`           | required | Name shown in the app and stored on messages.                        |
+| `context_window`         | `128000` | Provider context window.                                             |
+| `max_output_tokens`      | `8192`   | Output budget per response.                                          |
+| `supports_vision`        | `false`  | Allow image attachments.                                             |
+| `supports_deep_thinking` | `false`  | Show the fast/deep toggle and pass reasoning options.                |
+| `supports_tools`         | `true`   | Allow course material tools. Set `false` if the model rejects tools. |
+| `fast_thinking_effort`   | `"low"`  | `minimal`, `low`, `medium`, `high`, or `max`.                        |
+| `deep_thinking_effort`   | `"high"` | `minimal`, `low`, `medium`, `high`, or `max`.                        |
+| `enabled`                | `true`   | Include the model in the available catalogue.                        |
+| `default`                | `false`  | Exactly one enabled model must set this to `true`.                   |
+| `sort_order`             | `0`      | Lower numbers appear first.                                          |
 
 `context_window` must leave at least 1280 tokens beyond `max_output_tokens`.
 

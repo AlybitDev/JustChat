@@ -189,7 +189,7 @@ describe("course material tools", () => {
 
   it("keeps every tool call inside the authenticated course scope", async () => {
     const { calls, dependencies } = createFakeDependencies();
-    const tools = createCourseMaterialTools(scope, dependencies);
+    const tools = createCourseMaterialTools(scope, { dependencies });
     const materialId = "00000000-0000-4000-8000-000000000003";
 
     const list = await tools.list_course_materials.execute?.({}, executeOptions);
@@ -223,7 +223,7 @@ describe("course material tools", () => {
 
   it("caps the number of material tool calls in one response", async () => {
     const { calls, dependencies } = createFakeDependencies();
-    const tools = createCourseMaterialTools(scope, dependencies);
+    const tools = createCourseMaterialTools(scope, { dependencies });
 
     for (let index = 0; index < MATERIAL_TOOL_MAX_CALLS; index += 1) {
       const result = await tools.list_course_materials.execute?.({}, executeOptions);
@@ -235,9 +235,40 @@ describe("course material tools", () => {
     expect(calls.list).toHaveLength(MATERIAL_TOOL_MAX_CALLS);
   });
 
+  it("keeps returned output inside the shared result-character budget", async () => {
+    const { dependencies } = createFakeDependencies();
+    const tools = createCourseMaterialTools(scope, {
+      dependencies: {
+        ...dependencies,
+        readMaterialPage: async (_scope, materialId, pageNumber) => ({
+          materialId,
+          filename: "notes.pdf",
+          pageNumber,
+          pageCount: 2,
+          content: "x".repeat(5_000),
+        }),
+      },
+      maxResultChars: 1_200,
+    });
+    const materialId = "00000000-0000-4000-8000-000000000003";
+
+    const first = await tools.read_material_page.execute?.(
+      { materialId, pageNumber: 1 },
+      executeOptions,
+    );
+    expect(first).toMatchObject({ truncated: true });
+    expect(JSON.stringify(first).length).toBeLessThanOrEqual(1_200);
+
+    const second = await tools.read_material_page.execute?.(
+      { materialId, pageNumber: 2 },
+      executeOptions,
+    );
+    expect(second).toMatchObject({ error: expect.stringContaining("result budget") });
+  });
+
   it("rejects a search with no usable keywords before querying", async () => {
     const { calls, dependencies } = createFakeDependencies();
-    const tools = createCourseMaterialTools(scope, dependencies);
+    const tools = createCourseMaterialTools(scope, { dependencies });
 
     const result = await tools.search_course_materials.execute?.(
       { query: "the and of" },
@@ -251,8 +282,10 @@ describe("course material tools", () => {
   it("does not reveal a page from outside the scoped course", async () => {
     const { dependencies } = createFakeDependencies();
     const tools = createCourseMaterialTools(scope, {
-      ...dependencies,
-      readMaterialPage: async () => null,
+      dependencies: {
+        ...dependencies,
+        readMaterialPage: async () => null,
+      },
     });
 
     const result = await tools.read_material_page.execute?.(

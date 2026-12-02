@@ -258,10 +258,12 @@ export function ChatView({
         maxOutputTokens: selectedModel.maxOutputTokens,
       })
     : settings.maxContextTokens;
+  const useMaterialTools =
+    Boolean(courseId) && settings.materialToolsEnabled && Boolean(selectedModel?.supportsTools);
   const contextLimit = Math.max(
     1024,
     baseContextLimit -
-      (courseId
+      (useMaterialTools
         ? getToolContextReserve(baseContextLimit, MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS)
         : 0),
   );

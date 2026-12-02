@@ -23,6 +23,7 @@ function toModelOption(row: ModelRow): ModelOption {
     maxOutputTokens: row.model.maxOutputTokens,
     supportsVision: row.model.supportsVision,
     supportsDeepThinking: row.model.supportsDeepThinking,
+    supportsTools: row.model.supportsTools,
     fastThinkingEffort: row.model.fastThinkingEffort,
     deepThinkingEffort: row.model.deepThinkingEffort,
     isDefault: row.model.isDefault,

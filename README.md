@@ -79,7 +79,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                   |
 | Ops       | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                 |
 
-Course material tools are passed to the configured model, so course chats need a model that supports tool calling.
+Course material tools are passed to the configured model, so course chats need a model that supports tool calling. Set `supports_tools = false` for a model that rejects tool definitions, or `material_tools_enabled = false` under `[app]` to disable retrieval deployment-wide.
 
 ### Configuration
 
@@ -98,6 +98,7 @@ display_name = "GPT-5.1"
 context_window = 400000
 max_output_tokens = 128000
 supports_vision = true
+supports_tools = true
 default = true
 ```
 

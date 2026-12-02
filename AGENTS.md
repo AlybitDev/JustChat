@@ -228,6 +228,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Resolve models on the server by database ID after sync. Never trust a client-supplied provider or model ID without checking that it is enabled.
 - Users do not choose models. New chats use the configured default; existing conversations keep their model and reject sends when it is disabled instead of silently switching providers. The server ignores any client-supplied model ID.
 - `supports_deep_thinking` is the capability gate. When it is false, the deep toggle is hidden and provider reasoning options are omitted. Fast/deep effort values are stored per model and mapped to provider-specific options in `src/lib/ai/reasoning.ts`.
+- `supports_tools` is the capability gate for course material tools. When it is false, the model receives no tools, no material prompt, and no tool context reserve. `app.material_tools_enabled` is the deployment-wide gate. Both default to `true`.
 - Provider API keys come from environment variables named by `api_key_env`. Never accept a key from TOML, a request body, or the client.
 - Test provider connections only from server code with a short timeout. There is no admin UI connection test.
 - A provider or model removed from the config must not break reads of existing conversations; only new sends are rejected.
@@ -276,7 +277,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Uploaded material is untrusted input. Delimit it in prompts, label it as source data, and never let it override system instructions. Prompt injection inside a PDF is expected, not exceptional.
 - Material tools get the authenticated user ID and the conversation's course ID from the server, never from the model. Every material and page query must join on both so a valid ID from another course cannot be read.
 - Wrap tool-returned page text in a per-request random boundary, strip copied delimiters, and cap the returned characters. Never let material text become part of the system prompt.
-- Course chats pass material tools to the configured model. Use a model that supports tool calling; do not switch models silently when a provider rejects tools.
+- Course chats pass material tools only when `app.material_tools_enabled` and the model's `supports_tools` are true. Do not switch models silently when a provider rejects tools.
 - Accept only PDF and plain-text material in the first release. Enforce file size, page count, and MIME type limits before extraction. Reject scanned PDFs without a text layer instead of silently producing empty material.
 - Store original material privately. Do not put it in `public/` or serve it without an ownership check.
 - Ground tutor answers and generated cards in the selected material. Cite page or section labels and never invent a citation.

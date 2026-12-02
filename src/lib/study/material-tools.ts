@@ -6,15 +6,19 @@ import { tool } from "ai";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { CHARS_PER_TOKEN_ESTIMATE } from "@/lib/ai/tokens";
 import { getDb } from "@/lib/db";
 import { materialPages, materials } from "@/lib/db/schema";
 import {
   MATERIAL_SEARCH_RESULT_LIMIT,
+  MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS,
   MATERIAL_TOOL_MAX_CALLS,
   MATERIAL_TOOL_MAX_PAGE_CHARS,
   MAX_MATERIAL_PAGES,
   MAX_MATERIALS_PER_COURSE,
 } from "@/lib/study/material-limits";
+
+const MATERIAL_TOOL_RESULT_OVERHEAD_CHARS = 512;
 
 const SEARCH_QUERY_MAX_LENGTH = 200;
 const SEARCH_TERM_LIMIT = 6;
@@ -92,6 +96,12 @@ export type MaterialToolDependencies = {
   listMaterials: typeof listMaterialsForTools;
   searchMaterialPages: typeof searchMaterialPagesForTools;
   readMaterialPage: typeof readMaterialPageForTools;
+};
+
+export type MaterialToolOptions = {
+  dependencies?: MaterialToolDependencies;
+  /** Total characters of tool output allowed in one model response. */
+  maxResultChars?: number;
 };
 
 /**
@@ -303,10 +313,15 @@ async function runMaterialTool<T>(
  */
 export function createCourseMaterialTools(
   scope: MaterialToolScope,
-  dependencies: MaterialToolDependencies = defaultDependencies,
+  options: MaterialToolOptions = {},
 ) {
+  const dependencies = options.dependencies ?? defaultDependencies;
   const marker = createMaterialDataMarker();
   let remainingToolCalls = MATERIAL_TOOL_MAX_CALLS;
+  let remainingResultChars = Math.max(
+    0,
+    options.maxResultChars ?? MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS * CHARS_PER_TOKEN_ESTIMATE,
+  );
 
   function consumeToolCall() {
     if (remainingToolCalls <= 0) return false;
@@ -321,6 +336,21 @@ export function createCourseMaterialTools(
     };
   }
 
+  function resultBudgetError() {
+    return {
+      error:
+        "The material result budget for this response is reached. Answer from the content already retrieved or ask the learner to narrow the question.",
+    };
+  }
+
+  function commitResult<T extends object>(result: T): T | { error: string } {
+    const length = JSON.stringify(result).length;
+    if (length > remainingResultChars) return resultBudgetError();
+
+    remainingResultChars -= length;
+    return result;
+  }
+
   return {
     list_course_materials: tool({
       description:
@@ -332,13 +362,28 @@ export function createCourseMaterialTools(
         return runMaterialTool("list", async () => {
           const rows = await dependencies.listMaterials(scope);
 
-          return {
-            count: rows.length,
-            materials: rows,
-            ...(rows.length === 0
-              ? { note: "This course has no uploaded materials. Ask the learner to upload one." }
-              : {}),
-          };
+          if (rows.length === 0) {
+            return commitResult({
+              count: 0,
+              materials: [],
+              note: "This course has no uploaded materials. Ask the learner to upload one.",
+            });
+          }
+
+          for (let visible = rows.length; visible > 0; visible -= 1) {
+            const result = commitResult({
+              count: rows.length,
+              materials: rows.slice(0, visible),
+              ...(visible < rows.length
+                ? {
+                    note: `Only the first ${visible} of ${rows.length} materials are shown because of the response budget.`,
+                  }
+                : {}),
+            });
+            if (!("error" in result)) return result;
+          }
+
+          return resultBudgetError();
         });
       },
     }),
@@ -376,19 +421,36 @@ export function createCourseMaterialTools(
             };
           });
 
-          return {
-            query,
-            terms,
-            results,
-            ...(results.length === 0
-              ? {
-                  note: "No pages matched. Try a shorter keyword or list the materials first.",
-                }
-              : {}),
-            ...(hasMore
-              ? { note: "Only the first matches are shown. Narrow the search if needed." }
-              : {}),
-          };
+          if (results.length === 0) {
+            return commitResult({
+              query,
+              terms,
+              results: [],
+              note: "No pages matched. Try a shorter keyword or list the materials first.",
+            });
+          }
+
+          for (let visible = results.length; visible > 0; visible -= 1) {
+            const notes: string[] = [];
+            if (visible < results.length) {
+              notes.push(
+                `Only the first ${visible} matches are shown because of the response budget.`,
+              );
+            }
+            if (hasMore) {
+              notes.push("More matches may exist. Narrow the search if needed.");
+            }
+
+            const result = commitResult({
+              query,
+              terms,
+              results: results.slice(0, visible),
+              ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
+            });
+            if (!("error" in result)) return result;
+          }
+
+          return resultBudgetError();
         });
       },
     }),
@@ -410,26 +472,44 @@ export function createCourseMaterialTools(
           }
 
           const citation = formatMaterialCitation(page.filename, page.pageNumber);
-          const truncated = truncateMaterialText(page.content, MATERIAL_TOOL_MAX_PAGE_CHARS);
+          let contentLimit = Math.min(
+            MATERIAL_TOOL_MAX_PAGE_CHARS,
+            Math.max(0, remainingResultChars - MATERIAL_TOOL_RESULT_OVERHEAD_CHARS),
+          );
 
-          return {
-            materialId: page.materialId,
-            filename: page.filename,
-            pageNumber: page.pageNumber,
-            pageCount: page.pageCount,
-            citation,
-            truncated: truncated.truncated,
-            ...(truncated.truncated
-              ? {
-                  note: "This page was truncated. Search for a keyword or read another page for the rest.",
-                }
-              : {}),
-            content: wrapUntrustedMaterialText({
-              content: truncated.text,
-              marker,
+          for (let attempt = 0; attempt < 4; attempt += 1) {
+            const truncated = truncateMaterialText(page.content, contentLimit);
+            const result = commitResult({
+              materialId: page.materialId,
+              filename: page.filename,
+              pageNumber: page.pageNumber,
+              pageCount: page.pageCount,
               citation,
-            }),
-          };
+              truncated: truncated.truncated,
+              ...(truncated.truncated
+                ? {
+                    note: "This page was truncated. Search for a keyword or read another page for the rest.",
+                  }
+                : {}),
+              content: wrapUntrustedMaterialText({
+                content: truncated.text,
+                marker,
+                citation,
+              }),
+            });
+            if (!("error" in result)) return result;
+
+            if (contentLimit === 0) break;
+            contentLimit = Math.max(
+              0,
+              Math.min(
+                Math.floor(contentLimit / 2),
+                remainingResultChars - MATERIAL_TOOL_RESULT_OVERHEAD_CHARS,
+              ),
+            );
+          }
+
+          return resultBudgetError();
         });
       },
     }),

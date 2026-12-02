@@ -11,6 +11,8 @@
 invites_enabled = false
 max_context_tokens = 32000
 max_images_per_message = 5
+# Let course chats list, search, and read uploaded materials.
+material_tools_enabled = true
 
 [[providers]]
 name = "OpenAI"
@@ -27,6 +29,8 @@ context_window = 400000
 max_output_tokens = 128000
 supports_vision = true
 supports_deep_thinking = true
+# Set to false if this model rejects tool definitions.
+supports_tools = true
 fast_thinking_effort = "low"
 deep_thinking_effort = "high"
 default = true
@@ -38,6 +42,7 @@ default = true
 # context_window = 400000
 # max_output_tokens = 128000
 # supports_vision = true
+# supports_tools = true
 # default = false
 
 # Anthropic example. Uncomment the provider and at least one model together.
@@ -55,6 +60,7 @@ default = true
 # max_output_tokens = 64000
 # supports_vision = true
 # supports_deep_thinking = true
+# supports_tools = true
 # fast_thinking_effort = "low"
 # deep_thinking_effort = "high"
 # default = false
@@ -72,4 +78,5 @@ default = true
 # display_name = "Llama 3.3 70B"
 # context_window = 131072
 # max_output_tokens = 8192
+# supports_tools = true
 # default = false

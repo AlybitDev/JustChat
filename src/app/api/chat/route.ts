@@ -10,6 +10,7 @@ import { buildSystemPrompt } from "@/lib/ai/prompts";
 import { buildReasoningProviderOptions, minimumOutputTokensForThinking } from "@/lib/ai/reasoning";
 import { resolveModel } from "@/lib/ai/resolve-model";
 import {
+  CHARS_PER_TOKEN_ESTIMATE,
   estimatePartsTokens,
   estimateTextTokens,
   getContextLimit,
@@ -117,7 +118,9 @@ export async function POST(request: Request) {
       modelContextWindow: effectiveModel.contextWindow,
       maxOutputTokens: effectiveModel.maxOutputTokens,
     });
-    const contextReserveTokens = courseId
+    const useMaterialTools =
+      Boolean(courseId) && settings.materialToolsEnabled && resolved.model.supportsTools;
+    const contextReserveTokens = useMaterialTools
       ? getToolContextReserve(baseContextLimit, MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS)
       : 0;
     const preliminaryContextLimit = Math.max(1024, baseContextLimit - contextReserveTokens);
@@ -300,12 +303,22 @@ export async function POST(request: Request) {
     });
 
     const assistantMessageId = randomUUID();
-    const materialTools = courseId
-      ? createCourseMaterialTools({ userId: user.id, courseId })
-      : null;
+    const materialTools =
+      useMaterialTools && courseId
+        ? createCourseMaterialTools(
+            { userId: user.id, courseId },
+            {
+              // Leave room for the system prompt and tool definitions.
+              maxResultChars: Math.max(
+                1024,
+                (contextReserveTokens - 512) * CHARS_PER_TOKEN_ESTIMATE,
+              ),
+            },
+          )
+        : null;
     const result = streamText({
       model: resolved.languageModel,
-      system: buildSystemPrompt(mode, { courseMaterials: Boolean(courseId) }),
+      system: buildSystemPrompt(mode, { courseMaterials: useMaterialTools }),
       messages: context.messages,
       maxOutputTokens: effectiveMaxOutputTokens,
       providerOptions: providerOptions as never,
@@ -377,8 +390,17 @@ export async function POST(request: Request) {
           }
 
           usage = await result.usage;
+          const finishReason = await result.finishReason;
+          const stoppedBy = await result.stoppedBy;
 
-          if (!fullText.trim()) {
+          if (finishReason === "tool-calls" || stoppedBy === "stop-condition") {
+            finalStatus = "error";
+            const notice = fullText.trim()
+              ? "\n\nThe material lookup stopped before a final answer. Please try again."
+              : "The material lookup stopped before a final answer. Please try again.";
+            fullText += notice;
+            controller.enqueue(encoder.encode(notice));
+          } else if (!fullText.trim()) {
             finalStatus = "error";
             fullText = "The model returned an empty response. Please try again.";
             controller.enqueue(encoder.encode(fullText));

@@ -1,10 +1,11 @@
 import type { ChatMessage } from "@/types/chat";
 
 export const IMAGE_TOKEN_ESTIMATE = 1200;
+export const CHARS_PER_TOKEN_ESTIMATE = 4;
 const SYSTEM_TOKEN_RESERVE = 256;
 
 export function estimateTextTokens(text: string) {
-  return Math.ceil(text.length / 4);
+  return Math.ceil(text.length / CHARS_PER_TOKEN_ESTIMATE);
 }
 
 export function estimatePartsTokens(
