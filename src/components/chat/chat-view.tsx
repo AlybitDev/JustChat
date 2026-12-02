@@ -36,7 +36,7 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
-import { mergeUnpersistedReply } from "@/lib/chat/reconcile";
+import { mergeUnpersistedReplies, type UnpersistedReply } from "@/lib/chat/reconcile";
 import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
 import { STUDY_MODE_META, type StudyMode } from "@/lib/study/modes";
 import { conversationMessagesResponseSchema, pendingUploadsResponseSchema } from "@/lib/validators";
@@ -177,7 +177,7 @@ function MessageItem({
           >
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           </Button>
-          {isLastAssistant && !isStreaming ? (
+          {isLastAssistant && !isStreaming && message.persisted === true ? (
             <Button
               aria-label="Regenerate response"
               className="size-7"
@@ -247,6 +247,7 @@ export function ChatView({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const attachmentsTouchedRef = useRef(false);
+  const unpersistedRepliesRef = useRef<Map<string, UnpersistedReply>>(new Map());
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const modelUnavailable =
@@ -389,8 +390,9 @@ export function ChatView({
       if (!response.ok) return null;
       const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
       if (!parsed.success) return null;
-      setMessages(parsed.data.messages);
-      return parsed.data.messages;
+      const messages = parsed.data.messages.map((message) => ({ ...message, persisted: true }));
+      setMessages(messages);
+      return messages;
     } catch {
       // Keep the optimistic view if the sync request fails.
       return null;
@@ -446,6 +448,7 @@ export function ChatView({
       outputTokens: null,
       createdAt: now,
       attachments: sentAttachments,
+      persisted: false,
     };
 
     const assistantMessage: ChatMessage = {
@@ -460,6 +463,7 @@ export function ChatView({
       outputTokens: null,
       createdAt: now,
       attachments: [],
+      persisted: false,
     };
 
     const baseMessages = regenerate ? messages.slice(0, -1) : messages;
@@ -475,6 +479,7 @@ export function ChatView({
     abortRef.current = controller;
     let responseStarted = false;
     let serverConversationId: string | null = null;
+    let serverUserMessageId: string | null = null;
     let finalAssistantId = optimisticAssistantId;
     let receivedText = "";
 
@@ -501,7 +506,7 @@ export function ChatView({
 
       responseStarted = true;
       serverConversationId = response.headers.get("X-Conversation-Id");
-      const serverUserMessageId = response.headers.get("X-User-Message-Id");
+      serverUserMessageId = response.headers.get("X-User-Message-Id");
       const serverAssistantId = response.headers.get("X-Assistant-Message-Id");
       const headerModelId = response.headers.get("X-Model-Id");
       const headerModelLabel = decodeHeader(response.headers.get("X-Model-Label"));
@@ -610,15 +615,23 @@ export function ChatView({
       abortRef.current = null;
       const reconciliationId = serverConversationId ?? conversationId;
       const localReply =
-        !regenerate && receivedText.trim()
+        !regenerate && responseStarted && receivedText.trim()
           ? {
               ...assistantMessage,
               id: finalAssistantId,
               text: receivedText,
               parts: [{ type: "text" as const, text: receivedText }],
               status: controller.signal.aborted ? ("stopped" as const) : ("error" as const),
+              persisted: false,
             }
           : null;
+
+      if (localReply) {
+        unpersistedRepliesRef.current.set(localReply.id, {
+          reply: localReply,
+          afterMessageId: serverUserMessageId,
+        });
+      }
 
       if (reconciliationId) {
         // Reconcile the optimistic stream with the persisted status and tokens.
@@ -627,9 +640,16 @@ export function ChatView({
         setIsSyncing(true);
         const syncedMessages = await syncConversationMessages(reconciliationId);
         if (syncedMessages) {
-          // A stopped send may still be writing, and a failed persistence may
-          // never write. Keep the received reply visible until a row exists.
-          setMessages(mergeUnpersistedReply(syncedMessages, localReply));
+          const syncedIds = new Set(syncedMessages.map((message) => message.id));
+          for (const id of [...unpersistedRepliesRef.current.keys()]) {
+            if (syncedIds.has(id)) unpersistedRepliesRef.current.delete(id);
+          }
+
+          // A stopped send may still be writing, and failed persistence may
+          // never write. Keep unresolved local replies visible.
+          setMessages(
+            mergeUnpersistedReplies(syncedMessages, [...unpersistedRepliesRef.current.values()]),
+          );
         }
         setIsSyncing(false);
       }

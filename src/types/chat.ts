@@ -38,6 +38,8 @@ export type ChatMessage = {
   outputTokens: number | null;
   createdAt: string;
   attachments: AttachmentMeta[];
+  /** True when this row exists in the server conversation snapshot. */
+  persisted?: boolean;
 };
 
 export type ModelOption = {

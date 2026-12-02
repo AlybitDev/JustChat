@@ -1,17 +1,46 @@
 import type { ChatMessage } from "@/types/chat";
 
+export type UnpersistedReply = {
+  reply: ChatMessage;
+  /** Insert the reply after this persisted message when possible. */
+  afterMessageId: string | null;
+};
+
 /**
- * Keep a locally received reply visible when the server snapshot does not yet
- * contain its assistant ID. This covers a stopped send that is still being
- * persisted and a failed persistence where no row will ever appear.
+ * Keep locally received replies visible when the server snapshot does not yet
+ * contain their assistant IDs. Replies are inserted after the user message they
+ * answered, or appended when that anchor is unavailable.
  */
-export function mergeUnpersistedReply(
+export function mergeUnpersistedReplies(
   syncedMessages: ChatMessage[],
-  localReply: ChatMessage | null,
+  unresolvedReplies: UnpersistedReply[],
 ): ChatMessage[] {
-  if (!localReply || syncedMessages.some((message) => message.id === localReply.id)) {
-    return syncedMessages;
+  const syncedIds = new Set(syncedMessages.map((message) => message.id));
+  const pending = unresolvedReplies
+    .filter((entry) => !syncedIds.has(entry.reply.id))
+    .sort((first, second) => first.reply.createdAt.localeCompare(second.reply.createdAt));
+
+  if (pending.length === 0) return syncedMessages;
+
+  const result = [...syncedMessages];
+  const pendingIds = new Set(pending.map((entry) => entry.reply.id));
+
+  for (const entry of pending) {
+    const anchorIndex = entry.afterMessageId
+      ? result.findIndex((message) => message.id === entry.afterMessageId)
+      : -1;
+
+    if (anchorIndex === -1) {
+      result.push(entry.reply);
+      continue;
+    }
+
+    let insertAt = anchorIndex + 1;
+    while (insertAt < result.length && pendingIds.has(result[insertAt]!.id)) {
+      insertAt += 1;
+    }
+    result.splice(insertAt, 0, entry.reply);
   }
 
-  return [...syncedMessages, localReply];
+  return result;
 }
