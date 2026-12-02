@@ -20,7 +20,7 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 
 ## 1. Project overview
 
-JustChat is an open-source, self-hostable ChatGPT alternative. A deployment admin connects AI providers and decides which models users can use. Users get a focused chat experience and never handle API keys.
+JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation is a focused chat app: a deployment admin connects AI providers, decides which models users can use, and users never handle API keys. The study layer adds courses, source material, generated flashcards and quizzes, spaced review, and math tools on top of that foundation. Do not describe planned study features as shipped.
 
 ### Product principles
 
@@ -30,8 +30,10 @@ JustChat is an open-source, self-hostable ChatGPT alternative. A deployment admi
 4. **Streaming-first UX.** Responses stream, can be stopped, and survive page reloads through server-side persistence.
 5. **Secure by default.** Provider keys are encrypted at rest, authorization is enforced on the server, and model output is treated as untrusted input.
 6. **Small, reviewable changes.** One logical change per PR. Boring, explicit code beats clever abstractions.
+7. **Learning-first.** The core loop is material -> practice -> review. Chat supports that loop; it is not the product.
+8. **Grounded and verifiable.** Answers about a learner's material cite it. Math visuals come from deterministic evaluators and renderers, not model-invented coordinates.
 
-### MVP scope (v1)
+### Shipped foundation (chat MVP)
 
 - Email/password authentication with `admin` and `user` roles.
 - First-admin bootstrap through a CLI command, not automatic promotion by email.
@@ -47,13 +49,25 @@ JustChat is an open-source, self-hostable ChatGPT alternative. A deployment admi
 - Docker Compose for local PostgreSQL and self-hosted deployment.
 - Setup, configuration, and self-hosting documentation.
 
-### Explicit non-goals for v1
+### Study MVP (planned)
 
-Teams and SSO, billing and subscriptions, RAG or file search, image generation, autonomous agents and tool marketplaces, mobile apps, public conversation sharing, and fine-tuning. Do not smuggle these into a PR; open an issue and discuss scope first.
+- Courses owned by a user, with course-scoped conversations and study modes.
+- Private PDF/text material upload with page-aware extraction.
+- Grounded tutor answers that cite material pages.
+- AI-generated flashcard and quiz sets validated with Zod before saving.
+- Flashcard review with again/hard/good/easy ratings and due dates.
+- Math rendering with KaTeX and deterministic 2D function plots.
+- Admin caps for material size, cards per set, and generations per user per day.
+
+Do not start retrieval, scheduling, or subject-pack work before the core loop ships. The detailed phase order is in `docs/study-roadmap.md`.
+
+### Explicit non-goals for the first study release
+
+OCR and handwriting recognition, image generation, autonomous agents and tool marketplaces, live collaboration, LMS integrations, mobile apps, public conversation sharing, and fine-tuning. Teams, SSO, and billing stay out until the study loop is proven. Retrieval over large material libraries is planned for Phase 4; do not add embeddings or pgvector early. Do not smuggle later-phase work into a PR; open an issue and discuss scope first.
 
 ### Current status
 
-The MVP scaffold is implemented in this repository: Next.js app, auth, admin control plane, invite-only signup, streaming chat, image attachments, context limits, and per-model thinking controls. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP is implemented in this repository: Next.js app, auth, admin control plane, invite-only signup, streaming chat, image attachments, context limits, and per-model thinking controls. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. The study workspace is planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; courses, materials, flashcards, quizzes, review scheduling, and math tools are not implemented yet. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -97,6 +111,7 @@ src/
     (chat)/
       page.tsx                 # redirect guests to sign-in, new chat for members
       c/[id]/page.tsx          # conversation
+    (study)/                   # planned: dashboard, courses, materials, review
     admin/
       layout.tsx
       page.tsx
@@ -114,12 +129,14 @@ src/
       health/route.ts
       invites/...
       models/route.ts
+      study/...                # planned: materials, generation, review
       uploads/route.ts
     sign-in/page.tsx
     sign-up/page.tsx
   components/
     ui/                        # local shadcn-style primitives
     chat/
+    study/                     # planned
     admin/
     auth/
   lib/
@@ -130,6 +147,8 @@ src/
       reasoning.ts             # provider-specific thinking options
       resolve-model.ts         # access check, key decryption, provider instance
       tokens.ts                # token estimates and context selection
+    study/                     # planned: ownership, generation, scheduling
+    subjects/                  # planned: math, physics, chemistry, biology, languages
     auth.ts                    # Auth.js config
     auth/session.ts            # DB-backed user and admin guards
     chat/service.ts            # conversation and message persistence
@@ -166,6 +185,20 @@ drizzle/                       # generated SQL migrations
 | `audit_logs`    | Admin actions (planned)       | Actor, action, target, metadata, timestamp. No secrets.                            |
 
 Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter tables only if database sessions or OAuth are introduced.
+
+### Study data model (planned)
+
+| Table           | Purpose                   | Key rules                                                      |
+| --------------- | ------------------------- | -------------------------------------------------------------- |
+| `courses`       | Study containers          | Owner `user_id`; name; description; timestamps                 |
+| `materials`     | Uploaded source documents | Owner; course FK; private storage key; extracted text; status  |
+| `study_sets`    | Generated flashcard/quiz  | Course FK; material FK; kind; model snapshot; created by       |
+| `cards`         | Flashcard content         | Study-set FK; front; back; topic; stable order                 |
+| `card_reviews`  | Review history            | Card FK; user FK; rating; reviewed-at; due-at; interval; ease  |
+| `quiz_attempts` | Quiz results              | Study-set FK; user FK; score; answers JSONB validated with Zod |
+| `usage_events`  | Generation accounting     | User; kind; model; input/output tokens; estimated cost; time   |
+
+Keep `conversations.course_id` nullable so existing chats remain valid. Do not store generated cards inside `messages.parts`; they need their own review state. Keep `user_id` as the ownership boundary until a team deployment is validated; centralize ownership checks in `src/lib/study/` so a future workspace boundary can be added in one layer.
 
 ### Provider and model rules
 
@@ -216,6 +249,21 @@ Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter 
 - Do not log full prompts or completions by default. Log provider, model, latency, status, and error type.
 - Do not expose provider error payloads to users; map them to safe messages and keep details in server logs.
 - Per-user rate limiting for chat, auth, invites, and uploads is a roadmap hardening item. Do not remove the existing input, attachment, or context limits while waiting for it.
+
+### Study and math rules
+
+- A course, material, study set, card, and quiz attempt is private to its owner. Check ownership on every read and write, not only on the page that created it.
+- Uploaded material is untrusted input. Delimit it in prompts, label it as source data, and never let it override system instructions. Prompt injection inside a PDF is expected, not exceptional.
+- Accept only PDF and plain-text material in the first release. Enforce file size, page count, and MIME type limits before extraction. Reject scanned PDFs without a text layer instead of silently producing empty material.
+- Store original material privately. Do not put it in `public/` or serve it without an ownership check.
+- Ground tutor answers and generated cards in the selected material. Cite page or section labels and never invent a citation.
+- Generate flashcards and quizzes with `generateObject` and a Zod schema. Validate, deduplicate, and cap the result before saving. Malformed model output is an error, not content.
+- Record generation usage in `usage_events` and enforce per-user and per-deployment caps before calling the provider.
+- Render math with KaTeX. Extend the sanitizer schema deliberately so KaTeX markup survives while raw HTML stays blocked.
+- Store plot specifications, not screenshots. Evaluate expressions in a restricted parser with fixed range and sample limits. Never use `eval`, `new Function`, or arbitrary code execution, including on the client.
+- Keep model reasoning visually separate from verified results. A numeric or CAS check may display "verified"; plain model output must not.
+- Keep the chat route generic. Subject-specific behavior belongs in `src/lib/subjects/<subject>/` behind a shared tool interface.
+- The spaced-repetition scheduler is a pure function. Unit-test interval, ease, due-date, and rating transitions without a database or provider.
 
 ## 4. Local development
 
@@ -532,11 +580,15 @@ A PR is ready to merge only when:
 ## 10. Security checklist
 
 - Authenticate and authorize on the server for every admin action and every conversation/message access.
+- Check course, material, study-set, card, and quiz-attempt ownership on every read and write.
+- Treat uploaded material as untrusted input and defend against prompt injection inside documents.
 - Validate input with Zod; never trust IDs, roles, model IDs, or URLs from the client.
 - Encrypt provider keys at rest and decrypt only server-side.
 - Never serialize secrets to the client or into logs.
 - Guard provider base URLs against SSRF; block private and loopback addresses by default.
-- Sanitize markdown and model output before rendering. Avoid raw HTML.
+- Sanitize markdown and model output before rendering. Avoid raw HTML. Extend the sanitizer for KaTeX deliberately.
+- Evaluate math expressions with a restricted parser and bounded ranges; never use `eval`, `new Function`, or arbitrary code execution.
+- Enforce file size, page count, MIME type, generation, and context limits.
 - Enforce input, attachment, and context limits now; add shared rate limiting before horizontal scaling.
 - Use parameterized queries through Drizzle. Do not interpolate user input into SQL.
 - Keep the last admin account protected from demotion or deletion.
@@ -560,8 +612,9 @@ A PR is ready to merge only when:
 ## 12. Testing
 
 - **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers.
-- **Integration tests (planned):** route handlers with a test database. Verify admin access denial, conversation ownership, invite redemption, and provider key redaction.
-- **E2E tests (planned):** sign-up/sign-in, first-admin bootstrap, admin adds a provider and model, user starts a chat. Use a mock provider.
+- **Unit tests (planned with the study layer):** PDF page extraction, flashcard/quiz schemas, card deduplication, spaced-repetition transitions, math expression parsing and bounds, plot sampling.
+- **Integration tests (planned):** route handlers with a test database. Verify admin access denial, conversation, course, material, and study-set ownership, invite redemption, provider key redaction, and generation caps.
+- **E2E tests (planned):** sign-up/sign-in, first-admin bootstrap, admin adds a provider and model, user starts a chat, uploads material, generates a study set, and reviews cards. Use a mock provider.
 - **Never call a real AI provider from CI.** Inject a mock model or a test provider.
 - Tests must be deterministic. No arbitrary sleeps. Clean or isolate database state per test.
 - Bug fixes include a test that fails without the fix.
@@ -584,14 +637,20 @@ When an agent is asked to change this repository:
 
 ## 14. Roadmap
 
-| Phase               | Scope                                                                                              |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| 0. Foundation       | Repository, README, AGENTS.md, PR template, CodeRabbit config, security policy, branch protection  |
-| 1. App foundation   | Next.js, Tailwind theme, responsive shell, Docker Compose, CI, unit tests                          |
-| 2. Access and admin | Auth.js, first-admin CLI, provider/model CRUD, users, settings, invite-only signup                 |
-| 3. Chat             | Streaming, history, markdown/code rendering, image attachments, context budget, deep/fast thinking |
-| 4. Hardening        | Rate limits, audit logs, encryption-key rotation, backups, Playwright E2E, self-hosting guide      |
-| 5. Later            | OAuth, public sharing, teams, RAG, image generation, tools/MCP                                     |
+The study workspace has its own phase breakdown, acceptance criteria, and PR slices in `docs/study-roadmap.md`.
+
+| Phase                     | Scope                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------- |
+| 0. Foundation             | Repository, README, AGENTS.md, PR template, CodeRabbit config, security policy, branch protection  |
+| 1. App foundation         | Next.js, Tailwind theme, responsive shell, Docker Compose, CI, unit tests                          |
+| 2. Access and admin       | Auth.js, first-admin CLI, provider/model CRUD, users, settings, invite-only signup                 |
+| 3. Chat                   | Streaming, history, markdown/code rendering, image attachments, context budget, deep/fast thinking |
+| 4. Study shell            | Courses, dashboard, study modes, KaTeX rendering                                                   |
+| 5. Grounded core loop     | PDF/text material, extraction, flashcards, quizzes, review, citations                              |
+| 6. Math toolkit           | Safe evaluation, 2D plots, numeric checks, unit conversion                                         |
+| 7. Retrieval and progress | Full-text retrieval, citations, spaced repetition, mastery, study plans                            |
+| 8. Subject packs          | Physics, chemistry, biology, languages                                                             |
+| 9. Hardening and teams    | Rate limits, audit logs, quotas, backups, Playwright, team deployments                             |
 
 ## 15. Maintaining this file
 

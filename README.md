@@ -1,10 +1,12 @@
 # JustChat
 
-**An open-source, self-hosted AI workspace where the admin controls the models.**
+**An open-source, self-hosted AI study workspace in development.**
 
-JustChat is a clean, Claude-inspired chat app with a ChatGPT-style workspace. Your deployment admin connects the AI providers, curates the model catalogue, and decides what each person can use. Users sign in, chat with the model the admin assigned, and keep their history. API keys never leave the server.
+JustChat currently ships a focused chat foundation: your deployment admin connects the AI providers, curates the model catalogue, and decides what each person can use. Users sign in, chat with the model the admin assigned, and keep their history. API keys never leave the server.
 
-> **Status:** MVP implemented. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+The next milestone is a study workspace that turns a learner's own notes and PDFs into grounded explanations, flashcards, quizzes, and review sessions. The chat foundation is usable today; the study layer is planned, not shipped.
+
+> **Status:** Chat foundation implemented. Study workspace in development. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -16,6 +18,17 @@ JustChat is a clean, Claude-inspired chat app with a ChatGPT-style workspace. Yo
 - **Self-hosted.** PostgreSQL, local image storage, Docker Compose, and no required cloud services.
 - **Open source.** MIT licensed, no telemetry by default.
 
+## Direction
+
+JustChat is growing into a study workspace. The plan is to keep the current chat foundation and add:
+
+- **Courses and material.** Group chats, notes, and PDFs by course.
+- **Grounded tutoring.** Answers cite the learner's own material instead of generic web knowledge.
+- **Active recall.** Generate validated flashcards and quizzes, then review them on a schedule.
+- **Math-first tools.** KaTeX rendering plus deterministic function graphs, with verified results separated from model reasoning.
+
+These features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
+
 ## Design
 
 JustChat mixes two interfaces:
@@ -24,7 +37,7 @@ JustChat mixes two interfaces:
 - **ChatGPT structure.** A collapsible left sidebar, a focused message canvas, a centered composer, and a sparse, distraction-free empty state.
 - **Claude details.** A serif display face for greeting moments, rounded “thinking” controls, soft surfaces, and calm spacing.
 
-The result should feel like a quiet place to think, not a dashboard.
+The result should feel like a quiet place to study, not an admin dashboard.
 
 ## Screenshots
 
@@ -188,12 +201,14 @@ Provider API keys are added in the admin panel and stored encrypted. They are ne
 ```text
 src/
   app/                    Next.js routes, API handlers, auth pages, admin pages
-  components/             UI primitives, chat shell, admin forms
+  components/             UI primitives, chat shell, admin forms, study UI (planned)
   lib/
     ai/                   model resolution, context trimming, reasoning options
     db/                   Drizzle schema and client
     providers/            provider factories and connection tests
     auth/                 Auth.js config and authorization helpers
+    study/                study ownership, generation, scheduling (planned)
+    subjects/             math and other subject tool packs (planned)
 scripts/                  migrations, first-admin bootstrap
 drizzle/                  generated SQL migrations
 docker-compose.yml        app + PostgreSQL
@@ -201,6 +216,8 @@ Dockerfile                production image (Next.js server + migrations)
 ```
 
 ## Roadmap
+
+The study workspace has its own phase breakdown in [docs/study-roadmap.md](docs/study-roadmap.md). The phases below track the shipped chat foundation and hardening work.
 
 ### Phase 0 — Foundation
 
@@ -258,7 +275,6 @@ Dockerfile                production image (Next.js server + migrations)
 - [ ] OAuth providers
 - [ ] Public conversation sharing
 - [ ] Teams and shared workspaces
-- [ ] RAG and file search
 - [ ] Image generation
 - [ ] Tools and MCP support
 - [ ] Mobile apps
