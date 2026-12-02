@@ -140,7 +140,6 @@ export function toChatMessage({
     inputTokens: message.inputTokens,
     outputTokens: message.outputTokens,
     createdAt: message.createdAt.toISOString(),
-    persisted: true,
     attachments: messageAttachments.map((attachment) => ({
       id: attachment.id,
       filename: attachment.filename,

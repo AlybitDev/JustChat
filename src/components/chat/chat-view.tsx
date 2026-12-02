@@ -36,11 +36,6 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
-import {
-  mergeUnpersistedReplies,
-  sentMessageIsPersisted,
-  type UnpersistedReply,
-} from "@/lib/chat/reconcile";
 import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
 import { STUDY_MODE_META, type StudyMode } from "@/lib/study/modes";
 import { conversationMessagesResponseSchema, pendingUploadsResponseSchema } from "@/lib/validators";
@@ -66,8 +61,6 @@ type ChatViewProps = {
 };
 
 type PendingAttachment = AttachmentMeta;
-
-const SNAPSHOT_TIMEOUT_MS = 8_000;
 
 function decodeHeader(value: string | null) {
   if (!value) return "";
@@ -183,7 +176,7 @@ function MessageItem({
           >
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           </Button>
-          {isLastAssistant && !isStreaming && message.persisted === true ? (
+          {isLastAssistant && !isStreaming ? (
             <Button
               aria-label="Regenerate response"
               className="size-7"
@@ -253,7 +246,6 @@ export function ChatView({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const attachmentsTouchedRef = useRef(false);
-  const unpersistedRepliesRef = useRef<Map<string, UnpersistedReply>>(new Map());
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const modelUnavailable =
@@ -390,32 +382,16 @@ export function ChatView({
     });
   }
 
-  async function syncConversationMessages(id: string, apply = true): Promise<ChatMessage[] | null> {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), SNAPSHOT_TIMEOUT_MS);
-
-      try {
-        const response = await fetch(`/api/conversations/${id}`, { signal: controller.signal });
-        if (!response.ok) return null;
-        const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
-        if (!parsed.success) return null;
-        const messages = parsed.data.messages.map((message) => ({ ...message, persisted: true }));
-        if (apply) setMessages(messages);
-        return messages;
-      } catch {
-        if (attempt === 0) {
-          await new Promise((resolve) => window.setTimeout(resolve, 500));
-          continue;
-        }
-        // Keep the optimistic view if both sync attempts fail or time out.
-        return null;
-      } finally {
-        window.clearTimeout(timeout);
-      }
+  async function syncConversationMessages(id: string) {
+    try {
+      const response = await fetch(`/api/conversations/${id}`);
+      if (!response.ok) return;
+      const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
+      if (!parsed.success) return;
+      setMessages(parsed.data.messages);
+    } catch {
+      // Keep the optimistic view if the sync request fails.
     }
-
-    return null;
   }
 
   async function send(options?: { regenerate?: boolean }) {
@@ -439,9 +415,6 @@ export function ChatView({
     const sentInput = input;
     const sentAttachments = attachments;
     const previousMessages = messages;
-    const previousUserMessageIds = new Set(
-      previousMessages.filter((message) => message.role === "user").map((message) => message.id),
-    );
     const wasNewConversation = !conversationId;
     const optimisticUserId = crypto.randomUUID();
     const optimisticAssistantId = `pending-${crypto.randomUUID()}`;
@@ -470,7 +443,6 @@ export function ChatView({
       outputTokens: null,
       createdAt: now,
       attachments: sentAttachments,
-      persisted: false,
     };
 
     const assistantMessage: ChatMessage = {
@@ -485,7 +457,6 @@ export function ChatView({
       outputTokens: null,
       createdAt: now,
       attachments: [],
-      persisted: false,
     };
 
     const baseMessages = regenerate ? messages.slice(0, -1) : messages;
@@ -500,10 +471,7 @@ export function ChatView({
     const controller = new AbortController();
     abortRef.current = controller;
     let responseStarted = false;
-    let serverConversationId: string | null = null;
-    let serverUserMessageId: string | null = null;
     let finalAssistantId = optimisticAssistantId;
-    let receivedText = "";
 
     try {
       const response = await fetch("/api/chat", {
@@ -527,8 +495,8 @@ export function ChatView({
       }
 
       responseStarted = true;
-      serverConversationId = response.headers.get("X-Conversation-Id");
-      serverUserMessageId = response.headers.get("X-User-Message-Id");
+      const serverConversationId = response.headers.get("X-Conversation-Id");
+      const serverUserMessageId = response.headers.get("X-User-Message-Id");
       const serverAssistantId = response.headers.get("X-Assistant-Message-Id");
       const headerModelId = response.headers.get("X-Model-Id");
       const headerModelLabel = decodeHeader(response.headers.get("X-Model-Label"));
@@ -560,33 +528,34 @@ export function ChatView({
       if (!reader) throw new Error("The response stream was empty");
 
       const decoder = new TextDecoder();
+      let fullText = "";
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        receivedText += decoder.decode(value, { stream: true });
+        fullText += decoder.decode(value, { stream: true });
         setMessages((current) =>
           current.map((message) =>
             message.id === finalAssistantId
               ? {
                   ...message,
-                  text: receivedText,
-                  parts: receivedText ? [{ type: "text", text: receivedText }] : [],
+                  text: fullText,
+                  parts: fullText ? [{ type: "text", text: fullText }] : [],
                 }
               : message,
           ),
         );
       }
 
-      receivedText += decoder.decode();
+      fullText += decoder.decode();
       setMessages((current) =>
         current.map((message) =>
           message.id === finalAssistantId
             ? {
                 ...message,
-                text: receivedText,
-                parts: receivedText ? [{ type: "text", text: receivedText }] : message.parts,
-                status: receivedText.trim() ? "complete" : "error",
+                text: fullText,
+                parts: fullText ? [{ type: "text", text: fullText }] : message.parts,
+                status: fullText.trim() ? "complete" : "error",
               }
             : message,
         ),
@@ -600,53 +569,11 @@ export function ChatView({
       }
     } catch (sendError) {
       if (controller.signal.aborted) {
-        if (!responseStarted) {
-          if (regenerate) {
-            let reconciled: ChatMessage[] | null = null;
-            if (conversationId) {
-              setIsSyncing(true);
-              reconciled = await syncConversationMessages(conversationId);
-              setIsSyncing(false);
-            }
-            setMessages(reconciled ?? previousMessages);
-          } else {
-            let accepted = false;
-            let reconciled: ChatMessage[] | null = null;
-            if (conversationId) {
-              setIsSyncing(true);
-              // Do not replace the optimistic view until acceptance is known.
-              reconciled = await syncConversationMessages(conversationId, false);
-              setIsSyncing(false);
-              accepted = reconciled
-                ? sentMessageIsPersisted(
-                    reconciled,
-                    content,
-                    sentAttachments,
-                    previousUserMessageIds,
-                  )
-                : false;
-            }
-
-            if (accepted && reconciled) {
-              setMessages(reconciled);
-            } else {
-              // Keep the optimistic prompt visible and do not restore the
-              // draft: the server may still be writing the original message,
-              // and a resend would duplicate it.
-              setMessages((current) =>
-                current.map((message) =>
-                  message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
-                ),
-              );
-            }
-          }
-        } else {
-          setMessages((current) =>
-            current.map((message) =>
-              message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
-            ),
-          );
-        }
+        setMessages((current) =>
+          current.map((message) =>
+            message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
+          ),
+        );
         toast.message("Generation stopped");
         router.refresh();
       } else {
@@ -655,7 +582,7 @@ export function ChatView({
         setError(message);
         if (!responseStarted) {
           setMessages(previousMessages);
-          setInput((current) => (current === "" ? sentInput : current));
+          setInput(sentInput);
           setAttachments(sentAttachments);
         } else {
           setMessages((current) =>
@@ -677,43 +604,9 @@ export function ChatView({
     } finally {
       setIsStreaming(false);
       abortRef.current = null;
-      const reconciliationId = serverConversationId ?? conversationId;
-      const localReply =
-        !regenerate && responseStarted && receivedText.trim()
-          ? {
-              ...assistantMessage,
-              id: finalAssistantId,
-              text: receivedText,
-              parts: [{ type: "text" as const, text: receivedText }],
-              status: controller.signal.aborted ? ("stopped" as const) : ("error" as const),
-              persisted: false,
-            }
-          : null;
-
-      if (localReply) {
-        unpersistedRepliesRef.current.set(localReply.id, {
-          reply: localReply,
-          afterMessageId: serverUserMessageId,
-        });
-      }
-
-      if (responseStarted && reconciliationId) {
-        // Reconcile the optimistic stream with the persisted status and tokens.
-        // Before headers, the pre-send state has already been restored.
+      if (regenerate && conversationId) {
         setIsSyncing(true);
-        const syncedMessages = await syncConversationMessages(reconciliationId);
-        if (syncedMessages) {
-          const syncedIds = new Set(syncedMessages.map((message) => message.id));
-          for (const id of [...unpersistedRepliesRef.current.keys()]) {
-            if (syncedIds.has(id)) unpersistedRepliesRef.current.delete(id);
-          }
-
-          // A stopped send may still be writing, and failed persistence may
-          // never write. Keep unresolved local replies visible.
-          setMessages(
-            mergeUnpersistedReplies(syncedMessages, [...unpersistedRepliesRef.current.values()]),
-          );
-        }
+        await syncConversationMessages(conversationId);
         setIsSyncing(false);
       }
     }
