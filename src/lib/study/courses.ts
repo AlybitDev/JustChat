@@ -3,7 +3,8 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { courses, type Course } from "@/lib/db/schema";
+import { courses, materials, type Course } from "@/lib/db/schema";
+import { deleteStoredMaterial } from "@/lib/storage";
 import type { CourseSummary } from "@/types/study";
 
 export function toCourseSummary(course: Course): CourseSummary {
@@ -105,12 +106,24 @@ export async function updateCourse(
 
 export async function deleteCourse(userId: string, courseId: string): Promise<boolean> {
   const db = getDb();
-  const deleted = await db
-    .delete(courses)
-    .where(and(eq(courses.id, courseId), eq(courses.userId, userId)))
-    .returning({ id: courses.id });
+  const storageKeys = await db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ storageKey: materials.storageKey })
+      .from(materials)
+      .where(and(eq(materials.userId, userId), eq(materials.courseId, courseId)));
 
-  return deleted.length > 0;
+    const deleted = await tx
+      .delete(courses)
+      .where(and(eq(courses.id, courseId), eq(courses.userId, userId)))
+      .returning({ id: courses.id });
+
+    return deleted.length > 0 ? rows.map((row) => row.storageKey) : null;
+  });
+
+  if (!storageKeys) return false;
+
+  await Promise.all(storageKeys.map((storageKey) => deleteStoredMaterial(storageKey)));
+  return true;
 }
 
 export async function touchCourse(userId: string, courseId: string): Promise<void> {

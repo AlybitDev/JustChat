@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { ApiError, handleRouteError } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { attachments, users } from "@/lib/db/schema";
+import { attachments, materials, users } from "@/lib/db/schema";
 import { getSettings } from "@/lib/settings";
 import {
   deleteStoredImage,
@@ -12,50 +12,9 @@ import {
   MAX_IMAGE_BYTES,
   storeImage,
 } from "@/lib/storage";
+import { readFormDataWithLimit } from "@/lib/upload-form";
 
 export const runtime = "nodejs";
-
-async function readFormDataWithLimit(request: Request, maxBytes: number) {
-  const contentType = request.headers.get("content-type");
-  if (!contentType?.includes("multipart/form-data")) {
-    throw new ApiError(400, "Upload must be multipart/form-data");
-  }
-
-  const reader = request.body?.getReader();
-  if (!reader) throw new ApiError(400, "The upload body is missing");
-
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel();
-        throw new ApiError(413, "The upload is too large");
-      }
-      chunks.push(value);
-    }
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    throw new ApiError(400, "Could not read the upload");
-  }
-
-  const body = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-
-  try {
-    return await new Response(body, { headers: { "content-type": contentType } }).formData();
-  } catch {
-    throw new ApiError(400, "Could not parse the upload");
-  }
-}
 
 export async function GET() {
   try {
@@ -144,9 +103,14 @@ export async function POST(request: Request) {
           .select({ value: sum(attachments.sizeBytes) })
           .from(attachments)
           .where(eq(attachments.userId, user.id));
+        const [usedMaterialStorage] = await tx
+          .select({ value: sum(materials.sizeBytes) })
+          .from(materials)
+          .where(eq(materials.userId, user.id));
 
-        if (Number(usedStorage?.value ?? 0) + incomingBytes > getUserStorageLimitBytes()) {
-          throw new ApiError(413, "This account has reached its image storage limit");
+        const usedBytes = Number(usedStorage?.value ?? 0) + Number(usedMaterialStorage?.value ?? 0);
+        if (usedBytes + incomingBytes > getUserStorageLimitBytes()) {
+          throw new ApiError(413, "This account has reached its file storage limit");
         }
 
         for (const file of files) {

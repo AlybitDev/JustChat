@@ -5,6 +5,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { ApiError } from "@/lib/api";
+import { MAX_MATERIAL_BYTES, type MaterialMimeType } from "@/lib/study/material-limits";
 import { isImageMimeType } from "@/lib/utils";
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -22,6 +23,11 @@ const EXTENSIONS: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
   "image/gif": "gif",
+};
+
+const MATERIAL_EXTENSIONS: Record<MaterialMimeType, string> = {
+  "application/pdf": "pdf",
+  "text/plain": "txt",
 };
 
 export function getUploadDir() {
@@ -111,6 +117,28 @@ export async function storeImage(input: {
   return { storageKey, mimeType: detectedMimeType };
 }
 
+export async function storeMaterial(input: {
+  userId: string;
+  mimeType: MaterialMimeType;
+  bytes: Buffer;
+}): Promise<{ storageKey: string }> {
+  const extension = MATERIAL_EXTENSIONS[input.mimeType];
+  if (!extension) throw new ApiError(400, "Only PDF and plain-text materials are supported");
+  if (input.bytes.byteLength === 0) throw new ApiError(400, "The file is empty");
+  if (input.bytes.byteLength > MAX_MATERIAL_BYTES) {
+    throw new ApiError(413, "The material is too large");
+  }
+
+  const directory = path.join(getUploadDir(), input.userId, "materials");
+  await mkdir(directory, { recursive: true });
+
+  const filename = `${randomUUID()}.${extension}`;
+  const storageKey = path.posix.join(input.userId, "materials", filename);
+  await writeFile(path.join(/* turbopackIgnore: true */ directory, filename), input.bytes);
+
+  return { storageKey };
+}
+
 function resolveStoragePath(storageKey: string) {
   const root = getUploadDir();
   const resolved = path.resolve(/* turbopackIgnore: true */ root, storageKey);
@@ -124,7 +152,7 @@ export async function readStoredImage(storageKey: string): Promise<Buffer> {
   return readFile(resolveStoragePath(storageKey));
 }
 
-export async function deleteStoredImage(storageKey: string) {
+async function deleteStoredFile(storageKey: string) {
   try {
     await unlink(resolveStoragePath(storageKey));
   } catch (error) {
@@ -133,4 +161,12 @@ export async function deleteStoredImage(storageKey: string) {
       console.error("[storage] failed to delete an uploaded file", code ?? "unknown error");
     }
   }
+}
+
+export async function deleteStoredImage(storageKey: string) {
+  await deleteStoredFile(storageKey);
+}
+
+export async function deleteStoredMaterial(storageKey: string) {
+  await deleteStoredFile(storageKey);
 }

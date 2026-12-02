@@ -4,11 +4,13 @@ import { notFound } from "next/navigation";
 
 import { ConversationItem } from "@/components/chat/conversation-item";
 import { CourseActions } from "@/components/study/course-actions";
+import { CourseMaterials } from "@/components/study/course-materials";
 import { Button } from "@/components/ui/button";
 import { requireUserPage } from "@/lib/auth/session";
 import { listCourseConversations } from "@/lib/chat/service";
 import { getCourse, toCourseSummary } from "@/lib/study/courses";
 import { listFolders } from "@/lib/study/folders";
+import { listCourseMaterials } from "@/lib/study/materials";
 import { STUDY_MODES, STUDY_MODE_META } from "@/lib/study/modes";
 import { uuidParamSchema } from "@/lib/validators";
 
@@ -25,8 +27,11 @@ export default async function CoursePage({ params }: PageProps) {
   const course = await getCourse(user.id, parsedId.data);
   if (!course) notFound();
 
-  const conversations = await listCourseConversations(user.id, course.id);
-  const folders = await listFolders(user.id);
+  const [conversations, folders, materials] = await Promise.all([
+    listCourseConversations(user.id, course.id),
+    listFolders(user.id),
+    listCourseMaterials(user.id, course.id),
+  ]);
   const summary = toCourseSummary(course);
 
   return (
@@ -85,6 +90,8 @@ export default async function CoursePage({ params }: PageProps) {
             })}
           </div>
         </section>
+
+        <CourseMaterials courseId={course.id} materials={materials} />
 
         <section aria-labelledby="course-chats-heading" className="mt-9">
           <div className="mb-4 flex items-center justify-between gap-3">
