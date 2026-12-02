@@ -4,7 +4,9 @@
 
 JustChat is a clean, Claude-inspired chat app with a ChatGPT-style workspace. Your deployment admin connects the AI providers, curates the model catalogue, and decides what each person can use. Users sign in, pick an enabled model, and chat. API keys never leave the server.
 
-> **Status:** MVP implemented. Hardening, screenshots, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** MVP implemented. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+
+![JustChat landing page](docs/screenshots/landing.png)
 
 ## Why JustChat?
 
@@ -18,13 +20,25 @@ JustChat is a clean, Claude-inspired chat app with a ChatGPT-style workspace. Yo
 
 ## Design
 
-JustChat mixes the two interfaces in the reference screenshots:
+JustChat mixes two interfaces:
 
 - **Claude palette.** Warm charcoal surfaces, cream text, and the signature terracotta accent (`#D97757`), with a cream light theme.
 - **ChatGPT structure.** A collapsible left sidebar, a focused message canvas, a centered composer, and a sparse, distraction-free empty state.
 - **Claude details.** A serif display face for greeting moments, rounded “thinking” controls, soft surfaces, and calm spacing.
 
 The result should feel like a quiet place to think, not a dashboard.
+
+## Screenshots
+
+Chat, markdown, and code in the dark theme:
+
+![Chat workspace showing a TypeScript answer with a code block](docs/screenshots/chat.png)
+
+| New chat                                                                       | Admin model catalogue                                                           |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| ![New chat empty state with suggestion prompts](docs/screenshots/new-chat.png) | ![Admin model catalogue with curated models](docs/screenshots/admin-models.png) |
+
+The screenshots use demo data. No real provider keys or conversations are shown.
 
 ## Features
 
@@ -205,7 +219,8 @@ Dockerfile                production image (Next.js server + migrations)
 - [x] Light and dark themes
 - [x] Dockerfile and `docker-compose.yml` with PostgreSQL and uploads volumes
 - [x] Health endpoint and startup migrations
-- [ ] Screenshot and demo recording in the README
+- [x] Screenshots in the README
+- [ ] Demo recording
 
 ### Phase 2 — Access and admin control plane
 
