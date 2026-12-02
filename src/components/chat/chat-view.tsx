@@ -439,6 +439,9 @@ export function ChatView({
     const sentInput = input;
     const sentAttachments = attachments;
     const previousMessages = messages;
+    const previousUserMessageIds = new Set(
+      previousMessages.filter((message) => message.role === "user").map((message) => message.id),
+    );
     const wasNewConversation = !conversationId;
     const optimisticUserId = crypto.randomUUID();
     const optimisticAssistantId = `pending-${crypto.randomUUID()}`;
@@ -598,35 +601,40 @@ export function ChatView({
     } catch (sendError) {
       if (controller.signal.aborted) {
         if (!responseStarted) {
-          let reconciled: ChatMessage[] | null = null;
-          if (conversationId) {
-            setIsSyncing(true);
-            reconciled = await syncConversationMessages(conversationId);
-            setIsSyncing(false);
-          }
-
-          if (reconciled) {
-            const accepted = sentMessageIsPersisted(reconciled, content, sentAttachments);
-            if (!accepted) {
-              if (regenerate) {
-                setMessages(reconciled);
-              } else {
-                setMessages(previousMessages);
-                setInput((current) => (current === "" ? sentInput : current));
-                setAttachments(sentAttachments);
-              }
+          if (regenerate) {
+            let reconciled: ChatMessage[] | null = null;
+            if (conversationId) {
+              setIsSyncing(true);
+              reconciled = await syncConversationMessages(conversationId);
+              setIsSyncing(false);
             }
-          } else if (regenerate) {
-            setMessages(previousMessages);
+            setMessages(reconciled ?? previousMessages);
           } else {
-            // The server may have accepted the message but the snapshot is
-            // unavailable. Keep the optimistic prompt visible rather than
-            // inviting a duplicate send; leave any new draft intact.
-            setMessages((current) =>
-              current.map((message) =>
-                message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
-              ),
-            );
+            let accepted = false;
+            if (conversationId) {
+              setIsSyncing(true);
+              const reconciled = await syncConversationMessages(conversationId);
+              setIsSyncing(false);
+              accepted = reconciled
+                ? sentMessageIsPersisted(
+                    reconciled,
+                    content,
+                    sentAttachments,
+                    previousUserMessageIds,
+                  )
+                : false;
+            }
+
+            if (!accepted) {
+              // Keep the optimistic prompt visible and do not restore the
+              // draft: the server may still be writing the original message,
+              // and a resend would duplicate it.
+              setMessages((current) =>
+                current.map((message) =>
+                  message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
+                ),
+              );
+            }
           }
         } else {
           setMessages((current) =>

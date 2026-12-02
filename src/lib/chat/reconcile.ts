@@ -16,9 +16,12 @@ export function sentMessageIsPersisted(
   messages: ChatMessage[],
   content: string,
   attachments: AttachmentMeta[],
+  preSendUserMessageIds: ReadonlySet<string>,
 ): boolean {
   const lastUser = [...messages].reverse().find((message) => message.role === "user");
-  if (!lastUser || lastUser.text !== content) return false;
+  if (!lastUser || preSendUserMessageIds.has(lastUser.id) || lastUser.text !== content) {
+    return false;
+  }
 
   const persistedIds = new Set(lastUser.attachments.map((attachment) => attachment.id));
   return (

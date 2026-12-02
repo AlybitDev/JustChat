@@ -29,8 +29,15 @@ describe("sentMessageIsPersisted", () => {
     const messages = [message("user-1", "user"), message("assistant-1"), message("user-2", "user")];
     messages[2] = { ...messages[2]!, text: "hello" };
 
-    expect(sentMessageIsPersisted(messages, "hello", [])).toBe(true);
-    expect(sentMessageIsPersisted(messages, "goodbye", [])).toBe(false);
+    expect(sentMessageIsPersisted(messages, "hello", [], new Set(["user-1"]))).toBe(true);
+    expect(sentMessageIsPersisted(messages, "goodbye", [], new Set(["user-1"]))).toBe(false);
+  });
+
+  it("rejects an identical prompt that already existed before the send", () => {
+    const old = message("user-1", "user");
+    old.text = "continue";
+
+    expect(sentMessageIsPersisted([old], "continue", [], new Set(["user-1"]))).toBe(false);
   });
 
   it("matches attachments by ID", () => {
@@ -44,9 +51,11 @@ describe("sentMessageIsPersisted", () => {
     user.text = "";
     user.attachments = [attachment];
 
-    expect(sentMessageIsPersisted([user], "", [attachment])).toBe(true);
-    expect(sentMessageIsPersisted([user], "", [{ ...attachment, id: "attachment-2" }])).toBe(false);
-    expect(sentMessageIsPersisted([user], "", [])).toBe(false);
+    expect(sentMessageIsPersisted([user], "", [attachment], new Set())).toBe(true);
+    expect(
+      sentMessageIsPersisted([user], "", [{ ...attachment, id: "attachment-2" }], new Set()),
+    ).toBe(false);
+    expect(sentMessageIsPersisted([user], "", [], new Set())).toBe(false);
   });
 });
 
