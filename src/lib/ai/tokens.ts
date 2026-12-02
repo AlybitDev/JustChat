@@ -30,6 +30,15 @@ export function getContextLimit(input: {
   return Math.max(1024, Math.min(input.maxContextTokens, modelLimit) - SYSTEM_TOKEN_RESERVE);
 }
 
+/**
+ * Reserve tool-result room without starving a small context window. A request
+ * for 12k tokens in an 8k window reserves half the window, not all of it.
+ */
+export function getToolContextReserve(contextLimit: number, requestedTokens: number) {
+  if (requestedTokens <= 0) return 0;
+  return Math.min(requestedTokens, Math.floor(contextLimit / 2));
+}
+
 export type ContextCandidate = {
   id: string;
   role: "user" | "assistant";

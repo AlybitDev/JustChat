@@ -4,6 +4,7 @@ import {
   estimatePartsTokens,
   estimateTextTokens,
   getContextLimit,
+  getToolContextReserve,
   selectContextMessages,
 } from "./tokens";
 
@@ -35,6 +36,13 @@ describe("token estimates", () => {
         maxOutputTokens: 8_000,
       }),
     ).toBe(7_744);
+  });
+
+  it("caps a tool reserve at half of a small context window", () => {
+    expect(getToolContextReserve(30_000, 12_000)).toBe(12_000);
+    expect(getToolContextReserve(8_000, 12_000)).toBe(4_000);
+    expect(getToolContextReserve(1_000, 12_000)).toBe(500);
+    expect(getToolContextReserve(8_000, 0)).toBe(0);
   });
 });
 

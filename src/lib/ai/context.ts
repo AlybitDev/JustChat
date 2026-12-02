@@ -20,17 +20,21 @@ export async function buildChatContext(input: {
   latestUserMessageId: string;
   maxContextTokens: number;
   model: Model;
+  reserveTokens?: number;
 }): Promise<{
   messages: ModelMessage[];
   estimatedTokens: number;
   contextLimit: number;
   trimmed: boolean;
 }> {
-  const contextLimit = getContextLimit({
-    maxContextTokens: input.maxContextTokens,
-    modelContextWindow: input.model.contextWindow,
-    maxOutputTokens: input.model.maxOutputTokens,
-  });
+  const contextLimit = Math.max(
+    1024,
+    getContextLimit({
+      maxContextTokens: input.maxContextTokens,
+      modelContextWindow: input.model.contextWindow,
+      maxOutputTokens: input.model.maxOutputTokens,
+    }) - (input.reserveTokens ?? 0),
+  );
 
   const candidates: Candidate[] = input.rows
     .filter(({ message }) => message.role === "user" || message.role === "assistant")

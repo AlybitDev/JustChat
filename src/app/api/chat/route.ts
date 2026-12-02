@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { streamText, type LanguageModelUsage } from "ai";
+import { stepCountIs, streamText, type LanguageModelUsage } from "ai";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { buildChatContext } from "@/lib/ai/context";
@@ -13,6 +13,7 @@ import {
   estimatePartsTokens,
   estimateTextTokens,
   getContextLimit,
+  getToolContextReserve,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
 import { ApiError, handleRouteError, parseJsonBody } from "@/lib/api";
@@ -31,6 +32,11 @@ import { attachments, messages, type MessagePart } from "@/lib/db/schema";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
 import { getCourse, touchCourse } from "@/lib/study/courses";
+import {
+  MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS,
+  MATERIAL_TOOL_MAX_STEPS,
+} from "@/lib/study/material-limits";
+import { createCourseMaterialTools } from "@/lib/study/material-tools";
 import { DEFAULT_STUDY_MODE, type StudyMode } from "@/lib/study/modes";
 import {
   chatSchema,
@@ -104,11 +110,17 @@ export async function POST(request: Request) {
       resolved.model.maxOutputTokens,
     );
     const effectiveModel = { ...resolved.model, maxOutputTokens: effectiveMaxOutputTokens };
-    const preliminaryContextLimit = getContextLimit({
+    // Material tool results are added inside the model loop, so leave room for
+    // them before trimming the persisted conversation history.
+    const baseContextLimit = getContextLimit({
       maxContextTokens: settings.maxContextTokens,
       modelContextWindow: effectiveModel.contextWindow,
       maxOutputTokens: effectiveModel.maxOutputTokens,
     });
+    const contextReserveTokens = courseId
+      ? getToolContextReserve(baseContextLimit, MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS)
+      : 0;
+    const preliminaryContextLimit = Math.max(1024, baseContextLimit - contextReserveTokens);
 
     let userMessageId: string | null = null;
     let latestUserMessageId: string;
@@ -275,6 +287,7 @@ export async function POST(request: Request) {
       latestUserMessageId,
       maxContextTokens: settings.maxContextTokens,
       model: effectiveModel,
+      reserveTokens: contextReserveTokens,
     });
 
     const providerOptions = buildReasoningProviderOptions({
@@ -287,13 +300,19 @@ export async function POST(request: Request) {
     });
 
     const assistantMessageId = randomUUID();
+    const materialTools = courseId
+      ? createCourseMaterialTools({ userId: user.id, courseId })
+      : null;
     const result = streamText({
       model: resolved.languageModel,
-      system: buildSystemPrompt(mode),
+      system: buildSystemPrompt(mode, { courseMaterials: Boolean(courseId) }),
       messages: context.messages,
       maxOutputTokens: effectiveMaxOutputTokens,
       providerOptions: providerOptions as never,
       abortSignal: request.signal,
+      ...(materialTools
+        ? { tools: materialTools, stopWhen: stepCountIs(MATERIAL_TOOL_MAX_STEPS) }
+        : {}),
     });
 
     let fullText = "";
