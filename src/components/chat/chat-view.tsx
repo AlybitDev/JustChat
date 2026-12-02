@@ -36,6 +36,7 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
+import { mergeUnpersistedReply } from "@/lib/chat/reconcile";
 import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
 import { STUDY_MODE_META, type StudyMode } from "@/lib/study/modes";
 import { conversationMessagesResponseSchema, pendingUploadsResponseSchema } from "@/lib/validators";
@@ -608,14 +609,14 @@ export function ChatView({
       setIsStreaming(false);
       abortRef.current = null;
       const reconciliationId = serverConversationId ?? conversationId;
-      const localStopped =
-        controller.signal.aborted && !regenerate && receivedText.trim()
+      const localReply =
+        !regenerate && receivedText.trim()
           ? {
               ...assistantMessage,
               id: finalAssistantId,
               text: receivedText,
               parts: [{ type: "text" as const, text: receivedText }],
-              status: "stopped" as const,
+              status: controller.signal.aborted ? ("stopped" as const) : ("error" as const),
             }
           : null;
 
@@ -625,14 +626,10 @@ export function ChatView({
         // regeneration that keeps the prior row.
         setIsSyncing(true);
         const syncedMessages = await syncConversationMessages(reconciliationId);
-        if (
-          syncedMessages &&
-          localStopped &&
-          !syncedMessages.some((message) => message.id === localStopped.id)
-        ) {
-          // The server may still be writing the stopped row. Keep the partial
-          // text visible until a persisted row with this ID exists.
-          setMessages([...syncedMessages, localStopped]);
+        if (syncedMessages) {
+          // A stopped send may still be writing, and a failed persistence may
+          // never write. Keep the received reply visible until a row exists.
+          setMessages(mergeUnpersistedReply(syncedMessages, localReply));
         }
         setIsSyncing(false);
       }
