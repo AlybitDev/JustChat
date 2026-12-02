@@ -368,6 +368,7 @@ export async function POST(request: Request) {
         "X-Conversation-Id": conversationId,
         "X-Assistant-Message-Id": assistantMessageId,
         "X-User-Message-Id": userMessageId ?? "",
+        "X-Model-Id": resolved.model.id,
         "X-Model-Label": encodeURIComponent(resolved.model.displayName),
         "X-Context-Limit": String(context.contextLimit),
         "X-Context-Tokens": String(context.estimatedTokens),

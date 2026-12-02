@@ -215,8 +215,9 @@ export function ChatView({
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [assignedModelId, setAssignedModelId] = useState<string | null>(defaultModelId);
   const fallbackModelId = conversationId ? "" : (models[0]?.id ?? "");
-  const selectedModelId = defaultModelId ?? fallbackModelId;
+  const selectedModelId = assignedModelId ?? fallbackModelId;
   const [thinkingMode, setThinkingMode] = useState<ThinkingMode>("fast");
   const [isStreaming, setIsStreaming] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -233,7 +234,7 @@ export function ChatView({
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const modelUnavailable =
-    (Boolean(conversationId) && !defaultModelId) || (Boolean(selectedModelId) && !selectedModel);
+    (Boolean(conversationId) && !assignedModelId) || (Boolean(selectedModelId) && !selectedModel);
   const contextLimit = selectedModel
     ? getContextLimit({
         maxContextTokens: settings.maxContextTokens,
@@ -475,7 +476,9 @@ export function ChatView({
       const serverConversationId = response.headers.get("X-Conversation-Id");
       const serverUserMessageId = response.headers.get("X-User-Message-Id");
       const serverAssistantId = response.headers.get("X-Assistant-Message-Id");
+      const headerModelId = response.headers.get("X-Model-Id");
       const headerModelLabel = decodeHeader(response.headers.get("X-Model-Label"));
+      if (headerModelId) setAssignedModelId(headerModelId);
       if (serverConversationId) setConversationId(serverConversationId);
       if (serverAssistantId) finalAssistantId = serverAssistantId;
 
