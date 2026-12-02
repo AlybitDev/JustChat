@@ -12,6 +12,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { STUDY_MODES } from "@/lib/study/modes";
+
 export const userRoleEnum = pgEnum("user_role", ["admin", "user"]);
 
 export const providerTypeEnum = pgEnum("provider_type", [
@@ -31,6 +33,8 @@ export const thinkingEffortEnum = pgEnum("thinking_effort", [
 ]);
 
 export const thinkingModeEnum = pgEnum("thinking_mode", ["fast", "deep"]);
+
+export const studyModeEnum = pgEnum("study_mode", STUDY_MODES);
 
 export const messageRoleEnum = pgEnum("message_role", ["system", "user", "assistant"]);
 
@@ -127,6 +131,21 @@ export const invites = pgTable(
   ],
 );
 
+export const courses = pgTable(
+  "courses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("courses_user_updated_idx").on(table.userId, table.updatedAt)],
+);
+
 export const conversations = pgTable(
   "conversations",
   {
@@ -134,12 +153,17 @@ export const conversations = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").references(() => courses.id, { onDelete: "set null" }),
     title: text("title").notNull().default("New chat"),
+    mode: studyModeEnum("mode").notNull().default("tutor"),
     modelId: uuid("model_id").references(() => models.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("conversations_user_updated_idx").on(table.userId, table.updatedAt)],
+  (table) => [
+    index("conversations_user_updated_idx").on(table.userId, table.updatedAt),
+    index("conversations_course_idx").on(table.courseId, table.updatedAt),
+  ],
 );
 
 export const messages = pgTable(
@@ -200,6 +224,8 @@ export type Model = typeof models.$inferSelect;
 export type NewModel = typeof models.$inferInsert;
 export type User = typeof users.$inferSelect;
 export type Invite = typeof invites.$inferSelect;
+export type Course = typeof courses.$inferSelect;
+export type NewCourse = typeof courses.$inferInsert;
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Attachment = typeof attachments.$inferSelect;

@@ -2,11 +2,11 @@
 
 **An open-source, self-hosted AI study workspace in development.**
 
-JustChat currently ships a focused chat foundation: your deployment admin connects the AI providers, curates the model catalogue, and decides what each person can use. Users sign in, chat with the model the admin assigned, and keep their history. API keys never leave the server.
+JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, and KaTeX math rendering. Your deployment admin connects the AI providers, curates the model catalogue, and decides what each person can use. Users sign in, study with the model the admin assigned, and keep their history. API keys never leave the server.
 
-The next milestone is a study workspace that turns a learner's own notes and PDFs into grounded explanations, flashcards, quizzes, and review sessions. The chat foundation is usable today; the study layer is planned, not shipped.
+The next milestone is grounding those chats in the learner's own PDFs and notes, then generating flashcards and quizzes and reviewing them on a schedule.
 
-> **Status:** Chat foundation implemented. Study workspace in development. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation and study shell implemented. Grounded material and active-recall loop in development. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -15,19 +15,21 @@ The next milestone is a study workspace that turns a learner's own notes and PDF
 - **Admin-defined thinking.** Set deep-thinking availability and fast/deep reasoning effort per model.
 - **Invite-only by default.** Public signup is off. When the admin enables invites, members can create single-use links.
 - **Context and image limits.** Cap the context used by every chat and set the maximum images per message.
+- **Study shell.** Organize chats by course and switch between tutor, explain, quiz, and summary modes.
+- **Math-ready chat.** Render inline and display LaTeX with KaTeX.
 - **Self-hosted.** PostgreSQL, local image storage, Docker Compose, and no required cloud services.
 - **Open source.** AGPL-3.0 licensed, no telemetry by default.
 
 ## Direction
 
-JustChat is growing into a study workspace. The plan is to keep the current chat foundation and add:
+The study shell is in place: courses, a dashboard, course-scoped chats, four study modes, and KaTeX math rendering. The next steps are:
 
-- **Courses and material.** Group chats, notes, and PDFs by course.
-- **Grounded tutoring.** Answers cite the learner's own material instead of generic web knowledge.
+- **Grounded material.** Upload PDFs and notes, then cite them in tutor answers.
 - **Active recall.** Generate validated flashcards and quizzes, then review them on a schedule.
-- **Math-first tools.** KaTeX rendering plus deterministic function graphs, with verified results separated from model reasoning.
+- **Math tools.** Deterministic function graphs, numeric checks, and unit conversion, with verified results separated from model reasoning.
+- **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
 
-These features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
+The material, flashcard, quiz, and plot features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
 
 ## Design
 
@@ -41,13 +43,19 @@ The result should feel like a quiet place to study, not an admin dashboard.
 
 ## Screenshots
 
-Chat, markdown, and code in the dark theme:
+The study dashboard in the dark theme:
 
-![Chat workspace showing a TypeScript answer with a code block](docs/screenshots/chat.png)
+![Study dashboard with courses and recent chats](docs/screenshots/dashboard.png)
 
-| New chat                                               | Admin model catalogue                                                           |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| ![New chat empty state](docs/screenshots/new-chat.png) | ![Admin model catalogue with curated models](docs/screenshots/admin-models.png) |
+| New chat with study modes                                              | Course workspace                                                       |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| ![New chat with course and mode picker](docs/screenshots/new-chat.png) | ![Course workspace with study mode cards](docs/screenshots/course.png) |
+
+Math rendering and a study chat:
+
+![Study chat showing rendered eigenvalues and eigenvectors](docs/screenshots/chat.png)
+
+![Admin model catalogue with curated models](docs/screenshots/admin-models.png)
 
 The screenshots use demo data. No real provider keys or conversations are shown.
 
@@ -60,6 +68,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Users     | Admin and user roles, per-user default model, last-admin protection                                         |
 | Access    | Credentials auth, first-admin CLI, invite-only signup, user-created single-use invite links                 |
 | Chat      | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, admin-assigned model |
+| Study     | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                       |
 | Images    | Image attachments with an admin-set cap (5 by default) and vision checks                                    |
 | Context   | Admin-set token budget per chat, estimated context meter, automatic trimming                                |
 | Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                        |
@@ -201,14 +210,15 @@ Provider API keys are added in the admin panel and stored encrypted. They are ne
 ```text
 src/
   app/                    Next.js routes, API handlers, auth pages, admin pages
-  components/             UI primitives, chat shell, admin forms, study UI (planned)
+  components/             UI primitives, chat shell, study UI, admin forms
   lib/
-    ai/                   model resolution, context trimming, reasoning options
+    ai/                   model resolution, context trimming, reasoning options, study prompts
     db/                   Drizzle schema and client
     providers/            provider factories and connection tests
     auth/                 Auth.js config and authorization helpers
-    study/                study ownership, generation, scheduling (planned)
-    subjects/             math and other subject tool packs (planned)
+    study/                course ownership, queries, and study mode metadata
+    markdown/             display math normalization
+    subjects/             subject tool packs (planned)
 scripts/                  migrations, first-admin bootstrap
 drizzle/                  generated SQL migrations
 docker-compose.yml        app + PostgreSQL
@@ -217,7 +227,7 @@ Dockerfile                production image (Next.js server + migrations)
 
 ## Roadmap
 
-The study workspace has its own phase breakdown in [docs/study-roadmap.md](docs/study-roadmap.md). The phases below track the shipped chat foundation and hardening work.
+The study workspace has its own phase breakdown in [docs/study-roadmap.md](docs/study-roadmap.md). The phases below track the shipped chat foundation, study shell, and hardening work.
 
 ### Phase 0 — Foundation
 
@@ -260,7 +270,24 @@ The study workspace has its own phase breakdown in [docs/study-roadmap.md](docs/
 - [ ] Message editing and branching
 - [ ] Prompt library and saved system prompts
 
-### Phase 4 — Hardening and self-hosting
+### Phase 4 — Study workspace
+
+Shipped:
+
+- [x] Courses and a study dashboard
+- [x] Course-scoped chats and four study modes
+- [x] KaTeX inline and display math
+- [x] Sidebar grouped by courses and chats
+
+Next, in [docs/study-roadmap.md](docs/study-roadmap.md):
+
+- [ ] Grounded PDF/text material and citations
+- [ ] Generated flashcards, quizzes, and review scheduling
+- [ ] Deterministic math plots and numeric checks
+- [ ] Full-text retrieval and study plans
+- [ ] Physics, chemistry, biology, and language packs
+
+### Phase 5 — Hardening and self-hosting
 
 - [x] Unit tests for crypto, invites, tokens, and security helpers
 - [x] GitHub Actions CI for lint, typecheck, tests, and build
@@ -270,7 +297,7 @@ The study workspace has its own phase breakdown in [docs/study-roadmap.md](docs/
 - [ ] Playwright end-to-end tests
 - [ ] Usage analytics and per-user quotas
 
-### Phase 5 — Later
+### Phase 6 — Later
 
 - [ ] OAuth providers
 - [ ] Public conversation sharing

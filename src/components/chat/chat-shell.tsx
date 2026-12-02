@@ -8,16 +8,19 @@ import { Wordmark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ConversationSummary, SessionUser } from "@/types/chat";
+import type { CourseSummary } from "@/types/study";
 
 import { Sidebar } from "./sidebar";
 
 export function ChatShell({
   user,
+  courses,
   conversations,
   invitesEnabled,
   children,
 }: {
   user: SessionUser;
+  courses: CourseSummary[];
   conversations: ConversationSummary[];
   invitesEnabled: boolean;
   children: ReactNode;
@@ -32,6 +35,7 @@ export function ChatShell({
           <div className="sticky top-0 h-dvh">
             <Sidebar
               conversations={conversations}
+              courses={courses}
               invitesEnabled={invitesEnabled}
               onCollapse={() => setSidebarOpen(false)}
               user={user}
@@ -51,6 +55,7 @@ export function ChatShell({
           <div className="border-border absolute inset-y-0 left-0 z-50 w-[280px] border-r shadow-2xl">
             <Sidebar
               conversations={conversations}
+              courses={courses}
               invitesEnabled={invitesEnabled}
               onClose={() => setMobileOpen(false)}
               user={user}
@@ -82,7 +87,7 @@ export function ChatShell({
           </div>
           <div className="ml-auto flex items-center gap-1.5">
             <Button asChild aria-label="New chat" size="icon" variant="ghost">
-              <Link href="/">
+              <Link href="/new">
                 <Plus className="size-5" />
               </Link>
             </Button>

@@ -86,6 +86,19 @@ reviews:
         Check that model output is sanitized before rendering, streaming errors
         and aborts are handled, and the chat UI is keyboard accessible with
         loading, empty, and error states.
+    - path: "src/lib/study/**"
+      instructions: |
+        Verify every course, conversation, and study query is scoped to the
+        authenticated user. Flag any lookup that accepts a course ID without an
+        ownership check. Keep mode metadata and course queries free of secrets.
+    - path: "src/lib/markdown/**"
+      instructions: |
+        Check that math normalization cannot bypass sanitization, introduce raw
+        HTML, or transform fenced code. KaTeX output must keep trust disabled.
+    - path: "src/components/study/**"
+      instructions: |
+        Check loading, empty, and error states, keyboard access, and that course
+        creation or deletion cannot be triggered without a server check.
     - path: "**/*.md"
       instructions: |
         Check that documented commands, paths, environment variables, and

@@ -1,3 +1,5 @@
+import type { StudyMode } from "@/lib/study/modes";
+
 export const THINKING_EFFORTS = ["minimal", "low", "medium", "high", "max"] as const;
 export type ThinkingEffort = (typeof THINKING_EFFORTS)[number];
 
@@ -55,6 +57,8 @@ export type ModelOption = {
 export type ConversationSummary = {
   id: string;
   title: string;
+  courseId: string | null;
+  mode: StudyMode;
   modelId: string | null;
   updatedAt: string;
 };

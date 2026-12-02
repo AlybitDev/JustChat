@@ -8,9 +8,6 @@ import type { Model } from "@/lib/db/schema";
 import { readStoredImage } from "@/lib/storage";
 import { estimatePartsTokens, getContextLimit, selectContextMessages } from "./tokens";
 
-export const SYSTEM_PROMPT =
-  "You are JustChat, a thoughtful AI assistant. Answer clearly and directly. Use markdown when it helps readability, and do not claim to have abilities you do not have.";
-
 type Candidate = {
   id: string;
   role: "user" | "assistant";

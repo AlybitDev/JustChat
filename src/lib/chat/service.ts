@@ -8,10 +8,12 @@ import {
   conversations,
   messages,
   type Attachment,
+  type Conversation,
   type Message,
   type ThinkingMode,
 } from "@/lib/db/schema";
 import { messagePartsSchema } from "@/lib/validators";
+import type { StudyMode } from "@/lib/study/modes";
 import type { ChatMessage, ConversationSummary } from "@/types/chat";
 
 export type MessageWithAttachments = {
@@ -25,6 +27,17 @@ export function titleFromMessage(text: string) {
   return normalized.length > 56 ? `${normalized.slice(0, 56).trimEnd()}…` : normalized;
 }
 
+function toConversationSummary(conversation: Conversation): ConversationSummary {
+  return {
+    id: conversation.id,
+    title: conversation.title,
+    courseId: conversation.courseId,
+    mode: conversation.mode,
+    modelId: conversation.modelId,
+    updatedAt: conversation.updatedAt.toISOString(),
+  };
+}
+
 export async function listConversations(userId: string): Promise<ConversationSummary[]> {
   const db = getDb();
   const rows = await db
@@ -34,12 +47,22 @@ export async function listConversations(userId: string): Promise<ConversationSum
     .orderBy(desc(conversations.updatedAt))
     .limit(100);
 
-  return rows.map((conversation) => ({
-    id: conversation.id,
-    title: conversation.title,
-    modelId: conversation.modelId,
-    updatedAt: conversation.updatedAt.toISOString(),
-  }));
+  return rows.map(toConversationSummary);
+}
+
+export async function listCourseConversations(
+  userId: string,
+  courseId: string,
+): Promise<ConversationSummary[]> {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(and(eq(conversations.userId, userId), eq(conversations.courseId, courseId)))
+    .orderBy(desc(conversations.updatedAt))
+    .limit(100);
+
+  return rows.map(toConversationSummary);
 }
 
 export async function getConversation(userId: string, conversationId: string) {
@@ -121,6 +144,8 @@ export async function createConversation(input: {
   userId: string;
   modelId: string | null;
   title: string;
+  courseId: string | null;
+  mode: StudyMode;
 }) {
   const db = getDb();
   const [conversation] = await db
@@ -129,6 +154,8 @@ export async function createConversation(input: {
       userId: input.userId,
       modelId: input.modelId,
       title: input.title,
+      courseId: input.courseId,
+      mode: input.mode,
     })
     .returning();
   if (!conversation) throw new Error("Could not create conversation");

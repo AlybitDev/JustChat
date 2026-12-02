@@ -1,0 +1,123 @@
+import { ArrowLeft, BookOpen, MessageSquare, Plus } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { ConversationItem } from "@/components/chat/conversation-item";
+import { CourseActions } from "@/components/study/course-actions";
+import { Button } from "@/components/ui/button";
+import { requireUserPage } from "@/lib/auth/session";
+import { listCourseConversations } from "@/lib/chat/service";
+import { getCourse, toCourseSummary } from "@/lib/study/courses";
+import { STUDY_MODES, STUDY_MODE_META } from "@/lib/study/modes";
+import { uuidParamSchema } from "@/lib/validators";
+
+type PageProps = {
+  params: Promise<{ id: string }>;
+};
+
+export default async function CoursePage({ params }: PageProps) {
+  const user = await requireUserPage();
+  const { id: rawId } = await params;
+  const parsedId = uuidParamSchema.safeParse(rawId);
+  if (!parsedId.success) notFound();
+
+  const course = await getCourse(user.id, parsedId.data);
+  if (!course) notFound();
+
+  const conversations = await listCourseConversations(user.id, course.id);
+  const summary = toCourseSummary(course);
+
+  return (
+    <div className="flex-1 scrollbar-thin overflow-y-auto">
+      <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
+        <Link
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-1.5 rounded-lg text-sm transition outline-none focus-visible:ring-2"
+          href="/"
+        >
+          <ArrowLeft className="size-4" />
+          Dashboard
+        </Link>
+
+        <header className="mt-5 flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-muted-foreground mb-2 flex items-center gap-1.5 text-xs font-medium tracking-[0.16em] uppercase">
+              <BookOpen className="size-3.5" />
+              Course
+            </p>
+            <h1 className="font-serif text-3xl font-medium tracking-tight sm:text-4xl">
+              {course.name}
+            </h1>
+            <p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-relaxed">
+              {course.description || "No description yet. Edit the course to add one."}
+            </p>
+          </div>
+          <CourseActions course={summary} />
+        </header>
+
+        <section aria-labelledby="start-heading" className="mt-9">
+          <h2 className="text-lg font-medium" id="start-heading">
+            Start a study chat
+          </h2>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Pick how you want to work through this course.
+          </p>
+
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            {STUDY_MODES.map((mode) => {
+              const meta = STUDY_MODE_META[mode];
+              return (
+                <Link
+                  className="group border-border bg-card hover:border-accent/30 focus-visible:ring-ring rounded-xl border p-4 transition outline-none focus-visible:ring-2"
+                  href={`/new?courseId=${course.id}&mode=${mode}`}
+                  key={mode}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium">{meta.label}</span>
+                    <Plus className="text-muted-foreground size-4 transition group-hover:rotate-90" />
+                  </span>
+                  <span className="text-muted-foreground mt-1 block text-xs leading-relaxed">
+                    {meta.description}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
+        <section aria-labelledby="course-chats-heading" className="mt-9">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-lg font-medium" id="course-chats-heading">
+              <MessageSquare className="text-muted-foreground size-4" />
+              Chats
+            </h2>
+            <span className="text-muted-foreground text-xs">
+              {conversations.length} {conversations.length === 1 ? "chat" : "chats"}
+            </span>
+          </div>
+
+          {conversations.length > 0 ? (
+            <div className="divide-border border-border bg-card divide-y overflow-hidden rounded-2xl border">
+              {conversations.map((conversation) => (
+                <ConversationItem conversation={conversation} key={conversation.id} />
+              ))}
+            </div>
+          ) : (
+            <div className="border-border bg-card rounded-2xl border border-dashed p-8 text-center">
+              <MessageSquare className="text-muted-foreground mx-auto mb-3 size-6" />
+              <h3 className="font-medium">No chats in this course yet</h3>
+              <p className="text-muted-foreground mt-1 text-sm">
+                Start with a tutor chat, or quiz yourself on the material.
+              </p>
+              <Button asChild className="mt-4">
+                <Link href={`/new?courseId=${course.id}`}>
+                  <Plus className="size-4" />
+                  Start a chat
+                </Link>
+              </Button>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

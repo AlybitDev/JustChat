@@ -1,8 +1,11 @@
 import "server-only";
 
+import { cache } from "react";
+
 import { listAvailableModels } from "@/lib/ai/models";
 import { listConversations } from "@/lib/chat/service";
 import type { User } from "@/lib/db/schema";
+import { listCourses } from "@/lib/study/courses";
 import { getSettings } from "@/lib/settings";
 import type {
   AppSettingsValues,
@@ -10,6 +13,7 @@ import type {
   ModelOption,
   SessionUser,
 } from "@/types/chat";
+import type { CourseSummary } from "@/types/study";
 
 export function toSessionUser(user: User): SessionUser {
   return {
@@ -33,22 +37,39 @@ export function toSettingsValues(settings: {
   };
 }
 
-export async function loadShellData(user: User): Promise<{
-  user: SessionUser;
-  conversations: ConversationSummary[];
+// The chat layout and the dashboard both need the sidebar data. React's cache
+// deduplicates the query within a single request even though the layout and page
+// are separate server components.
+export const loadSidebarData = cache(
+  async (
+    userId: string,
+  ): Promise<{
+    conversations: ConversationSummary[];
+    courses: CourseSummary[];
+    settings: AppSettingsValues;
+  }> => {
+    const [conversations, courses, settings] = await Promise.all([
+      listConversations(userId),
+      listCourses(userId),
+      getSettings(),
+    ]);
+
+    return {
+      conversations,
+      courses,
+      settings: toSettingsValues(settings),
+    };
+  },
+);
+
+export async function loadChatData(user: User): Promise<{
   models: ModelOption[];
   defaultModelId: string | null;
   settings: AppSettingsValues;
 }> {
-  const [conversations, modelData, settings] = await Promise.all([
-    listConversations(user.id),
-    listAvailableModels(user),
-    getSettings(),
-  ]);
+  const [modelData, settings] = await Promise.all([listAvailableModels(user), getSettings()]);
 
   return {
-    user: toSessionUser(user),
-    conversations,
     models: modelData.models,
     defaultModelId: modelData.defaultModelId,
     settings: toSettingsValues(settings),

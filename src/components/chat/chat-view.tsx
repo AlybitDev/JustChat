@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { ContextMeter } from "@/components/chat/context-meter";
 import { Markdown } from "@/components/chat/markdown";
 import { Logo } from "@/components/logo";
+import { StudyModePicker } from "@/components/study/study-mode-picker";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -35,6 +36,7 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
+import { STUDY_MODE_META, type StudyMode } from "@/lib/study/modes";
 import { conversationMessagesResponseSchema, pendingUploadsResponseSchema } from "@/lib/validators";
 import { cn, formatTokens } from "@/lib/utils";
 import type {
@@ -48,9 +50,12 @@ import type {
 
 type ChatViewProps = {
   conversationId: string | null;
+  courseId?: string | null;
+  courseName?: string | null;
   initialMessages: ChatMessage[];
   models: ModelOption[];
   defaultModelId: string | null;
+  initialMode?: StudyMode;
   settings: AppSettingsValues;
 };
 
@@ -192,22 +197,30 @@ function MessageItem({
   );
 }
 
-function Welcome() {
+function Welcome({ courseName, mode }: { courseName: string | null; mode: StudyMode }) {
+  const meta = STUDY_MODE_META[mode];
+
   return (
     <div className="animate-slide-up text-center">
       <Logo className="mx-auto mb-6" size={40} />
       <h1 className="font-serif text-4xl font-medium tracking-tight sm:text-5xl">
-        Where should we begin?
+        {courseName ?? meta.emptyTitle}
       </h1>
+      <p className="text-muted-foreground mx-auto mt-3 max-w-md text-sm leading-relaxed">
+        {meta.label} mode · {meta.description}
+      </p>
     </div>
   );
 }
 
 export function ChatView({
   conversationId: initialConversationId,
+  courseId = null,
+  courseName = null,
   initialMessages,
   models,
   defaultModelId,
+  initialMode = "tutor",
   settings,
 }: ChatViewProps) {
   const router = useRouter();
@@ -215,6 +228,7 @@ export function ChatView({
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [mode, setMode] = useState<StudyMode>(initialMode);
   const [assignedModelId, setAssignedModelId] = useState<string | null>(defaultModelId);
   const fallbackModelId = conversationId ? "" : (models[0]?.id ?? "");
   const selectedModelId = assignedModelId ?? fallbackModelId;
@@ -459,6 +473,8 @@ export function ChatView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           conversationId,
+          courseId: conversationId ? undefined : courseId,
+          mode: conversationId ? undefined : mode,
           content: regenerate ? "" : content,
           attachmentIds: regenerate ? [] : sentAttachments.map((attachment) => attachment.id),
           thinkingMode: effectiveThinkingMode,
@@ -541,6 +557,7 @@ export function ChatView({
 
       if (wasNewConversation && serverConversationId) {
         router.replace(`/c/${serverConversationId}`);
+        router.refresh();
       } else {
         router.refresh();
       }
@@ -619,7 +636,7 @@ export function ChatView({
           )}
         >
           {messages.length === 0 ? (
-            <Welcome />
+            <Welcome courseName={courseName} mode={mode} />
           ) : (
             messages.map((message, index) => (
               <MessageItem
@@ -690,6 +707,12 @@ export function ChatView({
               </div>
             ) : null}
 
+            {!conversationId ? (
+              <div className="px-2 pt-2">
+                <StudyModePicker disabled={isStreaming} onChange={setMode} value={mode} />
+              </div>
+            ) : null}
+
             <textarea
               aria-label="Message JustChat"
               className="placeholder:text-muted-foreground/70 max-h-52 min-h-[52px] w-full resize-none bg-transparent px-3 pt-3 pb-1 text-[15px] leading-relaxed outline-none"
@@ -697,7 +720,7 @@ export function ChatView({
               onKeyDown={onKeyDown}
               placeholder={
                 selectedModel
-                  ? "How can I help you today?"
+                  ? STUDY_MODE_META[mode].placeholder
                   : modelUnavailable
                     ? "This conversation's model is unavailable"
                     : "Add a model in the admin panel to start chatting"

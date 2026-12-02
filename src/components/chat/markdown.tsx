@@ -3,11 +3,14 @@
 import { Check, Copy } from "lucide-react";
 import { isValidElement, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
-import rehypeSanitize from "rehype-sanitize";
+import rehypeKatex from "rehype-katex";
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { normalizeDisplayMath } from "@/lib/markdown/math";
 
 function nodeToText(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -59,15 +62,30 @@ const components: Components = {
   ),
 };
 
+// remark-math marks display math with `math-display` on the generated <code>
+// element. The default sanitizer keeps `language-*` classes but drops that
+// marker, so rehype-katex would render display equations inline. Preserve only
+// the two math markers and keep the rest of the default schema intact.
+const sanitizeSchema = {
+  ...defaultSchema,
+  attributes: {
+    ...defaultSchema.attributes,
+    code: [...(defaultSchema.attributes?.code ?? []), ["className", "math-inline", "math-display"]],
+  },
+};
+
 export function Markdown({ children }: { children: string }) {
   return (
     <div className="markdown-body">
       <ReactMarkdown
         components={components}
-        rehypePlugins={[rehypeSanitize]}
-        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[
+          [rehypeSanitize, sanitizeSchema],
+          [rehypeKatex, { throwOnError: false, strict: "ignore", trust: false }],
+        ]}
+        remarkPlugins={[remarkGfm, remarkMath]}
       >
-        {children}
+        {normalizeDisplayMath(children)}
       </ReactMarkdown>
     </div>
   );

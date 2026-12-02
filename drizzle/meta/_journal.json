@@ -8,6 +8,13 @@
       "when": 1796158974827,
       "tag": "0000_workable_black_widow",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796215337572,
+      "tag": "0001_living_human_fly",
+      "breakpoints": true
     }
   ]
 }

@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  chatSchema,
+  createCourseSchema,
   createModelSchema,
   createProviderSchema,
   hasModelContextRoom,
+  studyModeSchema,
+  updateCourseSchema,
   updateModelSchema,
   updateProviderSchema,
 } from "./validators";
@@ -46,6 +50,48 @@ describe("model context validation", () => {
     expect(hasModelContextRoom(2048, 2048)).toBe(false);
     expect(hasModelContextRoom(8192, 8192)).toBe(false);
     expect(hasModelContextRoom(9472, 8192)).toBe(true);
+  });
+});
+
+describe("course schemas", () => {
+  it("trims the name and defaults the description", () => {
+    const parsed = createCourseSchema.parse({ name: "  Linear algebra  " });
+    expect(parsed).toEqual({ name: "Linear algebra", description: "" });
+  });
+
+  it("rejects an empty course name", () => {
+    expect(createCourseSchema.safeParse({ name: "   " }).success).toBe(false);
+  });
+
+  it("rejects NUL characters in course text", () => {
+    expect(createCourseSchema.safeParse({ name: "Algebra\u0000II" }).success).toBe(false);
+    expect(
+      createCourseSchema.safeParse({ name: "Algebra", description: "Notes\u0000here" }).success,
+    ).toBe(false);
+  });
+
+  it("does not inject defaults into an update", () => {
+    const parsed = updateCourseSchema.parse({ description: "Eigenvalues" });
+    expect(parsed).toEqual({ description: "Eigenvalues" });
+    expect(parsed).not.toHaveProperty("name");
+  });
+});
+
+describe("chat schema", () => {
+  it("leaves course and mode validation to the new-chat path", () => {
+    const parsed = chatSchema.parse({ content: "Explain eigenvectors" });
+    expect(parsed.mode).toBeUndefined();
+    expect(parsed.courseId).toBeUndefined();
+
+    const malformedFollowUp = chatSchema.parse({ mode: "lecture", courseId: "not-a-uuid" });
+    expect(malformedFollowUp.mode).toBe("lecture");
+  });
+
+  it("validates study modes separately", () => {
+    for (const mode of ["tutor", "explain", "quiz", "summarize"] as const) {
+      expect(studyModeSchema.parse(mode)).toBe(mode);
+    }
+    expect(studyModeSchema.safeParse("lecture").success).toBe(false);
   });
 });
 

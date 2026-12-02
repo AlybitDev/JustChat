@@ -287,6 +287,20 @@ button:disabled {
   max-width: 100%;
 }
 
+.markdown-body .katex {
+  font-size: 1.05em;
+}
+
+.markdown-body .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.35rem 0;
+}
+
+.markdown-body .katex-error {
+  color: rgb(220 38 38);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
