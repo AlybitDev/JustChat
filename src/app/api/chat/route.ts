@@ -4,6 +4,8 @@ import { streamText, type LanguageModelUsage } from "ai";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { buildChatContext, SYSTEM_PROMPT } from "@/lib/ai/context";
+import { pickAssignedModelId } from "@/lib/ai/model-assignment";
+import { listAvailableModels } from "@/lib/ai/models";
 import { buildReasoningProviderOptions, minimumOutputTokensForThinking } from "@/lib/ai/reasoning";
 import { resolveModel } from "@/lib/ai/resolve-model";
 import {
@@ -36,7 +38,27 @@ export async function POST(request: Request) {
     const user = await requireUser();
     const input = await parseJsonBody(request, chatSchema);
     const settings = await getSettings();
-    const resolved = await resolveModel(input.modelId);
+    const db = getDb();
+
+    let conversation = input.conversationId
+      ? await getConversation(user.id, input.conversationId)
+      : null;
+
+    if (input.conversationId && !conversation) {
+      throw new ApiError(404, "Conversation not found");
+    }
+
+    const { models: availableModels, defaultModelId } = await listAvailableModels(user);
+    const assignedModelId = pickAssignedModelId({
+      availableModelIds: availableModels.map((model) => model.id),
+      conversationModelId: conversation?.modelId ?? null,
+      defaultModelId,
+    });
+    if (!assignedModelId) {
+      throw new ApiError(400, "No model is available. Ask an admin to add one.");
+    }
+
+    const resolved = await resolveModel(assignedModelId);
 
     if (input.thinkingMode === "deep" && !resolved.model.supportsDeepThinking) {
       throw new ApiError(400, "Deep thinking is not enabled for this model");
@@ -55,15 +77,6 @@ export async function POST(request: Request) {
       modelContextWindow: effectiveModel.contextWindow,
       maxOutputTokens: effectiveModel.maxOutputTokens,
     });
-
-    const db = getDb();
-    let conversation = input.conversationId
-      ? await getConversation(user.id, input.conversationId)
-      : null;
-
-    if (input.conversationId && !conversation) {
-      throw new ApiError(404, "Conversation not found");
-    }
 
     let userMessageId: string | null = null;
     let latestUserMessageId: string;

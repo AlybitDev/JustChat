@@ -85,7 +85,6 @@ export const settingsSchema = z.object({
 
 export const chatSchema = z.object({
   conversationId: z.string().uuid().optional().nullable(),
-  modelId: z.string().uuid(),
   content: z.string().max(100_000).optional().default(""),
   attachmentIds: z.array(z.string().uuid()).max(20).optional().default([]),
   thinkingMode: z.enum(["fast", "deep"]).optional().default("fast"),

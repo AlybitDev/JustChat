@@ -21,6 +21,9 @@ export default async function ConversationPage({ params }: PageProps) {
   if (!conversation) notFound();
 
   const [data, messageData] = await Promise.all([loadShellData(user), toChatMessages(id)]);
+  const conversationModelId = data.models.some((model) => model.id === conversation.modelId)
+    ? conversation.modelId
+    : null;
 
   return (
     <ChatShell
@@ -30,7 +33,7 @@ export default async function ConversationPage({ params }: PageProps) {
     >
       <ChatView
         conversationId={conversation.id}
-        defaultModelId={conversation.modelId ?? data.defaultModelId}
+        defaultModelId={conversationModelId ?? data.defaultModelId}
         initialMessages={messageData.messages}
         key={conversation.id}
         models={data.models}
