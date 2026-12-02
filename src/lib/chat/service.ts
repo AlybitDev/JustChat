@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
 import {
@@ -32,6 +32,7 @@ function toConversationSummary(conversation: Conversation): ConversationSummary 
     id: conversation.id,
     title: conversation.title,
     courseId: conversation.courseId,
+    folderId: conversation.folderId,
     mode: conversation.mode,
     modelId: conversation.modelId,
     updatedAt: conversation.updatedAt.toISOString(),
@@ -59,6 +60,27 @@ export async function listCourseConversations(
     .select()
     .from(conversations)
     .where(and(eq(conversations.userId, userId), eq(conversations.courseId, courseId)))
+    .orderBy(desc(conversations.updatedAt))
+    .limit(100);
+
+  return rows.map(toConversationSummary);
+}
+
+export async function listFolderConversations(
+  userId: string,
+  folderId: string,
+): Promise<ConversationSummary[]> {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.userId, userId),
+        eq(conversations.folderId, folderId),
+        isNull(conversations.courseId),
+      ),
+    )
     .orderBy(desc(conversations.updatedAt))
     .limit(100);
 

@@ -1,26 +1,39 @@
-import { ArrowRight, BookOpen, GraduationCap, MessageSquare, Plus, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, Folder, MessageSquare, Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
 
+import { CourseCard } from "@/components/study/course-card";
 import { CourseCreateDialog } from "@/components/study/course-create-dialog";
+import { FolderCreateDialog } from "@/components/study/folder-create-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { STUDY_MODE_META } from "@/lib/study/modes";
 import type { ConversationSummary } from "@/types/chat";
-import type { CourseSummary } from "@/types/study";
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date(value));
-}
+import type { CourseSummary, FolderSummary } from "@/types/study";
 
 export function StudyDashboard({
+  folders,
   courses,
   conversations,
 }: {
+  folders: FolderSummary[];
   courses: CourseSummary[];
   conversations: ConversationSummary[];
 }) {
   const courseNames = new Map(courses.map((course) => [course.id, course.name]));
   const recentChats = conversations.slice(0, 8);
+  const courseCountByFolder = new Map<string, number>();
+  for (const course of courses) {
+    if (!course.folderId) continue;
+    courseCountByFolder.set(course.folderId, (courseCountByFolder.get(course.folderId) ?? 0) + 1);
+  }
+  const chatCountByFolder = new Map<string, number>();
+  for (const conversation of conversations) {
+    if (!conversation.folderId) continue;
+    chatCountByFolder.set(
+      conversation.folderId,
+      (chatCountByFolder.get(conversation.folderId) ?? 0) + 1,
+    );
+  }
 
   return (
     <div className="flex-1 scrollbar-thin overflow-y-auto">
@@ -48,8 +61,49 @@ export function StudyDashboard({
               </Link>
             </Button>
             <CourseCreateDialog />
+            <FolderCreateDialog variant="outline" />
           </div>
         </header>
+
+        {folders.length > 0 ? (
+          <section aria-labelledby="folders-heading" className="mt-10">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="flex items-center gap-2 text-lg font-medium" id="folders-heading">
+                <Folder className="text-muted-foreground size-4" />
+                Folders
+              </h2>
+              <span className="text-muted-foreground text-xs">
+                {folders.length} {folders.length === 1 ? "folder" : "folders"}
+              </span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {folders.map((folder) => {
+                const courseCount = courseCountByFolder.get(folder.id) ?? 0;
+                const chatCount = chatCountByFolder.get(folder.id) ?? 0;
+                return (
+                  <Link
+                    className="group border-border bg-card hover:border-accent/30 focus-visible:ring-ring rounded-2xl border p-4 transition outline-none focus-visible:ring-2"
+                    href={`/folders/${folder.id}`}
+                    key={folder.id}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-xl">
+                        <Folder className="size-4" />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-medium">{folder.name}</span>
+                      <ArrowRight className="text-muted-foreground size-4 shrink-0 transition group-hover:translate-x-0.5" />
+                    </div>
+                    <p className="text-muted-foreground mt-3 text-xs">
+                      {courseCount} {courseCount === 1 ? "course" : "courses"} · {chatCount}{" "}
+                      {chatCount === 1 ? "chat" : "chats"}
+                    </p>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
 
         <section aria-labelledby="courses-heading" className="mt-10">
           <div className="mb-4 flex items-center justify-between gap-3">
@@ -65,27 +119,7 @@ export function StudyDashboard({
           {courses.length > 0 ? (
             <div className="grid gap-3 sm:grid-cols-2">
               {courses.map((course) => (
-                <Link
-                  className="group border-border bg-card hover:border-accent/30 focus-visible:ring-ring rounded-2xl border p-5 transition outline-none focus-visible:ring-2"
-                  href={`/courses/${course.id}`}
-                  key={course.id}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="bg-accent-soft text-accent flex size-9 shrink-0 items-center justify-center rounded-xl">
-                        <GraduationCap className="size-4" />
-                      </span>
-                      <h3 className="truncate text-base font-medium">{course.name}</h3>
-                    </div>
-                    <ArrowRight className="text-muted-foreground size-4 shrink-0 transition group-hover:translate-x-0.5" />
-                  </div>
-                  <p className="text-muted-foreground mt-3 line-clamp-2 min-h-10 text-sm leading-relaxed">
-                    {course.description || "No description yet."}
-                  </p>
-                  <p className="text-muted-foreground/70 mt-3 text-xs">
-                    Updated {formatDate(course.updatedAt)}
-                  </p>
-                </Link>
+                <CourseCard course={course} key={course.id} />
               ))}
             </div>
           ) : (

@@ -7,7 +7,8 @@ import { getConversation, toChatMessages } from "@/lib/chat/service";
 import { getDb } from "@/lib/db";
 import { attachments, conversations, messages } from "@/lib/db/schema";
 import { deleteStoredImage } from "@/lib/storage";
-import { conversationTitleSchema, uuidParamSchema } from "@/lib/validators";
+import { getFolder } from "@/lib/study/folders";
+import { updateConversationSchema, uuidParamSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
 
@@ -44,12 +45,27 @@ export async function PATCH(request: Request, context: RouteContext) {
     const conversation = await getConversation(user.id, id);
     if (!conversation) throw new ApiError(404, "Conversation not found");
 
-    const input = await parseJsonBody(request, conversationTitleSchema);
+    const input = await parseJsonBody(request, updateConversationSchema);
+    if (input.folderId !== undefined) {
+      if (conversation.courseId) {
+        throw new ApiError(400, "Course chats inherit their course folder");
+      }
+      if (input.folderId) {
+        const folder = await getFolder(user.id, input.folderId);
+        if (!folder) throw new ApiError(404, "Folder not found");
+      }
+    }
+
     const db = getDb();
-    await db
-      .update(conversations)
-      .set({ title: input.title, updatedAt: new Date() })
-      .where(eq(conversations.id, conversation.id));
+    const values: {
+      updatedAt: Date;
+      title?: string;
+      folderId?: string | null;
+    } = { updatedAt: new Date() };
+    if (input.title !== undefined) values.title = input.title;
+    if (input.folderId !== undefined) values.folderId = input.folderId;
+
+    await db.update(conversations).set(values).where(eq(conversations.id, conversation.id));
 
     return NextResponse.json({ ok: true });
   } catch (error) {

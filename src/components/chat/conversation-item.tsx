@@ -1,11 +1,12 @@
 "use client";
 
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { FolderInput, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { MoveToFolderDialog } from "@/components/study/move-to-folder-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,18 +25,22 @@ import {
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { ConversationSummary } from "@/types/chat";
+import type { FolderSummary } from "@/types/study";
 
 export function ConversationItem({
   conversation,
+  folders = [],
   onNavigate,
 }: {
   conversation: ConversationSummary;
+  folders?: FolderSummary[];
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const active = pathname === `/c/${conversation.id}`;
   const [renameOpen, setRenameOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [title, setTitle] = useState(conversation.title);
   const [busy, setBusy] = useState(false);
 
@@ -84,6 +89,21 @@ export function ConversationItem({
     }
   }
 
+  async function move(folderId: string | null) {
+    const response = await fetch(`/api/conversations/${conversation.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folderId }),
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(payload?.error ?? "Could not move the chat");
+    }
+
+    toast.success(folderId ? "Chat moved" : "Chat removed from its folder");
+    router.refresh();
+  }
+
   return (
     <div
       className={cn(
@@ -124,6 +144,12 @@ export function ConversationItem({
             <Pencil className="size-4" />
             Rename
           </DropdownMenuItem>
+          {conversation.courseId === null && (folders.length > 0 || conversation.folderId) ? (
+            <DropdownMenuItem onClick={() => setMoveOpen(true)}>
+              <FolderInput className="size-4" />
+              Move to folder
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={remove}>
             <Trash2 className="size-4" />
             Delete
@@ -155,6 +181,16 @@ export function ConversationItem({
           </form>
         </DialogContent>
       </Dialog>
+
+      <MoveToFolderDialog
+        currentFolderId={conversation.folderId}
+        description="Choose a folder for this chat."
+        folders={folders}
+        onMove={move}
+        onOpenChange={setMoveOpen}
+        open={moveOpen}
+        title={`Move “${conversation.title}”`}
+      />
     </div>
   );
 }

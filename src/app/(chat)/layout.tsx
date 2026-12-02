@@ -12,6 +12,7 @@ export default async function ChatLayout({ children }: { children: ReactNode }) 
     <ChatShell
       conversations={data.conversations}
       courses={data.courses}
+      folders={data.folders}
       invitesEnabled={data.settings.invitesEnabled}
       user={toSessionUser(user)}
     >

@@ -12,5 +12,11 @@ export default async function HomePage() {
   const user = await requireUserPage();
   const data = await loadSidebarData(user.id);
 
-  return <StudyDashboard conversations={data.conversations} courses={data.courses} />;
+  return (
+    <StudyDashboard
+      conversations={data.conversations}
+      courses={data.courses}
+      folders={data.folders}
+    />
+  );
 }

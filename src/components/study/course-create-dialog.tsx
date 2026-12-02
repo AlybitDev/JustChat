@@ -23,10 +23,12 @@ import type { CourseSummary } from "@/types/study";
 export function CourseCreateDialog({
   className,
   compact = false,
+  folderId = null,
   onCreated,
 }: {
   className?: string;
   compact?: boolean;
+  folderId?: string | null;
   onCreated?: () => void;
 }) {
   const router = useRouter();
@@ -47,7 +49,11 @@ export function CourseCreateDialog({
       const response = await fetch("/api/courses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: trimmed, description: description.trim() }),
+        body: JSON.stringify({
+          name: trimmed,
+          description: description.trim(),
+          folderId,
+        }),
       });
       const payload = (await response.json().catch(() => null)) as {
         course?: CourseSummary;

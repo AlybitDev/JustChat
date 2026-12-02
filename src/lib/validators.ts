@@ -102,6 +102,25 @@ export const studyModeSchema = z.enum(STUDY_MODES);
 
 const noNulCharacter = (value: string) => !value.includes("\u0000");
 
+export const folderNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a folder name")
+  .max(80)
+  .refine(noNulCharacter, "Folder name contains an invalid character");
+
+export const createFolderSchema = z.object({
+  name: folderNameSchema,
+});
+
+export const updateFolderSchema = z
+  .object({
+    name: folderNameSchema.optional(),
+  })
+  .refine((value) => value.name !== undefined, {
+    message: "Nothing to update",
+  });
+
 export const courseNameSchema = z
   .string()
   .trim()
@@ -117,20 +136,35 @@ export const courseDescriptionSchema = z
 export const createCourseSchema = z.object({
   name: courseNameSchema,
   description: courseDescriptionSchema.optional().default(""),
+  folderId: z.string().uuid().nullable().optional(),
 });
 
 export const updateCourseSchema = z
   .object({
     name: courseNameSchema.optional(),
     description: courseDescriptionSchema.optional(),
+    folderId: z.string().uuid().nullable().optional(),
   })
-  .refine((value) => value.name !== undefined || value.description !== undefined, {
-    message: "Nothing to update",
-  });
+  .refine(
+    (value) =>
+      value.name !== undefined || value.description !== undefined || value.folderId !== undefined,
+    {
+      message: "Nothing to update",
+    },
+  );
 
 export const conversationTitleSchema = z.object({
   title: z.string().trim().min(1, "Enter a title").max(120),
 });
+
+export const updateConversationSchema = z
+  .object({
+    title: z.string().trim().min(1, "Enter a title").max(120).optional(),
+    folderId: z.string().uuid().nullable().optional(),
+  })
+  .refine((value) => value.title !== undefined || value.folderId !== undefined, {
+    message: "Nothing to update",
+  });
 
 export const uuidParamSchema = z.string().uuid();
 export const MAX_STORED_TEXT_LENGTH = 1_000_000;
@@ -202,4 +236,7 @@ export type SettingsInput = z.infer<typeof settingsSchema>;
 export type ChatInput = z.infer<typeof chatSchema>;
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
 export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
+export type CreateFolderInput = z.infer<typeof createFolderSchema>;
+export type UpdateFolderInput = z.infer<typeof updateFolderSchema>;
+export type UpdateConversationInput = z.infer<typeof updateConversationSchema>;
 export type UserUpdateInput = z.infer<typeof userUpdateSchema>;
