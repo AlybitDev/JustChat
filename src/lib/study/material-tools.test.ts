@@ -84,9 +84,9 @@ describe("material tool step messages", () => {
     expect(estimateModelMessagesTokens(result)).toBeLessThanOrEqual(400);
   });
 
-  it("removes older tool exchanges", () => {
-    const messages: ModelMessage[] = [
-      { role: "user", content: "current question" },
+  function twoPageMessages(firstPage: string, secondPage: string): ModelMessage[] {
+    return [
+      { role: "user", content: "compare the two pages" },
       {
         role: "assistant",
         content: [
@@ -105,7 +105,7 @@ describe("material tool step messages", () => {
             type: "tool-result",
             toolCallId: "call-1",
             toolName: "read_material_page",
-            output: { type: "text", value: "first page" },
+            output: { type: "text", value: firstPage },
           },
         ],
       },
@@ -127,23 +127,51 @@ describe("material tool step messages", () => {
             type: "tool-result",
             toolCallId: "call-2",
             toolName: "read_material_page",
-            output: { type: "text", value: "second page" },
+            output: { type: "text", value: secondPage },
           },
         ],
       },
     ];
+  }
 
-    const result = trimMaterialToolStepMessages(messages, 1_000);
-    const toolCallIds = result.flatMap((message) =>
+  function toolCallIds(messages: ModelMessage[]) {
+    return messages.flatMap((message) =>
       typeof message.content === "string"
         ? []
         : message.content.flatMap((part) =>
             part.type === "tool-call" || part.type === "tool-result" ? [part.toolCallId] : [],
           ),
     );
+  }
 
-    expect(toolCallIds).toEqual(["call-2", "call-2"]);
+  it("keeps earlier tool exchanges when they fit", () => {
+    const result = trimMaterialToolStepMessages(
+      twoPageMessages("first page", "second page"),
+      1_000,
+    );
+
+    expect(toolCallIds(result)).toEqual(["call-1", "call-1", "call-2", "call-2"]);
     expect(estimateModelMessagesTokens(result)).toBeLessThanOrEqual(1_000);
+  });
+
+  it("drops older tool exchanges when the budget is tight", () => {
+    const result = trimMaterialToolStepMessages(
+      twoPageMessages("first page ".repeat(200), "second page ".repeat(200)),
+      700,
+    );
+
+    expect(toolCallIds(result)).toEqual(["call-2", "call-2"]);
+    expect(estimateModelMessagesTokens(result)).toBeLessThanOrEqual(700);
+  });
+
+  it("drops a current turn block that cannot fit", () => {
+    const result = trimMaterialToolStepMessages(
+      twoPageMessages("first page", "x".repeat(10_000)),
+      50,
+    );
+
+    expect(result.some((message) => message.role === "tool")).toBe(false);
+    expect(estimateModelMessagesTokens(result)).toBeLessThanOrEqual(50);
   });
 });
 

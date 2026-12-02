@@ -94,20 +94,56 @@ export type MaterialToolScope = {
   courseId: string;
 };
 
+type StepBlock = {
+  messages: ModelMessage[];
+  tokens: number;
+};
+
+function toStepBlocks(messages: ModelMessage[]): StepBlock[] {
+  const blocks: StepBlock[] = [];
+
+  for (const message of messages) {
+    const last = blocks.at(-1);
+    if (!last || message.role === "user" || message.role === "assistant") {
+      blocks.push({ messages: [message], tokens: 0 });
+    } else {
+      last.messages.push(message);
+    }
+  }
+
+  return blocks.map((block) => ({
+    messages: block.messages,
+    tokens: estimateModelMessagesTokens(block.messages),
+  }));
+}
+
+function withoutAssistantText(block: StepBlock): StepBlock | null {
+  const messages: ModelMessage[] = [];
+
+  for (const message of block.messages) {
+    if (message.role !== "assistant" || typeof message.content === "string") {
+      messages.push(message);
+      continue;
+    }
+
+    const content = message.content.filter((part) => part.type !== "text");
+    if (content.length > 0) messages.push({ ...message, content });
+  }
+
+  if (messages.length === 0 || messages[0]?.role === "tool") return null;
+  return { messages, tokens: estimateModelMessagesTokens(messages) };
+}
+
 /**
- * Prepare the message list for the next tool-loop step. Old tool exchanges and
- * intermediate narration are dropped, then older history is trimmed until the
- * accumulated messages fit the route's budget.
+ * Prepare the message list for the next tool-loop step. Keep the latest user
+ * turn, retain earlier page results and narration when they fit, and trim
+ * older history until the accumulated messages fit the route's budget.
  */
 export function trimMaterialToolStepMessages(
   messages: ModelMessage[],
   maxTokens: number,
 ): ModelMessage[] {
-  const pruned = pruneMessages({
-    messages,
-    reasoning: "all",
-    toolCalls: "before-last-message",
-  });
+  const pruned = pruneMessages({ messages, reasoning: "all", toolCalls: "none" });
 
   let lastUserIndex = -1;
   for (let index = pruned.length - 1; index >= 0; index -= 1) {
@@ -116,28 +152,48 @@ export function trimMaterialToolStepMessages(
       break;
     }
   }
+  if (lastUserIndex === -1) return pruned;
 
-  const turnStart = lastUserIndex === -1 ? pruned.length : lastUserIndex;
-  const turn: ModelMessage[] = [];
-  for (const message of pruned.slice(turnStart)) {
-    if (message.role !== "assistant" || typeof message.content === "string") {
-      turn.push(message);
+  const history = pruned.slice(0, lastUserIndex);
+  const blocks = toStepBlocks(pruned.slice(lastUserIndex));
+  // The route rejects a latest user message above the history budget, so this
+  // block fits even if every tool block has to be dropped.
+  const userBlock = blocks[0]!;
+  const selectedBlocks: StepBlock[] = [];
+  let used = userBlock.tokens;
+
+  for (let index = blocks.length - 1; index >= 1; index -= 1) {
+    const block = blocks[index]!;
+    if (used + block.tokens <= maxTokens) {
+      selectedBlocks.unshift(block);
+      used += block.tokens;
       continue;
     }
 
-    const content = message.content.filter((part) => part.type !== "text");
-    if (content.length > 0) turn.push({ ...message, content });
+    const stripped = withoutAssistantText(block);
+    if (stripped && used + stripped.tokens <= maxTokens) {
+      selectedBlocks.unshift(stripped);
+      used += stripped.tokens;
+    }
   }
 
-  let history = pruned.slice(0, turnStart);
-  while (history.length > 0 && history[0]!.role !== "user") history = history.slice(1);
-
-  while (history.length > 0 && estimateModelMessagesTokens([...history, ...turn]) > maxTokens) {
-    history = history.slice(1);
-    while (history.length > 0 && history[0]!.role !== "user") history = history.slice(1);
+  const turn = [userBlock, ...selectedBlocks].flatMap((block) => block.messages);
+  let keptHistory = history;
+  while (keptHistory.length > 0 && keptHistory[0]!.role !== "user") {
+    keptHistory = keptHistory.slice(1);
   }
 
-  return [...history, ...turn];
+  while (
+    keptHistory.length > 0 &&
+    estimateModelMessagesTokens([...keptHistory, ...turn]) > maxTokens
+  ) {
+    keptHistory = keptHistory.slice(1);
+    while (keptHistory.length > 0 && keptHistory[0]!.role !== "user") {
+      keptHistory = keptHistory.slice(1);
+    }
+  }
+
+  return [...keptHistory, ...turn];
 }
 
 export type MaterialToolDependencies = {

@@ -605,11 +605,13 @@ export function ChatView({
     } finally {
       setIsStreaming(false);
       abortRef.current = null;
-      if (serverConversationId) {
+      const reconciliationId = serverConversationId ?? conversationId;
+      if (reconciliationId) {
         // Reconcile the optimistic stream with the persisted status and tokens.
-        // This also handles a stopped regeneration, which keeps the prior row.
+        // This also handles an abort before headers, including a stopped
+        // regeneration that keeps the prior row.
         setIsSyncing(true);
-        await syncConversationMessages(serverConversationId);
+        await syncConversationMessages(reconciliationId);
         setIsSyncing(false);
       }
     }
