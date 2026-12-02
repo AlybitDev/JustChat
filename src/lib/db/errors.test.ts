@@ -22,6 +22,16 @@ describe("isForeignKeyViolation", () => {
     ).toBe(false);
   });
 
+  it("unwraps the driver error that Drizzle stores in cause", () => {
+    const wrapped = new Error("query failed", {
+      cause: {
+        code: "23503",
+        constraint_name: "conversations_course_id_courses_id_fk",
+      },
+    });
+    expect(isForeignKeyViolation(wrapped, "conversations_course_id_courses_id_fk")).toBe(true);
+  });
+
   it("rejects unrelated errors", () => {
     expect(isForeignKeyViolation(new Error("nope"))).toBe(false);
     expect(isForeignKeyViolation({ code: "23505" })).toBe(false);

@@ -21,8 +21,8 @@ export function normalizeDisplayMath(markdown: string): string {
       continue;
     }
 
-    const open = trimmed.match(/^(`{3,}|~{3,})/);
-    if (open?.[1]) {
+    const open = trimmed.match(/^(`{3,}|~{3,})(.*)$/);
+    if (open?.[1] && !(open[1].charAt(0) === "`" && (open[2] ?? "").includes("`"))) {
       fence = { char: open[1].charAt(0), length: open[1].length };
       output.push(line);
       continue;

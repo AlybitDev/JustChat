@@ -21,6 +21,11 @@ describe("normalizeDisplayMath", () => {
     expect(normalizeDisplayMath(input)).toBe(input);
   });
 
+  it("does not treat an inline code span as a fence opener", () => {
+    const input = ["```literal```", "", "$$ x $$"].join("\n");
+    expect(normalizeDisplayMath(input)).toBe(["```literal```", "", "$$", "x", "$$"].join("\n"));
+  });
+
   it("leaves multiple expressions on one line alone", () => {
     const input = "$$x$$ and $$y$$";
     expect(normalizeDisplayMath(input)).toBe(input);
