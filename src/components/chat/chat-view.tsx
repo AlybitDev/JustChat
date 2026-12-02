@@ -382,15 +382,17 @@ export function ChatView({
     });
   }
 
-  async function syncConversationMessages(id: string) {
+  async function syncConversationMessages(id: string): Promise<ChatMessage[] | null> {
     try {
       const response = await fetch(`/api/conversations/${id}`);
-      if (!response.ok) return;
+      if (!response.ok) return null;
       const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
-      if (!parsed.success) return;
+      if (!parsed.success) return null;
       setMessages(parsed.data.messages);
+      return parsed.data.messages;
     } catch {
       // Keep the optimistic view if the sync request fails.
+      return null;
     }
   }
 
@@ -473,6 +475,7 @@ export function ChatView({
     let responseStarted = false;
     let serverConversationId: string | null = null;
     let finalAssistantId = optimisticAssistantId;
+    let receivedText = "";
 
     try {
       const response = await fetch("/api/chat", {
@@ -529,34 +532,33 @@ export function ChatView({
       if (!reader) throw new Error("The response stream was empty");
 
       const decoder = new TextDecoder();
-      let fullText = "";
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        fullText += decoder.decode(value, { stream: true });
+        receivedText += decoder.decode(value, { stream: true });
         setMessages((current) =>
           current.map((message) =>
             message.id === finalAssistantId
               ? {
                   ...message,
-                  text: fullText,
-                  parts: fullText ? [{ type: "text", text: fullText }] : [],
+                  text: receivedText,
+                  parts: receivedText ? [{ type: "text", text: receivedText }] : [],
                 }
               : message,
           ),
         );
       }
 
-      fullText += decoder.decode();
+      receivedText += decoder.decode();
       setMessages((current) =>
         current.map((message) =>
           message.id === finalAssistantId
             ? {
                 ...message,
-                text: fullText,
-                parts: fullText ? [{ type: "text", text: fullText }] : message.parts,
-                status: fullText.trim() ? "complete" : "error",
+                text: receivedText,
+                parts: receivedText ? [{ type: "text", text: receivedText }] : message.parts,
+                status: receivedText.trim() ? "complete" : "error",
               }
             : message,
         ),
@@ -606,12 +608,32 @@ export function ChatView({
       setIsStreaming(false);
       abortRef.current = null;
       const reconciliationId = serverConversationId ?? conversationId;
+      const localStopped =
+        controller.signal.aborted && !regenerate && receivedText.trim()
+          ? {
+              ...assistantMessage,
+              id: finalAssistantId,
+              text: receivedText,
+              parts: [{ type: "text" as const, text: receivedText }],
+              status: "stopped" as const,
+            }
+          : null;
+
       if (reconciliationId) {
         // Reconcile the optimistic stream with the persisted status and tokens.
         // This also handles an abort before headers, including a stopped
         // regeneration that keeps the prior row.
         setIsSyncing(true);
-        await syncConversationMessages(reconciliationId);
+        const syncedMessages = await syncConversationMessages(reconciliationId);
+        if (
+          syncedMessages &&
+          localStopped &&
+          !syncedMessages.some((message) => message.id === localStopped.id)
+        ) {
+          // The server may still be writing the stopped row. Keep the partial
+          // text visible until a persisted row with this ID exists.
+          setMessages([...syncedMessages, localStopped]);
+        }
         setIsSyncing(false);
       }
     }
