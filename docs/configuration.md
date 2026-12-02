@@ -23,7 +23,7 @@ api_key_env = "OPENAI_API_KEY"
 
 Then set `OPENAI_API_KEY` in `.env` or your process manager. The key is encrypted at rest with `ENCRYPTION_KEY`, using the same AES-256-GCM path as before.
 
-- An enabled hosted provider (`openai`, `anthropic`, `google`, `openrouter`) fails startup if its variable is missing or empty.
+- An enabled hosted provider (`openai`, `anthropic`, `google`, `openrouter`) fails the configuration sync if its variable is missing or empty.
 - `openai-compatible` providers may omit `api_key_env`; the AI SDK receives a placeholder key.
 - Never commit `justchat.toml` or `.env`. Both are ignored by Git.
 
