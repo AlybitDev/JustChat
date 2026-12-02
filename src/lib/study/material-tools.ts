@@ -19,6 +19,7 @@ import {
 } from "@/lib/study/material-limits";
 
 const MATERIAL_TOOL_RESULT_OVERHEAD_CHARS = 512;
+const MATERIAL_TOOL_ERROR_RESERVE_CHARS = 512;
 
 const SEARCH_QUERY_MAX_LENGTH = 200;
 const SEARCH_TERM_LIMIT = 6;
@@ -291,21 +292,6 @@ const defaultDependencies: MaterialToolDependencies = {
   readMaterialPage: readMaterialPageForTools,
 };
 
-async function runMaterialTool<T>(
-  label: string,
-  run: () => Promise<T>,
-): Promise<T | { error: string }> {
-  try {
-    return await run();
-  } catch (error) {
-    console.error(
-      `[material-tools] ${label} failed`,
-      error instanceof Error ? error.name : "unknown error",
-    );
-    return { error: "The course materials could not be read. Try again." };
-  }
-}
-
 /**
  * Build the course-material tools for one authenticated request. Every query
  * receives the same user/course scope; the model only ever supplies a material
@@ -320,8 +306,10 @@ export function createCourseMaterialTools(
   let remainingToolCalls = MATERIAL_TOOL_MAX_CALLS;
   let remainingResultChars = Math.max(
     0,
-    options.maxResultChars ?? MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS * CHARS_PER_TOKEN_ESTIMATE,
+    (options.maxResultChars ?? MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS * CHARS_PER_TOKEN_ESTIMATE) -
+      MATERIAL_TOOL_ERROR_RESERVE_CHARS,
   );
+  let remainingErrorChars = MATERIAL_TOOL_ERROR_RESERVE_CHARS;
 
   function consumeToolCall() {
     if (remainingToolCalls <= 0) return false;
@@ -329,18 +317,28 @@ export function createCourseMaterialTools(
     return true;
   }
 
+  function commitError(message: string) {
+    const result = { error: message };
+    const length = JSON.stringify(result).length;
+    if (length <= remainingErrorChars) {
+      remainingErrorChars -= length;
+      return result;
+    }
+
+    // Keep the last-resort error tiny so the overshoot is bounded.
+    return { error: "Material result budget exhausted." };
+  }
+
   function toolBudgetError() {
-    return {
-      error:
-        "The material lookup limit for this response is reached. Answer from the pages already retrieved or ask the learner to narrow the question.",
-    };
+    return commitError(
+      "The material lookup limit for this response is reached. Answer from the pages already retrieved or ask the learner to narrow the question.",
+    );
   }
 
   function resultBudgetError() {
-    return {
-      error:
-        "The material result budget for this response is reached. Answer from the content already retrieved or ask the learner to narrow the question.",
-    };
+    return commitError(
+      "The material result budget for this response is reached. Answer from the content already retrieved or ask the learner to narrow the question.",
+    );
   }
 
   function commitResult<T extends object>(result: T): T | { error: string } {
@@ -349,6 +347,21 @@ export function createCourseMaterialTools(
 
     remainingResultChars -= length;
     return result;
+  }
+
+  async function runMaterialTool<T>(
+    label: string,
+    run: () => Promise<T>,
+  ): Promise<T | { error: string }> {
+    try {
+      return await run();
+    } catch (error) {
+      console.error(
+        `[material-tools] ${label} failed`,
+        error instanceof Error ? error.name : "unknown error",
+      );
+      return commitError("The course materials could not be read. Try again.");
+    }
   }
 
   return {
@@ -395,7 +408,7 @@ export function createCourseMaterialTools(
       execute: async ({ query }) => {
         const terms = parseSearchTerms(query);
         if (terms.length === 0) {
-          return { error: "Use at least one keyword with two or more letters." };
+          return commitError("Use at least one keyword with two or more letters.");
         }
         if (!consumeToolCall()) return toolBudgetError();
 
@@ -465,10 +478,9 @@ export function createCourseMaterialTools(
         return runMaterialTool("read", async () => {
           const page = await dependencies.readMaterialPage(scope, materialId, pageNumber);
           if (!page) {
-            return {
-              error:
-                "That page is not available in this course. Use list_course_materials to check the material and its page count.",
-            };
+            return commitError(
+              "That page is not available in this course. Use list_course_materials to check the material and its page count.",
+            );
           }
 
           const citation = formatMaterialCitation(page.filename, page.pageNumber);

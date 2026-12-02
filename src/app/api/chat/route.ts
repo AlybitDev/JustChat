@@ -330,6 +330,13 @@ export async function POST(request: Request) {
     const persistAssistant = async () => {
       if (saved) return;
 
+      // Keep the prior answer when a regeneration fails; the client already
+      // shows the error and the failed attempt should not become history.
+      if (previousAssistantId && finalStatus === "error") {
+        saved = true;
+        return;
+      }
+
       const truncated = fullText.length > MAX_STORED_TEXT_LENGTH;
       const storedText = truncated
         ? `${fullText.slice(0, MAX_STORED_TEXT_LENGTH - 60)}\n\n[Response truncated at the storage limit.]`
@@ -362,8 +369,7 @@ export async function POST(request: Request) {
 
       if (previousAssistantId) {
         try {
-          const idToDelete = finalStatus === "error" ? assistantMessageId : previousAssistantId;
-          await db.delete(messages).where(eq(messages.id, idToDelete));
+          await db.delete(messages).where(eq(messages.id, previousAssistantId));
         } catch (deleteError) {
           console.error(
             "[chat] failed to replace previous assistant message",
@@ -386,6 +392,7 @@ export async function POST(request: Request) {
           usage = await result.usage;
           const finishReason = await result.finishReason;
           const stoppedBy = await result.stoppedBy;
+          const finalStepText = (await result.finalStep).text;
 
           if (finishReason === "tool-calls" || stoppedBy === "stop-condition") {
             finalStatus = "error";
@@ -394,10 +401,13 @@ export async function POST(request: Request) {
               : "The material lookup stopped before a final answer. Please try again.";
             fullText += notice;
             controller.enqueue(encoder.encode(notice));
-          } else if (!fullText.trim()) {
+          } else if (!finalStepText.trim()) {
             finalStatus = "error";
-            fullText = "The model returned an empty response. Please try again.";
-            controller.enqueue(encoder.encode(fullText));
+            const notice = fullText.trim()
+              ? "\n\nThe model did not produce a final answer. Please try again."
+              : "The model returned an empty response. Please try again.";
+            fullText += notice;
+            controller.enqueue(encoder.encode(notice));
           }
 
           await persistAssistant();

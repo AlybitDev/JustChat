@@ -285,6 +285,7 @@ describe("course material tools", () => {
       executeOptions,
     );
     expect(second).toMatchObject({ error: expect.stringContaining("result budget") });
+    expect(JSON.stringify(first).length + JSON.stringify(second).length).toBeLessThanOrEqual(1_200);
   });
 
   it("rejects a search with no usable keywords before querying", async () => {
