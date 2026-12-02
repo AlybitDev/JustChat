@@ -21,7 +21,7 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 
 ## 1. Project overview
 
-JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, and KaTeX math rendering. The next layer adds source material, generated flashcards and quizzes, spaced review, and math tools. Do not describe planned study features as shipped.
+JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, and private course materials with page-aware extraction. The next layer adds tool-based material access, generated flashcards and quizzes, spaced review, and math tools. Do not describe planned study features as shipped.
 
 ### Product principles
 
@@ -58,10 +58,10 @@ Shipped so far:
 - Course-scoped conversations and four study modes: tutor, explain, quiz, and summarize.
 - One-level course folders and chat folders. Course folders contain only courses; chat folders contain only chats.
 - KaTeX rendering for inline and display math, including normalized one-line display equations.
+- Private PDF/text course materials with page-aware extraction and scanned-PDF rejection.
 
 Planned next:
 
-- Private PDF/text material upload with page-aware extraction.
 - Course-scoped tool calls to list, search, and read extracted material pages.
 - Grounded tutor answers that cite material pages.
 - AI-generated flashcard and quiz sets validated with Zod before saving.
@@ -77,7 +77,7 @@ OCR and handwriting recognition, image generation, autonomous agents and tool ma
 
 ### Current status
 
-The chat MVP and the study shell are implemented in this repository: Next.js app, auth, admin control plane, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, and KaTeX math rendering. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Materials, tool-based material access, flashcards, quizzes, review scheduling, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the study shell are implemented in this repository: Next.js app, auth, admin control plane, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, and private course materials with page-aware extraction. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Tool-based material access, flashcards, quizzes, review scheduling, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -139,20 +139,22 @@ src/
       chat/route.ts
       conversations/[id]/route.ts
       courses/[id]/route.ts    # rename, move, and delete a course
+      courses/[id]/materials/route.ts # list and upload course materials
+      materials/[id]/route.ts  # delete a material
       courses/route.ts         # create a course
       folders/[id]/route.ts    # rename and delete a folder
       folders/route.ts         # create a folder
       health/route.ts
       invites/...
       models/route.ts
-      study/...                # planned: materials, generation, review
+      study/...                # planned: generation and review
       uploads/route.ts
     sign-in/page.tsx
     sign-up/page.tsx
   components/
     ui/                        # local shadcn-style primitives
     chat/
-    study/                     # dashboard, course/folder dialogs, mode picker
+    study/                     # dashboard, course/folder dialogs, materials, mode picker
     admin/
     auth/
   lib/
@@ -164,7 +166,7 @@ src/
       reasoning.ts             # provider-specific thinking options
       resolve-model.ts         # access check, key decryption, provider instance
       tokens.ts                # token estimates and context selection
-    study/                     # course and folder ownership, queries, mode metadata
+    study/                     # course, folder, and material ownership; extraction; mode metadata
     markdown/math.ts           # display math normalization
     subjects/                  # planned: physics, chemistry, biology, languages
     auth.ts                    # Auth.js config
@@ -190,32 +192,33 @@ drizzle/                       # generated SQL migrations
 
 ### Data model
 
-| Table           | Purpose                       | Key rules                                                                          |
-| --------------- | ----------------------------- | ---------------------------------------------------------------------------------- |
-| `users`         | Accounts and roles            | `role` is `admin` or `user`; `default_model_id` nullable.                          |
-| `providers`     | AI provider connections       | Encrypted API key; type enum; optional base URL; enabled flag.                     |
-| `models`        | Curated model catalogue       | Unique `(provider_id, provider_model_id)`; capability flags; one default.          |
-| `invites`       | Single-use signup links       | Only a SHA-256 token hash is stored; expiry and used state.                        |
-| `folders`       | Course and chat groups        | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.              |
-| `courses`       | Study containers              | Owner `user_id`; optional course `folder_id`; name; description; timestamps.       |
-| `conversations` | Chat threads                  | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.    |
-| `messages`      | Chat messages                 | Conversation FK; role; JSONB parts; model snapshot; thinking mode; usage metadata. |
-| `attachments`   | Uploaded images               | Owner and optional message FK; storage key; no public directory.                   |
-| `app_settings`  | Singleton deployment settings | Invite toggle, context budget, image cap.                                          |
-| `audit_logs`    | Admin actions (planned)       | Actor, action, target, metadata, timestamp. No secrets.                            |
+| Table            | Purpose                       | Key rules                                                                          |
+| ---------------- | ----------------------------- | ---------------------------------------------------------------------------------- |
+| `users`          | Accounts and roles            | `role` is `admin` or `user`; `default_model_id` nullable.                          |
+| `providers`      | AI provider connections       | Encrypted API key; type enum; optional base URL; enabled flag.                     |
+| `models`         | Curated model catalogue       | Unique `(provider_id, provider_model_id)`; capability flags; one default.          |
+| `invites`        | Single-use signup links       | Only a SHA-256 token hash is stored; expiry and used state.                        |
+| `folders`        | Course and chat groups        | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.              |
+| `courses`        | Study containers              | Owner `user_id`; optional course `folder_id`; name; description; timestamps.       |
+| `materials`      | Private source documents      | Owner `user_id`; course FK; filename; MIME type; size; page count; storage key.    |
+| `material_pages` | Extracted page text           | Material FK; page number; content; unique `(material_id, page_number)`.            |
+| `conversations`  | Chat threads                  | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.    |
+| `messages`       | Chat messages                 | Conversation FK; role; JSONB parts; model snapshot; thinking mode; usage metadata. |
+| `attachments`    | Uploaded images               | Owner and optional message FK; storage key; no public directory.                   |
+| `app_settings`   | Singleton deployment settings | Invite toggle, context budget, image cap.                                          |
+| `audit_logs`     | Admin actions (planned)       | Actor, action, target, metadata, timestamp. No secrets.                            |
 
 Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter tables only if database sessions or OAuth are introduced.
 
 ### Study data model (planned)
 
-| Table           | Purpose                   | Key rules                                                      |
-| --------------- | ------------------------- | -------------------------------------------------------------- |
-| `materials`     | Uploaded source documents | Owner; course FK; private storage key; extracted text; status  |
-| `study_sets`    | Generated flashcard/quiz  | Course FK; material FK; kind; model snapshot; created by       |
-| `cards`         | Flashcard content         | Study-set FK; front; back; topic; stable order                 |
-| `card_reviews`  | Review history            | Card FK; user FK; rating; reviewed-at; due-at; interval; ease  |
-| `quiz_attempts` | Quiz results              | Study-set FK; user FK; score; answers JSONB validated with Zod |
-| `usage_events`  | Generation accounting     | User; kind; model; input/output tokens; estimated cost; time   |
+| Table           | Purpose                  | Key rules                                                      |
+| --------------- | ------------------------ | -------------------------------------------------------------- |
+| `study_sets`    | Generated flashcard/quiz | Course FK; material FK; kind; model snapshot; created by       |
+| `cards`         | Flashcard content        | Study-set FK; front; back; topic; stable order                 |
+| `card_reviews`  | Review history           | Card FK; user FK; rating; reviewed-at; due-at; interval; ease  |
+| `quiz_attempts` | Quiz results             | Study-set FK; user FK; score; answers JSONB validated with Zod |
+| `usage_events`  | Generation accounting    | User; kind; model; input/output tokens; estimated cost; time   |
 
 Keep `conversations.course_id` nullable so existing chats remain valid. A conversation keeps its course and mode after creation; the server ignores client attempts to change either. Course folders only contain courses, and chat folders only contain chats. A chat inside a course may also be moved into a chat folder; course membership and chat folder membership are independent. Deleting a course clears `course_id` but keeps the chat's own folder. Deleting a folder sets `folder_id` to null and keeps its items. Do not store generated cards inside `messages.parts`; they need their own review state. Keep `user_id` as the ownership boundary until a team deployment is validated; centralize ownership checks in `src/lib/study/` so a future workspace boundary can be added in one layer.
 
@@ -348,7 +351,7 @@ Playwright end-to-end tests are planned but not implemented yet.
 | `AUTH_TRUST_HOST`                      | Self-hosted | Set `true` when running behind a reverse proxy or on a non-Vercel host.                  |
 | `ENCRYPTION_KEY`                       | Yes         | 32-byte base64 key for provider key encryption.                                          |
 | `UPLOAD_DIR`                           | No          | Image storage directory. Defaults to `./data/uploads`; Compose uses `/app/data/uploads`. |
-| `MAX_USER_STORAGE_MB`                  | No          | Per-user image storage cap. Default `1024` MB.                                           |
+| `MAX_USER_STORAGE_MB`                  | No          | Per-user storage cap for images and materials. Default `1024` MB.                        |
 | `NEXT_TELEMETRY_DISABLED`              | No          | Set to `1` to keep Next.js telemetry off.                                                |
 | `POSTGRES_PASSWORD`                    | Compose     | Password for the bundled PostgreSQL service.                                             |
 | `APP_PORT`                             | Compose     | Host port for the app. Default `3000`.                                                   |
@@ -641,8 +644,8 @@ A PR is ready to merge only when:
 
 ## 12. Testing
 
-- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers.
-- **Unit tests (planned with the study layer):** PDF page extraction, flashcard/quiz schemas, card deduplication, spaced-repetition transitions, math expression parsing and bounds, plot sampling.
+- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, and scanned-PDF detection.
+- **Unit tests (planned with the study layer):** flashcard/quiz schemas, card deduplication, spaced-repetition transitions, math expression parsing and bounds, plot sampling.
 - **Integration tests (planned):** route handlers with a test database. Verify admin access denial, conversation, course, material, and study-set ownership, invite redemption, provider key redaction, and generation caps.
 - **E2E tests (planned):** sign-up/sign-in, first-admin bootstrap, admin adds a provider and model, user starts a chat, uploads material, generates a study set, and reviews cards. Use a mock provider.
 - **Never call a real AI provider from CI.** Inject a mock model or a test provider.

@@ -170,6 +170,45 @@ export const courses = pgTable(
   ],
 );
 
+export const materials = pgTable(
+  "materials",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    filename: text("filename").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    pageCount: integer("page_count").notNull(),
+    storageKey: text("storage_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("materials_course_created_idx").on(table.courseId, table.createdAt),
+    index("materials_user_idx").on(table.userId),
+  ],
+);
+
+export const materialPages = pgTable(
+  "material_pages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    materialId: uuid("material_id")
+      .notNull()
+      .references(() => materials.id, { onDelete: "cascade" }),
+    pageNumber: integer("page_number").notNull(),
+    content: text("content").notNull(),
+  },
+  (table) => [
+    uniqueIndex("material_pages_material_page_idx").on(table.materialId, table.pageNumber),
+  ],
+);
+
 export const conversations = pgTable(
   "conversations",
   {
@@ -254,6 +293,10 @@ export type Folder = typeof folders.$inferSelect;
 export type NewFolder = typeof folders.$inferInsert;
 export type Course = typeof courses.$inferSelect;
 export type NewCourse = typeof courses.$inferInsert;
+export type Material = typeof materials.$inferSelect;
+export type NewMaterial = typeof materials.$inferInsert;
+export type MaterialPage = typeof materialPages.$inferSelect;
+export type NewMaterialPage = typeof materialPages.$inferInsert;
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Attachment = typeof attachments.$inferSelect;

@@ -23,3 +23,13 @@ export type CourseSummary = {
   createdAt: string;
   updatedAt: string;
 };
+
+export type MaterialSummary = {
+  id: string;
+  courseId: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  pageCount: number;
+  createdAt: string;
+};

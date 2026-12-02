@@ -51,9 +51,9 @@ The study dashboard in the dark theme:
 | ------------------------------------------------------------------------ | --------------------------------------------------------------------- |
 | ![Course folder containing a course](docs/screenshots/course-folder.png) | ![Chat folder containing two chats](docs/screenshots/chat-folder.png) |
 
-| New chat with study modes                                              | Course workspace                                                       |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| ![New chat with course and mode picker](docs/screenshots/new-chat.png) | ![Course workspace with study mode cards](docs/screenshots/course.png) |
+| New chat with study modes                                              | Course workspace                                                                |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| ![New chat with course and mode picker](docs/screenshots/new-chat.png) | ![Course workspace with study modes and materials](docs/screenshots/course.png) |
 
 Math rendering and a study chat:
 
@@ -73,6 +73,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Access    | Credentials auth, first-admin CLI, invite-only signup, user-created single-use invite links                 |
 | Chat      | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, admin-assigned model |
 | Study     | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                       |
+| Materials | Private PDF/text upload, page-aware extraction, scanned-PDF rejection, 25 MB / 300 page caps                |
 | Folders   | Separate course folders and chat folders; each item can only move to a folder of its own type               |
 | Images    | Image attachments with an admin-set cap (5 by default) and vision checks                                    |
 | Context   | Admin-set token budget per chat, estimated context meter, automatic trimming                                |
@@ -192,21 +193,21 @@ pnpm build
 
 ## Configuration
 
-| Variable                               | Required    | Description                                                                          |
-| -------------------------------------- | ----------- | ------------------------------------------------------------------------------------ |
-| `DATABASE_URL`                         | Yes         | PostgreSQL connection string. Compose overrides it with the `db` service host.       |
-| `AUTH_SECRET`                          | Yes         | Auth.js session secret. Generate with `openssl rand -base64 32`.                     |
-| `AUTH_URL`                             | Yes         | Public app URL, for example `http://localhost:3000`.                                 |
-| `AUTH_TRUST_HOST`                      | Self-hosted | Set `true` behind a reverse proxy or on a non-Vercel host.                           |
-| `ENCRYPTION_KEY`                       | Yes         | 32-byte base64 key for encrypting provider API keys.                                 |
-| `ALLOW_PRIVATE_PROVIDER_URLS`          | No          | Allow private/loopback provider URLs for local Ollama. Default `false`.              |
-| `UPLOAD_DIR`                           | No          | Image storage directory. Default `./data/uploads`; Compose uses `/app/data/uploads`. |
-| `MAX_USER_STORAGE_MB`                  | No          | Per-user image storage cap. Default `1024` MB.                                       |
-| `NEXT_TELEMETRY_DISABLED`              | No          | Set to `1` to keep Next.js telemetry off.                                            |
-| `POSTGRES_PASSWORD`                    | Compose     | Password for the bundled PostgreSQL service.                                         |
-| `APP_PORT`                             | Compose     | Host port for the app. Default `3000`.                                               |
-| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | No          | Reserved for post-MVP OAuth.                                                         |
-| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | No          | Reserved for post-MVP OAuth.                                                         |
+| Variable                               | Required    | Description                                                                    |
+| -------------------------------------- | ----------- | ------------------------------------------------------------------------------ |
+| `DATABASE_URL`                         | Yes         | PostgreSQL connection string. Compose overrides it with the `db` service host. |
+| `AUTH_SECRET`                          | Yes         | Auth.js session secret. Generate with `openssl rand -base64 32`.               |
+| `AUTH_URL`                             | Yes         | Public app URL, for example `http://localhost:3000`.                           |
+| `AUTH_TRUST_HOST`                      | Self-hosted | Set `true` behind a reverse proxy or on a non-Vercel host.                     |
+| `ENCRYPTION_KEY`                       | Yes         | 32-byte base64 key for encrypting provider API keys.                           |
+| `ALLOW_PRIVATE_PROVIDER_URLS`          | No          | Allow private/loopback provider URLs for local Ollama. Default `false`.        |
+| `UPLOAD_DIR`                           | No          | Upload storage for images and materials. Default `./data/uploads`.             |
+| `MAX_USER_STORAGE_MB`                  | No          | Per-user storage cap for images and materials. Default `1024` MB.              |
+| `NEXT_TELEMETRY_DISABLED`              | No          | Set to `1` to keep Next.js telemetry off.                                      |
+| `POSTGRES_PASSWORD`                    | Compose     | Password for the bundled PostgreSQL service.                                   |
+| `APP_PORT`                             | Compose     | Host port for the app. Default `3000`.                                         |
+| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | No          | Reserved for post-MVP OAuth.                                                   |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | No          | Reserved for post-MVP OAuth.                                                   |
 
 Provider API keys are added in the admin panel and stored encrypted. They are never environment variables.
 
