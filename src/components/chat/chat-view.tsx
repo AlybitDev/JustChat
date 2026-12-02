@@ -390,7 +390,7 @@ export function ChatView({
     });
   }
 
-  async function syncConversationMessages(id: string): Promise<ChatMessage[] | null> {
+  async function syncConversationMessages(id: string, apply = true): Promise<ChatMessage[] | null> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), SNAPSHOT_TIMEOUT_MS);
@@ -401,7 +401,7 @@ export function ChatView({
         const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
         if (!parsed.success) return null;
         const messages = parsed.data.messages.map((message) => ({ ...message, persisted: true }));
-        setMessages(messages);
+        if (apply) setMessages(messages);
         return messages;
       } catch {
         if (attempt === 0) {
@@ -611,9 +611,11 @@ export function ChatView({
             setMessages(reconciled ?? previousMessages);
           } else {
             let accepted = false;
+            let reconciled: ChatMessage[] | null = null;
             if (conversationId) {
               setIsSyncing(true);
-              const reconciled = await syncConversationMessages(conversationId);
+              // Do not replace the optimistic view until acceptance is known.
+              reconciled = await syncConversationMessages(conversationId, false);
               setIsSyncing(false);
               accepted = reconciled
                 ? sentMessageIsPersisted(
@@ -625,7 +627,9 @@ export function ChatView({
                 : false;
             }
 
-            if (!accepted) {
+            if (accepted && reconciled) {
+              setMessages(reconciled);
+            } else {
               // Keep the optimistic prompt visible and do not restore the
               // draft: the server may still be writing the original message,
               // and a resend would duplicate it.
