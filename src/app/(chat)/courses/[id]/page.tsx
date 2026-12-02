@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { requireUserPage } from "@/lib/auth/session";
 import { listCourseConversations } from "@/lib/chat/service";
 import { getCourse, toCourseSummary } from "@/lib/study/courses";
+import { listFolders } from "@/lib/study/folders";
 import { STUDY_MODES, STUDY_MODE_META } from "@/lib/study/modes";
 import { uuidParamSchema } from "@/lib/validators";
 
@@ -25,6 +26,7 @@ export default async function CoursePage({ params }: PageProps) {
   if (!course) notFound();
 
   const conversations = await listCourseConversations(user.id, course.id);
+  const folders = await listFolders(user.id);
   const summary = toCourseSummary(course);
 
   return (
@@ -51,7 +53,7 @@ export default async function CoursePage({ params }: PageProps) {
               {course.description || "No description yet. Edit the course to add one."}
             </p>
           </div>
-          <CourseActions course={summary} />
+          <CourseActions course={summary} folders={folders} />
         </header>
 
         <section aria-labelledby="start-heading" className="mt-9">
@@ -98,7 +100,11 @@ export default async function CoursePage({ params }: PageProps) {
           {conversations.length > 0 ? (
             <div className="divide-border border-border bg-card divide-y overflow-hidden rounded-2xl border">
               {conversations.map((conversation) => (
-                <ConversationItem conversation={conversation} key={conversation.id} />
+                <ConversationItem
+                  conversation={conversation}
+                  folders={folders}
+                  key={conversation.id}
+                />
               ))}
             </div>
           ) : (

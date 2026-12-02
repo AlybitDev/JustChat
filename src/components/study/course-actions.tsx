@@ -1,10 +1,11 @@
 "use client";
 
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { FolderInput, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { MoveToFolderDialog } from "@/components/study/move-to-folder-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,15 +24,23 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { CourseSummary } from "@/types/study";
+import type { CourseSummary, FolderSummary } from "@/types/study";
 
-export function CourseActions({ course }: { course: CourseSummary }) {
+export function CourseActions({
+  course,
+  folders,
+}: {
+  course: CourseSummary;
+  folders: FolderSummary[];
+}) {
   const router = useRouter();
   const [editOpen, setEditOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [name, setName] = useState(course.name);
   const [description, setDescription] = useState(course.description);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const courseFolders = folders.filter((folder) => folder.scope === "course");
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,6 +91,21 @@ export function CourseActions({ course }: { course: CourseSummary }) {
     }
   }
 
+  async function move(folderId: string | null) {
+    const response = await fetch(`/api/courses/${course.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folderId }),
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(payload?.error ?? "Could not move the course");
+    }
+
+    toast.success(folderId ? "Course moved" : "Course removed from its folder");
+    router.refresh();
+  }
+
   return (
     <>
       <DropdownMenu>
@@ -102,6 +126,12 @@ export function CourseActions({ course }: { course: CourseSummary }) {
             <Pencil className="size-4" />
             Edit course
           </DropdownMenuItem>
+          {courseFolders.length > 0 || course.folderId ? (
+            <DropdownMenuItem onClick={() => setMoveOpen(true)}>
+              <FolderInput className="size-4" />
+              Move to folder
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={remove}>
             <Trash2 className="size-4" />
             Delete course
@@ -152,6 +182,16 @@ export function CourseActions({ course }: { course: CourseSummary }) {
           </form>
         </DialogContent>
       </Dialog>
+
+      <MoveToFolderDialog
+        currentFolderId={course.folderId}
+        description="Choose a folder for this course. Its chats move with it."
+        folders={courseFolders}
+        onMove={move}
+        onOpenChange={setMoveOpen}
+        open={moveOpen}
+        title={`Move “${course.name}”`}
+      />
     </>
   );
 }

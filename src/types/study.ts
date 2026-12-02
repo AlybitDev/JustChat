@@ -1,7 +1,20 @@
+export const FOLDER_SCOPES = ["course", "chat"] as const;
+
+export type FolderScope = (typeof FOLDER_SCOPES)[number];
+
+export type FolderSummary = {
+  id: string;
+  name: string;
+  scope: FolderScope;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type CourseSummary = {
   id: string;
   name: string;
   description: string;
+  folderId: string | null;
   createdAt: string;
   updatedAt: string;
 };

@@ -11,6 +11,7 @@ export function toCourseSummary(course: Course): CourseSummary {
     id: course.id,
     name: course.name,
     description: course.description,
+    folderId: course.folderId,
     createdAt: course.createdAt.toISOString(),
     updatedAt: course.updatedAt.toISOString(),
   };
@@ -22,6 +23,21 @@ export async function listCourses(userId: string): Promise<CourseSummary[]> {
     .select()
     .from(courses)
     .where(eq(courses.userId, userId))
+    .orderBy(desc(courses.updatedAt))
+    .limit(100);
+
+  return rows.map(toCourseSummary);
+}
+
+export async function listCoursesInFolder(
+  userId: string,
+  folderId: string,
+): Promise<CourseSummary[]> {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(courses)
+    .where(and(eq(courses.userId, userId), eq(courses.folderId, folderId)))
     .orderBy(desc(courses.updatedAt))
     .limit(100);
 
@@ -43,6 +59,7 @@ export async function createCourse(input: {
   userId: string;
   name: string;
   description: string;
+  folderId: string | null;
 }): Promise<Course> {
   const db = getDb();
   const [course] = await db
@@ -51,6 +68,7 @@ export async function createCourse(input: {
       userId: input.userId,
       name: input.name,
       description: input.description,
+      folderId: input.folderId,
     })
     .returning();
 
@@ -61,14 +79,20 @@ export async function createCourse(input: {
 export async function updateCourse(
   userId: string,
   courseId: string,
-  input: { name?: string; description?: string },
+  input: { name?: string; description?: string; folderId?: string | null },
 ): Promise<Course | null> {
   const db = getDb();
-  const values: { updatedAt: Date; name?: string; description?: string } = {
+  const values: {
+    updatedAt: Date;
+    name?: string;
+    description?: string;
+    folderId?: string | null;
+  } = {
     updatedAt: new Date(),
   };
   if (input.name !== undefined) values.name = input.name;
   if (input.description !== undefined) values.description = input.description;
+  if (input.folderId !== undefined) values.folderId = input.folderId;
 
   const [course] = await db
     .update(courses)

@@ -8,18 +8,20 @@ import { Wordmark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ConversationSummary, SessionUser } from "@/types/chat";
-import type { CourseSummary } from "@/types/study";
+import type { CourseSummary, FolderSummary } from "@/types/study";
 
 import { Sidebar } from "./sidebar";
 
 export function ChatShell({
   user,
+  folders,
   courses,
   conversations,
   invitesEnabled,
   children,
 }: {
   user: SessionUser;
+  folders: FolderSummary[];
   courses: CourseSummary[];
   conversations: ConversationSummary[];
   invitesEnabled: boolean;
@@ -36,6 +38,7 @@ export function ChatShell({
             <Sidebar
               conversations={conversations}
               courses={courses}
+              folders={folders}
               invitesEnabled={invitesEnabled}
               onCollapse={() => setSidebarOpen(false)}
               user={user}
@@ -56,6 +59,7 @@ export function ChatShell({
             <Sidebar
               conversations={conversations}
               courses={courses}
+              folders={folders}
               invitesEnabled={invitesEnabled}
               onClose={() => setMobileOpen(false)}
               user={user}

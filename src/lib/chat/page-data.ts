@@ -6,6 +6,7 @@ import { listAvailableModels } from "@/lib/ai/models";
 import { listConversations } from "@/lib/chat/service";
 import type { User } from "@/lib/db/schema";
 import { listCourses } from "@/lib/study/courses";
+import { listFolders } from "@/lib/study/folders";
 import { getSettings } from "@/lib/settings";
 import type {
   AppSettingsValues,
@@ -13,7 +14,7 @@ import type {
   ModelOption,
   SessionUser,
 } from "@/types/chat";
-import type { CourseSummary } from "@/types/study";
+import type { CourseSummary, FolderSummary } from "@/types/study";
 
 export function toSessionUser(user: User): SessionUser {
   return {
@@ -46,17 +47,20 @@ export const loadSidebarData = cache(
   ): Promise<{
     conversations: ConversationSummary[];
     courses: CourseSummary[];
+    folders: FolderSummary[];
     settings: AppSettingsValues;
   }> => {
-    const [conversations, courses, settings] = await Promise.all([
+    const [conversations, courses, folders, settings] = await Promise.all([
       listConversations(userId),
       listCourses(userId),
+      listFolders(userId),
       getSettings(),
     ]);
 
     return {
       conversations,
       courses,
+      folders,
       settings: toSettingsValues(settings),
     };
   },

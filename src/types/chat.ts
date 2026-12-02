@@ -58,6 +58,7 @@ export type ConversationSummary = {
   id: string;
   title: string;
   courseId: string | null;
+  folderId: string | null;
   mode: StudyMode;
   modelId: string | null;
   updatedAt: string;

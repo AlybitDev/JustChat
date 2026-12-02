@@ -23,10 +23,14 @@ import type { CourseSummary } from "@/types/study";
 export function CourseCreateDialog({
   className,
   compact = false,
+  iconOnly = false,
+  folderId = null,
   onCreated,
 }: {
   className?: string;
   compact?: boolean;
+  iconOnly?: boolean;
+  folderId?: string | null;
   onCreated?: () => void;
 }) {
   const router = useRouter();
@@ -47,7 +51,11 @@ export function CourseCreateDialog({
       const response = await fetch("/api/courses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: trimmed, description: description.trim() }),
+        body: JSON.stringify({
+          name: trimmed,
+          description: description.trim(),
+          folderId,
+        }),
       });
       const payload = (await response.json().catch(() => null)) as {
         course?: CourseSummary;
@@ -75,13 +83,13 @@ export function CourseCreateDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
-          aria-label={compact ? "New course" : undefined}
+          aria-label="New course"
           className={className}
-          size={compact ? "sm" : "default"}
-          variant={compact ? "ghost" : "default"}
+          size={iconOnly ? "icon" : compact ? "sm" : "default"}
+          variant={iconOnly ? "ghost" : compact ? "ghost" : "default"}
         >
           <Plus className="size-4" />
-          {compact ? "New" : "New course"}
+          {iconOnly ? null : compact ? "New" : "New course"}
         </Button>
       </DialogTrigger>
       <DialogContent>

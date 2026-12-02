@@ -3,6 +3,7 @@
 import {
   BookOpen,
   ChevronDown,
+  Folder,
   LogOut,
   PanelLeftClose,
   Plus,
@@ -18,6 +19,7 @@ import { useRef, useState } from "react";
 
 import { Logo } from "@/components/logo";
 import { CourseCreateDialog } from "@/components/study/course-create-dialog";
+import { FolderCreateDialog } from "@/components/study/folder-create-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -31,13 +33,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn, getInitials } from "@/lib/utils";
 import type { ConversationSummary, SessionUser } from "@/types/chat";
-import type { CourseSummary } from "@/types/study";
+import type { CourseSummary, FolderSummary } from "@/types/study";
 
 import { ConversationItem } from "./conversation-item";
 import { InviteDialog } from "./invite-dialog";
 
 export function Sidebar({
   user,
+  folders,
   courses,
   conversations,
   invitesEnabled,
@@ -45,6 +48,7 @@ export function Sidebar({
   onClose,
 }: {
   user: SessionUser;
+  folders: FolderSummary[];
   courses: CourseSummary[];
   conversations: ConversationSummary[];
   invitesEnabled: boolean;
@@ -56,7 +60,19 @@ export function Sidebar({
   const [inviteOpen, setInviteOpen] = useState(false);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
 
-  const filtered = conversations.filter((conversation) =>
+  const courseFolders = folders.filter((folder) => folder.scope === "course");
+  const chatFolders = folders.filter((folder) => folder.scope === "chat");
+  const courseFolderIds = new Set(courseFolders.map((folder) => folder.id));
+  const chatFolderIds = new Set(chatFolders.map((folder) => folder.id));
+  const unfiledCourses = courses.filter(
+    (course) => !course.folderId || !courseFolderIds.has(course.folderId),
+  );
+  const visibleConversations = conversations.filter(
+    (conversation) => !conversation.folderId || !chatFolderIds.has(conversation.folderId),
+  );
+
+  const searchableConversations = query.trim() ? conversations : visibleConversations;
+  const filtered = searchableConversations.filter((conversation) =>
     conversation.title.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
@@ -119,17 +135,81 @@ export function Sidebar({
               <p className="text-sidebar-foreground/40 text-[11px] font-medium tracking-[0.16em] uppercase">
                 Courses
               </p>
-              <CourseCreateDialog
-                className="text-sidebar-foreground/60 hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground h-7 gap-1 px-2 text-[11px]"
-                compact
-                onCreated={onClose}
-              />
+              <div className="flex items-center gap-0.5">
+                <FolderCreateDialog iconOnly onCreated={onClose} scope="course" />
+                <CourseCreateDialog iconOnly onCreated={onClose} />
+              </div>
             </div>
 
-            {courses.length > 0 ? (
-              <div className="space-y-0.5">
-                {courses.map((course) => {
-                  const active = pathname === `/courses/${course.id}`;
+            <div className="space-y-0.5">
+              {courseFolders.map((folder) => {
+                const active = pathname === `/folders/${folder.id}`;
+                return (
+                  <Link
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors",
+                      active
+                        ? "text-sidebar-foreground bg-black/5 dark:bg-white/5"
+                        : "text-sidebar-foreground/80 hover:bg-black/5 dark:hover:bg-white/5",
+                    )}
+                    href={`/folders/${folder.id}`}
+                    key={folder.id}
+                    onClick={onClose}
+                    title={folder.name}
+                  >
+                    <Folder className="size-4 shrink-0 opacity-70" />
+                    <span className="truncate">{folder.name}</span>
+                  </Link>
+                );
+              })}
+
+              {unfiledCourses.map((course) => {
+                const active = pathname === `/courses/${course.id}`;
+                return (
+                  <Link
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors",
+                      active
+                        ? "text-sidebar-foreground bg-black/5 dark:bg-white/5"
+                        : "text-sidebar-foreground/80 hover:bg-black/5 dark:hover:bg-white/5",
+                    )}
+                    href={`/courses/${course.id}`}
+                    key={course.id}
+                    onClick={onClose}
+                    title={course.name}
+                  >
+                    <BookOpen className="size-4 shrink-0 opacity-70" />
+                    <span className="truncate">{course.name}</span>
+                  </Link>
+                );
+              })}
+            </div>
+
+            {courseFolders.length === 0 && unfiledCourses.length === 0 ? (
+              <p className="text-sidebar-foreground/45 px-2 py-3 text-xs leading-relaxed">
+                Create a course to organize your chats.
+              </p>
+            ) : unfiledCourses.length === 0 ? (
+              <p className="text-sidebar-foreground/45 px-2 py-3 text-xs leading-relaxed">
+                All courses are in course folders.
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2 px-2 pb-2">
+              <p className="text-sidebar-foreground/40 text-[11px] font-medium tracking-[0.16em] uppercase">
+                Chats
+              </p>
+              <FolderCreateDialog iconOnly onCreated={onClose} scope="chat" />
+            </div>
+
+            {!query.trim() ? (
+              <div className="mb-0.5 space-y-0.5">
+                {chatFolders.map((folder) => {
+                  const active = pathname === `/folders/${folder.id}`;
                   return (
                     <Link
                       aria-current={active ? "page" : undefined}
@@ -139,44 +219,40 @@ export function Sidebar({
                           ? "text-sidebar-foreground bg-black/5 dark:bg-white/5"
                           : "text-sidebar-foreground/80 hover:bg-black/5 dark:hover:bg-white/5",
                       )}
-                      href={`/courses/${course.id}`}
-                      key={course.id}
+                      href={`/folders/${folder.id}`}
+                      key={folder.id}
                       onClick={onClose}
-                      title={course.name}
+                      title={folder.name}
                     >
-                      <BookOpen className="size-4 shrink-0 opacity-70" />
-                      <span className="truncate">{course.name}</span>
+                      <Folder className="size-4 shrink-0 opacity-70" />
+                      <span className="truncate">{folder.name}</span>
                     </Link>
                   );
                 })}
               </div>
+            ) : null}
+
+            {filtered.length > 0 ? (
+              <div className="space-y-0.5">
+                {filtered.map((conversation) => (
+                  <ConversationItem
+                    conversation={conversation}
+                    folders={folders}
+                    key={conversation.id}
+                    onNavigate={onClose}
+                  />
+                ))}
+              </div>
             ) : (
-              <p className="text-sidebar-foreground/45 px-2 py-3 text-xs leading-relaxed">
-                Create a course to organize your chats.
+              <p className="text-sidebar-foreground/45 px-2 py-6 text-sm leading-relaxed">
+                {query.trim()
+                  ? "No chats match that search."
+                  : visibleConversations.length === 0 && conversations.length > 0
+                    ? "All chats are in chat folders."
+                    : "Your conversations will appear here."}
               </p>
             )}
           </div>
-
-          <p className="text-sidebar-foreground/40 px-2 pb-2 text-[11px] font-medium tracking-[0.16em] uppercase">
-            Chats
-          </p>
-          {filtered.length > 0 ? (
-            <div className="space-y-0.5">
-              {filtered.map((conversation) => (
-                <ConversationItem
-                  conversation={conversation}
-                  key={conversation.id}
-                  onNavigate={onClose}
-                />
-              ))}
-            </div>
-          ) : (
-            <p className="text-sidebar-foreground/45 px-2 py-6 text-sm leading-relaxed">
-              {conversations.length === 0
-                ? "Your conversations will appear here."
-                : "No chats match that search."}
-            </p>
-          )}
         </div>
 
         <div className="border-sidebar-foreground/10 space-y-1 border-t p-3">

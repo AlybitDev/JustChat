@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { ApiError, handleRouteError, parseJsonBody } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
 import { deleteCourse, toCourseSummary, updateCourse } from "@/lib/study/courses";
+import { getFolder } from "@/lib/study/folders";
 import { updateCourseSchema, uuidParamSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
@@ -23,6 +24,11 @@ export async function PATCH(request: Request, context: RouteContext) {
     const { id: rawId } = await context.params;
     const id = parseCourseId(rawId);
     const input = await parseJsonBody(request, updateCourseSchema);
+    if (input.folderId) {
+      const folder = await getFolder(user.id, input.folderId);
+      if (!folder) throw new ApiError(404, "Folder not found");
+      if (folder.scope !== "course") throw new ApiError(400, "That folder is for chats");
+    }
     const course = await updateCourse(user.id, id, input);
     if (!course) throw new ApiError(404, "Course not found");
 

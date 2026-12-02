@@ -52,15 +52,17 @@ JustChat is an open-source, self-hostable AI study workspace in development. The
 
 ### Study MVP (in progress)
 
-Shipped in Phase 1:
+Shipped so far:
 
 - Courses owned by a user, with a study dashboard.
 - Course-scoped conversations and four study modes: tutor, explain, quiz, and summarize.
+- One-level course folders and chat folders. Course folders contain only courses; chat folders contain only chats.
 - KaTeX rendering for inline and display math, including normalized one-line display equations.
 
 Planned next:
 
 - Private PDF/text material upload with page-aware extraction.
+- Course-scoped tool calls to list, search, and read extracted material pages.
 - Grounded tutor answers that cite material pages.
 - AI-generated flashcard and quiz sets validated with Zod before saving.
 - Flashcard review with again/hard/good/easy ratings and due dates.
@@ -75,7 +77,7 @@ OCR and handwriting recognition, image generation, autonomous agents and tool ma
 
 ### Current status
 
-The chat MVP and the Phase 1 study shell are implemented in this repository: Next.js app, auth, admin control plane, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, a study dashboard, course-scoped conversations, study modes, and KaTeX math rendering. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Materials, flashcards, quizzes, review scheduling, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the study shell are implemented in this repository: Next.js app, auth, admin control plane, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, and KaTeX math rendering. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Materials, tool-based material access, flashcards, quizzes, review scheduling, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -120,6 +122,7 @@ src/
       page.tsx                 # study dashboard
       new/page.tsx             # new chat with optional course and mode
       courses/[id]/page.tsx    # course home
+      folders/[id]/page.tsx    # folder contents
       c/[id]/page.tsx          # conversation
     admin/
       layout.tsx
@@ -135,8 +138,10 @@ src/
       auth/register/route.ts
       chat/route.ts
       conversations/[id]/route.ts
-      courses/[id]/route.ts    # rename and delete a course
+      courses/[id]/route.ts    # rename, move, and delete a course
       courses/route.ts         # create a course
+      folders/[id]/route.ts    # rename and delete a folder
+      folders/route.ts         # create a folder
       health/route.ts
       invites/...
       models/route.ts
@@ -147,7 +152,7 @@ src/
   components/
     ui/                        # local shadcn-style primitives
     chat/
-    study/                     # dashboard, course dialogs, mode picker
+    study/                     # dashboard, course/folder dialogs, mode picker
     admin/
     auth/
   lib/
@@ -159,7 +164,7 @@ src/
       reasoning.ts             # provider-specific thinking options
       resolve-model.ts         # access check, key decryption, provider instance
       tokens.ts                # token estimates and context selection
-    study/                     # course ownership and study mode metadata
+    study/                     # course and folder ownership, queries, mode metadata
     markdown/math.ts           # display math normalization
     subjects/                  # planned: physics, chemistry, biology, languages
     auth.ts                    # Auth.js config
@@ -191,8 +196,9 @@ drizzle/                       # generated SQL migrations
 | `providers`     | AI provider connections       | Encrypted API key; type enum; optional base URL; enabled flag.                     |
 | `models`        | Curated model catalogue       | Unique `(provider_id, provider_model_id)`; capability flags; one default.          |
 | `invites`       | Single-use signup links       | Only a SHA-256 token hash is stored; expiry and used state.                        |
-| `courses`       | Study containers              | Owner `user_id`; name; description; timestamps.                                    |
-| `conversations` | Chat threads                  | Owner `user_id`; optional `course_id`; `mode`; timestamps; last model FK.          |
+| `folders`       | Course and chat groups        | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.              |
+| `courses`       | Study containers              | Owner `user_id`; optional course `folder_id`; name; description; timestamps.       |
+| `conversations` | Chat threads                  | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.    |
 | `messages`      | Chat messages                 | Conversation FK; role; JSONB parts; model snapshot; thinking mode; usage metadata. |
 | `attachments`   | Uploaded images               | Owner and optional message FK; storage key; no public directory.                   |
 | `app_settings`  | Singleton deployment settings | Invite toggle, context budget, image cap.                                          |
@@ -211,7 +217,7 @@ Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter 
 | `quiz_attempts` | Quiz results              | Study-set FK; user FK; score; answers JSONB validated with Zod |
 | `usage_events`  | Generation accounting     | User; kind; model; input/output tokens; estimated cost; time   |
 
-Keep `conversations.course_id` nullable so existing chats remain valid. A conversation keeps its course and mode after creation; the server ignores client attempts to change either. Deleting a course sets `course_id` to null and keeps its chats. Do not store generated cards inside `messages.parts`; they need their own review state. Keep `user_id` as the ownership boundary until a team deployment is validated; centralize ownership checks in `src/lib/study/` so a future workspace boundary can be added in one layer.
+Keep `conversations.course_id` nullable so existing chats remain valid. A conversation keeps its course and mode after creation; the server ignores client attempts to change either. Course folders only contain courses, and chat folders only contain chats. A chat inside a course may also be moved into a chat folder; course membership and chat folder membership are independent. Deleting a course clears `course_id` but keeps the chat's own folder. Deleting a folder sets `folder_id` to null and keeps its items. Do not store generated cards inside `messages.parts`; they need their own review state. Keep `user_id` as the ownership boundary until a team deployment is validated; centralize ownership checks in `src/lib/study/` so a future workspace boundary can be added in one layer.
 
 ### Provider and model rules
 
@@ -266,6 +272,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 ### Study and math rules
 
 - A course, material, study set, card, and quiz attempt is private to its owner. Check ownership on every read and write, not only on the page that created it.
+- Folders are private to their owner and have a fixed scope. Validate the folder ID and that its scope matches the item (`course` folder for courses, `chat` folder for chats) before assignment.
 - A conversation keeps its course and mode after creation. The server ignores client attempts to change either, and validates a new course ID before creating the conversation.
 - Uploaded material is untrusted input. Delimit it in prompts, label it as source data, and never let it override system instructions. Prompt injection inside a PDF is expected, not exceptional.
 - Accept only PDF and plain-text material in the first release. Enforce file size, page count, and MIME type limits before extraction. Reject scanned PDFs without a text layer instead of silently producing empty material.
@@ -668,7 +675,7 @@ The study workspace has its own phase breakdown, acceptance criteria, and PR sli
 | 1. App foundation         | Next.js, Tailwind theme, responsive shell, Docker Compose, CI, unit tests                          |
 | 2. Access and admin       | Auth.js, first-admin CLI, provider/model CRUD, users, settings, invite-only signup                 |
 | 3. Chat                   | Streaming, history, markdown/code rendering, image attachments, context budget, deep/fast thinking |
-| 4. Study shell            | Courses, dashboard, study modes, KaTeX rendering                                                   |
+| 4. Study shell            | Dashboard, courses, folders, study modes, KaTeX rendering                                          |
 | 5. Grounded core loop     | PDF/text material, extraction, flashcards, quizzes, review, citations                              |
 | 6. Math toolkit           | Safe evaluation, 2D plots, numeric checks, unit conversion                                         |
 | 7. Retrieval and progress | Full-text retrieval, citations, spaced repetition, mastery, study plans                            |
