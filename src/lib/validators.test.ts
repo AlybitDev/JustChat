@@ -6,6 +6,7 @@ import {
   createModelSchema,
   createProviderSchema,
   hasModelContextRoom,
+  studyModeSchema,
   updateCourseSchema,
   updateModelSchema,
   updateProviderSchema,
@@ -62,6 +63,13 @@ describe("course schemas", () => {
     expect(createCourseSchema.safeParse({ name: "   " }).success).toBe(false);
   });
 
+  it("rejects NUL characters in course text", () => {
+    expect(createCourseSchema.safeParse({ name: "Algebra\u0000II" }).success).toBe(false);
+    expect(
+      createCourseSchema.safeParse({ name: "Algebra", description: "Notes\u0000here" }).success,
+    ).toBe(false);
+  });
+
   it("does not inject defaults into an update", () => {
     const parsed = updateCourseSchema.parse({ description: "Eigenvalues" });
     expect(parsed).toEqual({ description: "Eigenvalues" });
@@ -70,17 +78,20 @@ describe("course schemas", () => {
 });
 
 describe("chat schema", () => {
-  it("defaults new chats to tutor mode", () => {
+  it("leaves course and mode validation to the new-chat path", () => {
     const parsed = chatSchema.parse({ content: "Explain eigenvectors" });
-    expect(parsed.mode).toBe("tutor");
+    expect(parsed.mode).toBeUndefined();
     expect(parsed.courseId).toBeUndefined();
+
+    const malformedFollowUp = chatSchema.parse({ mode: "lecture", courseId: "not-a-uuid" });
+    expect(malformedFollowUp.mode).toBe("lecture");
   });
 
-  it("accepts every study mode and rejects unknown modes", () => {
+  it("validates study modes separately", () => {
     for (const mode of ["tutor", "explain", "quiz", "summarize"] as const) {
-      expect(chatSchema.parse({ mode }).mode).toBe(mode);
+      expect(studyModeSchema.parse(mode)).toBe(mode);
     }
-    expect(chatSchema.safeParse({ mode: "lecture" }).success).toBe(false);
+    expect(studyModeSchema.safeParse("lecture").success).toBe(false);
   });
 });
 

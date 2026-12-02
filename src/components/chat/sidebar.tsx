@@ -122,6 +122,7 @@ export function Sidebar({
               <CourseCreateDialog
                 className="text-sidebar-foreground/60 hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground h-7 gap-1 px-2 text-[11px]"
                 compact
+                onCreated={onClose}
               />
             </div>
 

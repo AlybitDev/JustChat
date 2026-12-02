@@ -26,14 +26,28 @@ import {
   touchConversation,
 } from "@/lib/chat/service";
 import { getDb } from "@/lib/db";
+import { isForeignKeyViolation } from "@/lib/db/errors";
 import { attachments, messages, type MessagePart } from "@/lib/db/schema";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
 import { getCourse, touchCourse } from "@/lib/study/courses";
-import { chatSchema, MAX_STORED_TEXT_LENGTH } from "@/lib/validators";
+import { DEFAULT_STUDY_MODE, type StudyMode } from "@/lib/study/modes";
+import {
+  chatSchema,
+  MAX_STORED_TEXT_LENGTH,
+  studyModeSchema,
+  uuidParamSchema,
+} from "@/lib/validators";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
+
+function resolveStudyMode(value: string | undefined): StudyMode {
+  if (value === undefined) return DEFAULT_STUDY_MODE;
+  const parsed = studyModeSchema.safeParse(value);
+  if (!parsed.success) throw new ApiError(400, "Unknown study mode");
+  return parsed.data;
+}
 
 export async function POST(request: Request) {
   try {
@@ -50,10 +64,12 @@ export async function POST(request: Request) {
       throw new ApiError(404, "Conversation not found");
     }
 
-    const mode = conversation?.mode ?? input.mode;
+    const mode = conversation?.mode ?? resolveStudyMode(input.mode);
     let courseId = conversation?.courseId ?? null;
     if (!conversation && input.courseId) {
-      const course = await getCourse(user.id, input.courseId);
+      const parsedCourseId = uuidParamSchema.safeParse(input.courseId);
+      if (!parsedCourseId.success) throw new ApiError(400, "Invalid course");
+      const course = await getCourse(user.id, parsedCourseId.data);
       if (!course) throw new ApiError(404, "Course not found");
       courseId = course.id;
     }
@@ -180,13 +196,20 @@ export async function POST(request: Request) {
       }
 
       if (!conversation) {
-        conversation = await createConversation({
-          userId: user.id,
-          modelId: resolved.model.id,
-          title: titleFromMessage(content),
-          courseId,
-          mode,
-        });
+        try {
+          conversation = await createConversation({
+            userId: user.id,
+            modelId: resolved.model.id,
+            title: titleFromMessage(content),
+            courseId,
+            mode,
+          });
+        } catch (error) {
+          if (courseId && isForeignKeyViolation(error, "conversations_course_id_courses_id_fk")) {
+            throw new ApiError(404, "Course not found");
+          }
+          throw error;
+        }
       }
 
       const saved = await addMessage({

@@ -87,16 +87,32 @@ export const settingsSchema = z.object({
 
 export const chatSchema = z.object({
   conversationId: z.string().uuid().optional().nullable(),
-  courseId: z.string().uuid().optional().nullable(),
-  mode: z.enum(STUDY_MODES).optional().default("tutor"),
+  // Course and mode are validated by the route only when a conversation is
+  // created. Follow-ups keep the stored values, so malformed client values must
+  // not reject an otherwise valid message.
+  courseId: z.string().trim().max(100).optional().nullable(),
+  mode: z.string().trim().max(32).optional(),
   content: z.string().max(100_000).optional().default(""),
   attachmentIds: z.array(z.string().uuid()).max(20).optional().default([]),
   thinkingMode: z.enum(["fast", "deep"]).optional().default("fast"),
   regenerate: z.boolean().optional().default(false),
 });
 
-export const courseNameSchema = z.string().trim().min(1, "Enter a course name").max(120);
-export const courseDescriptionSchema = z.string().trim().max(1_000);
+export const studyModeSchema = z.enum(STUDY_MODES);
+
+const noNulCharacter = (value: string) => !value.includes("\u0000");
+
+export const courseNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a course name")
+  .max(120)
+  .refine(noNulCharacter, "Course name contains an invalid character");
+export const courseDescriptionSchema = z
+  .string()
+  .trim()
+  .max(1_000)
+  .refine(noNulCharacter, "Description contains an invalid character");
 
 export const createCourseSchema = z.object({
   name: courseNameSchema,

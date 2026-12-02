@@ -23,9 +23,11 @@ import type { CourseSummary } from "@/types/study";
 export function CourseCreateDialog({
   className,
   compact = false,
+  onCreated,
 }: {
   className?: string;
   compact?: boolean;
+  onCreated?: () => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -59,6 +61,7 @@ export function CourseCreateDialog({
       setName("");
       setDescription("");
       toast.success("Course created");
+      onCreated?.();
       router.push(`/courses/${payload.course.id}`);
       router.refresh();
     } catch (createError) {
