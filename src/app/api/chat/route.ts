@@ -10,11 +10,9 @@ import { buildSystemPrompt } from "@/lib/ai/prompts";
 import { buildReasoningProviderOptions, minimumOutputTokensForThinking } from "@/lib/ai/reasoning";
 import { resolveModel } from "@/lib/ai/resolve-model";
 import {
-  CHARS_PER_TOKEN_ESTIMATE,
   estimatePartsTokens,
   estimateTextTokens,
   getContextLimit,
-  getToolContextReserve,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
 import { ApiError, handleRouteError, parseJsonBody } from "@/lib/api";
@@ -33,10 +31,8 @@ import { attachments, messages, type MessagePart } from "@/lib/db/schema";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
 import { getCourse, touchCourse } from "@/lib/study/courses";
-import {
-  MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS,
-  MATERIAL_TOOL_MAX_STEPS,
-} from "@/lib/study/material-limits";
+import { getMaterialToolResultBudget, MATERIAL_TOOL_MAX_STEPS } from "@/lib/study/material-limits";
+import { courseHasMaterials } from "@/lib/study/materials";
 import { createCourseMaterialTools } from "@/lib/study/material-tools";
 import { DEFAULT_STUDY_MODE, type StudyMode } from "@/lib/study/modes";
 import {
@@ -118,11 +114,15 @@ export async function POST(request: Request) {
       modelContextWindow: effectiveModel.contextWindow,
       maxOutputTokens: effectiveModel.maxOutputTokens,
     });
-    const useMaterialTools =
+    const materialToolsAvailable =
       Boolean(courseId) && settings.materialToolsEnabled && resolved.model.supportsTools;
-    const contextReserveTokens = useMaterialTools
-      ? getToolContextReserve(baseContextLimit, MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS)
-      : 0;
+    const hasMaterials =
+      materialToolsAvailable && courseId ? await courseHasMaterials(user.id, courseId) : false;
+    const materialBudget =
+      materialToolsAvailable && hasMaterials ? getMaterialToolResultBudget(baseContextLimit) : null;
+    const useMaterialTools = materialBudget !== null;
+    const contextReserveTokens = materialBudget?.reserveTokens ?? 0;
+    const materialResultChars = materialBudget?.maxResultChars ?? 0;
     const preliminaryContextLimit = Math.max(1024, baseContextLimit - contextReserveTokens);
 
     let userMessageId: string | null = null;
@@ -307,13 +307,7 @@ export async function POST(request: Request) {
       useMaterialTools && courseId
         ? createCourseMaterialTools(
             { userId: user.id, courseId },
-            {
-              // Leave room for the system prompt and tool definitions.
-              maxResultChars: Math.max(
-                1024,
-                (contextReserveTokens - 512) * CHARS_PER_TOKEN_ESTIMATE,
-              ),
-            },
+            { maxResultChars: materialResultChars },
           )
         : null;
     const result = streamText({

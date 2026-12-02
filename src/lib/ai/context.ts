@@ -37,7 +37,13 @@ export async function buildChatContext(input: {
   );
 
   const candidates: Candidate[] = input.rows
-    .filter(({ message }) => message.role === "user" || message.role === "assistant")
+    .filter(
+      ({ message }) =>
+        message.role === "user" ||
+        (message.role === "assistant" &&
+          message.status !== "error" &&
+          message.status !== "streaming"),
+    )
     .map((row) => {
       const includeImages = row.message.id === input.latestUserMessageId;
       return {

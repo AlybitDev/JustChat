@@ -34,10 +34,9 @@ import {
   estimateChatMessageTokens,
   estimateTextTokens,
   getContextLimit,
-  getToolContextReserve,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
-import { MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS } from "@/lib/study/material-limits";
+import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
 import { STUDY_MODE_META, type StudyMode } from "@/lib/study/modes";
 import { conversationMessagesResponseSchema, pendingUploadsResponseSchema } from "@/lib/validators";
 import { cn, formatTokens } from "@/lib/utils";
@@ -258,15 +257,11 @@ export function ChatView({
         maxOutputTokens: selectedModel.maxOutputTokens,
       })
     : settings.maxContextTokens;
-  const useMaterialTools =
-    Boolean(courseId) && settings.materialToolsEnabled && Boolean(selectedModel?.supportsTools);
-  const contextLimit = Math.max(
-    1024,
-    baseContextLimit -
-      (useMaterialTools
-        ? getToolContextReserve(baseContextLimit, MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS)
-        : 0),
-  );
+  const materialBudget =
+    courseId && settings.materialToolsEnabled && selectedModel?.supportsTools
+      ? getMaterialToolResultBudget(baseContextLimit)
+      : null;
+  const contextLimit = Math.max(1024, baseContextLimit - (materialBudget?.reserveTokens ?? 0));
 
   const estimatedContext =
     messages.reduce((total, message) => total + estimateChatMessageTokens(message), 0) +
@@ -476,6 +471,7 @@ export function ChatView({
     const controller = new AbortController();
     abortRef.current = controller;
     let responseStarted = false;
+    let serverConversationId: string | null = null;
     let finalAssistantId = optimisticAssistantId;
 
     try {
@@ -500,7 +496,7 @@ export function ChatView({
       }
 
       responseStarted = true;
-      const serverConversationId = response.headers.get("X-Conversation-Id");
+      serverConversationId = response.headers.get("X-Conversation-Id");
       const serverUserMessageId = response.headers.get("X-User-Message-Id");
       const serverAssistantId = response.headers.get("X-Assistant-Message-Id");
       const headerModelId = response.headers.get("X-Model-Id");
@@ -609,9 +605,10 @@ export function ChatView({
     } finally {
       setIsStreaming(false);
       abortRef.current = null;
-      if (regenerate && conversationId) {
+      if (serverConversationId && !controller.signal.aborted) {
+        // Reconcile the optimistic stream with the persisted status and tokens.
         setIsSyncing(true);
-        await syncConversationMessages(conversationId);
+        await syncConversationMessages(serverConversationId);
         setIsSyncing(false);
       }
     }

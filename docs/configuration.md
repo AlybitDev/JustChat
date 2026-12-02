@@ -44,6 +44,8 @@ material_tools_enabled = true
 | `max_images_per_message` | `5`     | Maximum images attached to one message. Use `0` to disable.           |
 | `material_tools_enabled` | `true`  | Let course chats list, search, and read uploaded materials via tools. |
 
+When material tools are enabled, a course chat can send material filenames, excerpts, and page text to the configured model provider. Set `material_tools_enabled = false` to keep stored material out of provider requests.
+
 ## Providers
 
 ```toml
@@ -116,6 +118,10 @@ The admin panel and `/api/admin` routes no longer exist. Before upgrading an exi
 4. Restart the app.
 
 If you omit an existing provider or model, it is disabled rather than deleted. Chats that used it remain readable, but sending a new message returns the existing "model is no longer available" error.
+
+## Rolling back
+
+Builds before the material tools change do not understand `app.material_tools_enabled` or `models.supports_tools`. Remove both keys from `justchat.toml` before starting an older build, because the older strict parser rejects unknown keys.
 
 ## Docker Compose
 

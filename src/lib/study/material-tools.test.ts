@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MATERIAL_TOOL_MAX_CALLS } from "@/lib/study/material-limits";
+import { getMaterialToolResultBudget, MATERIAL_TOOL_MAX_CALLS } from "@/lib/study/material-limits";
 
 import {
   createCourseMaterialTools,
@@ -13,6 +13,27 @@ import {
   type MaterialToolDependencies,
   type MaterialToolScope,
 } from "./material-tools";
+
+describe("material tool result budget", () => {
+  it("returns null when the context cannot fit history and useful results", () => {
+    expect(getMaterialToolResultBudget(1_024)).toBeNull();
+    expect(getMaterialToolResultBudget(1_500)).toBeNull();
+  });
+
+  it("splits a small context between history and results", () => {
+    expect(getMaterialToolResultBudget(1_792)).toEqual({
+      reserveTokens: 768,
+      maxResultChars: 1_024,
+    });
+  });
+
+  it("caps the reserve at the configured maximum", () => {
+    expect(getMaterialToolResultBudget(30_000)).toEqual({
+      reserveTokens: 12_000,
+      maxResultChars: 45_952,
+    });
+  });
+});
 
 describe("material search terms", () => {
   it("drops question words and punctuation", () => {
