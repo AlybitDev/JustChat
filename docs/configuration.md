@@ -44,7 +44,7 @@ material_tools_enabled = true
 | `max_images_per_message` | `5`     | Maximum images attached to one message. Use `0` to disable. |
 | `material_tools_enabled` | `false` | Opt in to course-chat material retrieval via tools.         |
 
-When material tools are enabled, a course chat can send material filenames, excerpts, and page text to the configured model provider. Leave `material_tools_enabled = false` to keep stored material out of provider requests.
+When material tools are enabled, a course chat can send material filenames, excerpts, and page text to the configured model provider. Leave `material_tools_enabled = false` to prevent new lookups. Assistant messages that already quote material remain in chat history and are still sent as context, so disabling retrieval does not scrub earlier answers.
 
 ## Providers
 
@@ -97,6 +97,8 @@ default = true
 | `sort_order`             | `0`      | Lower numbers appear first.                                       |
 
 `context_window` must leave at least 1280 tokens beyond `max_output_tokens`.
+
+Enable `supports_tools` only for models that accept tool definitions. The route does not retry with a different model or a tool-free fallback when a provider rejects tools.
 
 ## What happens on sync
 

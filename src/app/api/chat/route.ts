@@ -33,7 +33,10 @@ import { deleteStoredImage } from "@/lib/storage";
 import { getCourse, touchCourse } from "@/lib/study/courses";
 import { getMaterialToolResultBudget, MATERIAL_TOOL_MAX_STEPS } from "@/lib/study/material-limits";
 import { courseHasMaterials } from "@/lib/study/materials";
-import { createCourseMaterialTools } from "@/lib/study/material-tools";
+import {
+  createCourseMaterialTools,
+  trimMaterialToolStepMessages,
+} from "@/lib/study/material-tools";
 import { DEFAULT_STUDY_MODE, type StudyMode } from "@/lib/study/modes";
 import {
   chatSchema,
@@ -318,7 +321,16 @@ export async function POST(request: Request) {
       providerOptions: providerOptions as never,
       abortSignal: request.signal,
       ...(materialTools
-        ? { tools: materialTools, stopWhen: stepCountIs(MATERIAL_TOOL_MAX_STEPS) }
+        ? {
+            tools: materialTools,
+            stopWhen: stepCountIs(MATERIAL_TOOL_MAX_STEPS),
+            prepareStep: ({ messages }) => ({
+              messages: trimMaterialToolStepMessages(
+                messages,
+                context.contextLimit + (materialBudget?.resultTokens ?? 0),
+              ),
+            }),
+          }
         : {}),
     });
 

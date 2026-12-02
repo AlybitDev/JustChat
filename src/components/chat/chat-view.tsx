@@ -605,8 +605,9 @@ export function ChatView({
     } finally {
       setIsStreaming(false);
       abortRef.current = null;
-      if (serverConversationId && !controller.signal.aborted) {
+      if (serverConversationId) {
         // Reconcile the optimistic stream with the persisted status and tokens.
+        // This also handles a stopped regeneration, which keeps the prior row.
         setIsSyncing(true);
         await syncConversationMessages(serverConversationId);
         setIsSyncing(false);

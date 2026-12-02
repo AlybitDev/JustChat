@@ -276,6 +276,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - A conversation keeps its course and mode after creation. The server ignores client attempts to change either, and validates a new course ID before creating the conversation.
 - Uploaded material is untrusted input. Delimit it in prompts, label it as source data, and never let it override system instructions. Prompt injection inside a PDF is expected, not exceptional.
 - Material tools get the authenticated user ID and the conversation's course ID from the server, never from the model. Every material and page query must join on both so a valid ID from another course cannot be read.
+- Disabling material tools stops new lookups; it does not remove earlier assistant messages that quote material. Document that distinction instead of promising to scrub history.
 - Wrap tool-returned page text in a per-request random boundary, strip copied delimiters, and cap the returned characters. Never let material text become part of the system prompt.
 - Course chats pass material tools only when `app.material_tools_enabled` and the model's `supports_tools` are true. Do not switch models silently when a provider rejects tools.
 - Accept only PDF and plain-text material in the first release. Enforce file size, page count, and MIME type limits before extraction. Reject scanned PDFs without a text layer instead of silently producing empty material.

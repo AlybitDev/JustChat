@@ -54,6 +54,7 @@ const MATERIAL_TOOL_PROMPT_OVERHEAD_TOKENS = 512;
  */
 export function getMaterialToolResultBudget(baseContextLimit: number): {
   reserveTokens: number;
+  resultTokens: number;
   maxResultChars: number;
 } | null {
   const maxReserve = Math.max(0, baseContextLimit - MATERIAL_TOOL_HISTORY_FLOOR_TOKENS);
@@ -67,5 +68,9 @@ export function getMaterialToolResultBudget(baseContextLimit: number): {
   );
 
   if (maxResultChars < MATERIAL_TOOL_MIN_RESULT_CHARS) return null;
-  return { reserveTokens, maxResultChars };
+  return {
+    reserveTokens,
+    resultTokens: Math.floor(maxResultChars / CHARS_PER_TOKEN_ESTIMATE),
+    maxResultChars,
+  };
 }

@@ -79,7 +79,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                   |
 | Ops       | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                 |
 
-Material retrieval is opt-in. Set `material_tools_enabled = true` under `[app]` and `supports_tools = true` on a model that supports tool calling. Both default to `false`, so existing deployments do not send stored material to a provider until an operator enables it.
+Material retrieval is opt-in. Set `material_tools_enabled = true` under `[app]` and `supports_tools = true` on a model that supports tool calling. Both default to `false`, so existing deployments do not send stored material to a provider until an operator enables it. Disabling retrieval stops new lookups; earlier assistant answers that quote material remain in chat history.
 
 ### Configuration
 

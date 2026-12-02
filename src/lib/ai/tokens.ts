@@ -1,3 +1,5 @@
+import type { ModelMessage } from "ai";
+
 import type { ChatMessage } from "@/types/chat";
 
 export const IMAGE_TOKEN_ESTIMATE = 1200;
@@ -20,6 +22,25 @@ export function estimatePartsTokens(
 
 export function estimateChatMessageTokens(message: ChatMessage, includeImages = true) {
   return estimatePartsTokens(message.parts, includeImages);
+}
+
+function estimateJsonTokens(value: unknown) {
+  const json = JSON.stringify(value);
+  return json ? estimateTextTokens(json) : 0;
+}
+
+export function estimateModelMessageTokens(message: ModelMessage) {
+  if (typeof message.content === "string") return estimateTextTokens(message.content);
+
+  return message.content.reduce((total, part) => {
+    if (part.type === "text") return total + estimateTextTokens(part.text);
+    if (part.type === "image") return total + IMAGE_TOKEN_ESTIMATE;
+    return total + estimateJsonTokens(part);
+  }, 0);
+}
+
+export function estimateModelMessagesTokens(messages: ModelMessage[]) {
+  return messages.reduce((total, message) => total + estimateModelMessageTokens(message), 0);
 }
 
 export function getContextLimit(input: {

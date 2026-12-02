@@ -1,5 +1,7 @@
+import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
+import { estimateModelMessagesTokens } from "@/lib/ai/tokens";
 import { getMaterialToolResultBudget, MATERIAL_TOOL_MAX_CALLS } from "@/lib/study/material-limits";
 
 import {
@@ -8,6 +10,7 @@ import {
   formatMaterialCitation,
   formatSearchExcerpt,
   parseSearchTerms,
+  trimMaterialToolStepMessages,
   truncateMaterialText,
   wrapUntrustedMaterialText,
   type MaterialToolDependencies,
@@ -23,6 +26,7 @@ describe("material tool result budget", () => {
   it("splits a small context between history and results", () => {
     expect(getMaterialToolResultBudget(1_792)).toEqual({
       reserveTokens: 768,
+      resultTokens: 256,
       maxResultChars: 1_024,
     });
   });
@@ -30,8 +34,116 @@ describe("material tool result budget", () => {
   it("caps the reserve at the configured maximum", () => {
     expect(getMaterialToolResultBudget(30_000)).toEqual({
       reserveTokens: 12_000,
+      resultTokens: 11_488,
       maxResultChars: 45_952,
     });
+  });
+});
+
+describe("material tool step messages", () => {
+  it("strips intermediate narration and keeps the latest tool exchange", () => {
+    const messages: ModelMessage[] = [
+      { role: "user", content: "old question" },
+      { role: "assistant", content: "old answer" },
+      { role: "user", content: "current question" },
+      {
+        role: "assistant",
+        content: [
+          { type: "text", text: "Let me look that up. ".repeat(100) },
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "read_material_page",
+            input: { materialId: "material", pageNumber: 1 },
+          },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "call-1",
+            toolName: "read_material_page",
+            output: { type: "text", value: "page text ".repeat(50) },
+          },
+        ],
+      },
+    ];
+
+    const result = trimMaterialToolStepMessages(messages, 400);
+    const hasNarration = result.some((message) => {
+      if (message.role !== "assistant" || typeof message.content === "string") return false;
+      return message.content.some(
+        (part) => part.type === "text" && part.text.includes("Let me look"),
+      );
+    });
+
+    expect(result[0]?.role).toBe("user");
+    expect(hasNarration).toBe(false);
+    expect(estimateModelMessagesTokens(result)).toBeLessThanOrEqual(400);
+  });
+
+  it("removes older tool exchanges", () => {
+    const messages: ModelMessage[] = [
+      { role: "user", content: "current question" },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "read_material_page",
+            input: { materialId: "material", pageNumber: 1 },
+          },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "call-1",
+            toolName: "read_material_page",
+            output: { type: "text", value: "first page" },
+          },
+        ],
+      },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "call-2",
+            toolName: "read_material_page",
+            input: { materialId: "material", pageNumber: 2 },
+          },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "call-2",
+            toolName: "read_material_page",
+            output: { type: "text", value: "second page" },
+          },
+        ],
+      },
+    ];
+
+    const result = trimMaterialToolStepMessages(messages, 1_000);
+    const toolCallIds = result.flatMap((message) =>
+      typeof message.content === "string"
+        ? []
+        : message.content.flatMap((part) =>
+            part.type === "tool-call" || part.type === "tool-result" ? [part.toolCallId] : [],
+          ),
+    );
+
+    expect(toolCallIds).toEqual(["call-2", "call-2"]);
+    expect(estimateModelMessagesTokens(result)).toBeLessThanOrEqual(1_000);
   });
 });
 

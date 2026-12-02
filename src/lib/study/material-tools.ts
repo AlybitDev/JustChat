@@ -2,11 +2,11 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { tool } from "ai";
+import { pruneMessages, tool, type ModelMessage } from "ai";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { CHARS_PER_TOKEN_ESTIMATE } from "@/lib/ai/tokens";
+import { CHARS_PER_TOKEN_ESTIMATE, estimateModelMessagesTokens } from "@/lib/ai/tokens";
 import { getDb } from "@/lib/db";
 import { materialPages, materials } from "@/lib/db/schema";
 import {
@@ -25,6 +25,7 @@ const SEARCH_QUERY_MAX_LENGTH = 200;
 const SEARCH_TERM_LIMIT = 6;
 const SEARCH_EXCERPT_LENGTH = 420;
 const SEARCH_EXCERPT_RADIUS = 140;
+const SEARCH_STATEMENT_TIMEOUT_MS = 5_000;
 const MATERIAL_MARKER_PREFIX = "material-data";
 
 const SEARCH_STOP_WORDS = new Set([
@@ -92,6 +93,52 @@ export type MaterialToolScope = {
   userId: string;
   courseId: string;
 };
+
+/**
+ * Prepare the message list for the next tool-loop step. Old tool exchanges and
+ * intermediate narration are dropped, then older history is trimmed until the
+ * accumulated messages fit the route's budget.
+ */
+export function trimMaterialToolStepMessages(
+  messages: ModelMessage[],
+  maxTokens: number,
+): ModelMessage[] {
+  const pruned = pruneMessages({
+    messages,
+    reasoning: "all",
+    toolCalls: "before-last-message",
+  });
+
+  let lastUserIndex = -1;
+  for (let index = pruned.length - 1; index >= 0; index -= 1) {
+    if (pruned[index]!.role === "user") {
+      lastUserIndex = index;
+      break;
+    }
+  }
+
+  const turnStart = lastUserIndex === -1 ? pruned.length : lastUserIndex;
+  const turn: ModelMessage[] = [];
+  for (const message of pruned.slice(turnStart)) {
+    if (message.role !== "assistant" || typeof message.content === "string") {
+      turn.push(message);
+      continue;
+    }
+
+    const content = message.content.filter((part) => part.type !== "text");
+    if (content.length > 0) turn.push({ ...message, content });
+  }
+
+  let history = pruned.slice(0, turnStart);
+  while (history.length > 0 && history[0]!.role !== "user") history = history.slice(1);
+
+  while (history.length > 0 && estimateModelMessagesTokens([...history, ...turn]) > maxTokens) {
+    history = history.slice(1);
+    while (history.length > 0 && history[0]!.role !== "user") history = history.slice(1);
+  }
+
+  return [...history, ...turn];
+}
 
 export type MaterialToolDependencies = {
   listMaterials: typeof listMaterialsForTools;
@@ -231,27 +278,34 @@ async function searchMaterialPagesForTools(scope: MaterialToolScope, terms: stri
   const excerptStart = sql<number>`greatest(1, ${matchPosition} - ${SEARCH_EXCERPT_RADIUS})`;
   const pageLength = sql<number>`length(${materialPages.content})`;
 
-  return db
-    .select({
-      materialId: materials.id,
-      filename: materials.filename,
-      pageNumber: materialPages.pageNumber,
-      pageCount: materials.pageCount,
-      matchPosition,
-      pageLength,
-      excerpt: sql<string>`substring(${materialPages.content} from ${excerptStart} for ${SEARCH_EXCERPT_LENGTH})`,
-    })
-    .from(materialPages)
-    .innerJoin(materials, eq(materialPages.materialId, materials.id))
-    .where(
-      and(
-        eq(materials.userId, scope.userId),
-        eq(materials.courseId, scope.courseId),
-        ...terms.map((term) => sql`strpos(lower(${materialPages.content}), ${term}) > 0`),
-      ),
-    )
-    .orderBy(asc(materials.createdAt), asc(materials.id), asc(materialPages.pageNumber))
-    .limit(MATERIAL_SEARCH_RESULT_LIMIT + 1);
+  return db.transaction(async (tx) => {
+    // Bound the cost of a content scan on a shared database.
+    await tx.execute(
+      sql`select set_config('statement_timeout', ${String(SEARCH_STATEMENT_TIMEOUT_MS)}, true)`,
+    );
+
+    return tx
+      .select({
+        materialId: materials.id,
+        filename: materials.filename,
+        pageNumber: materialPages.pageNumber,
+        pageCount: materials.pageCount,
+        matchPosition,
+        pageLength,
+        excerpt: sql<string>`substring(${materialPages.content} from ${excerptStart} for ${SEARCH_EXCERPT_LENGTH})`,
+      })
+      .from(materialPages)
+      .innerJoin(materials, eq(materialPages.materialId, materials.id))
+      .where(
+        and(
+          eq(materials.userId, scope.userId),
+          eq(materials.courseId, scope.courseId),
+          ...terms.map((term) => sql`strpos(lower(${materialPages.content}), ${term}) > 0`),
+        ),
+      )
+      .orderBy(asc(materials.createdAt), asc(materials.id), asc(materialPages.pageNumber))
+      .limit(MATERIAL_SEARCH_RESULT_LIMIT + 1);
+  });
 }
 
 async function readMaterialPageForTools(

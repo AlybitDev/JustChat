@@ -1,6 +1,8 @@
+import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
 import {
+  estimateModelMessagesTokens,
   estimatePartsTokens,
   estimateTextTokens,
   getContextLimit,
@@ -43,6 +45,36 @@ describe("token estimates", () => {
     expect(getToolContextReserve(8_000, 12_000)).toBe(4_000);
     expect(getToolContextReserve(1_000, 12_000)).toBe(500);
     expect(getToolContextReserve(8_000, 0)).toBe(0);
+  });
+
+  it("estimates tool calls and results in model messages", () => {
+    const messages: ModelMessage[] = [
+      { role: "user", content: "hello" },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "read_material_page",
+            input: { query: "a".repeat(400) },
+          },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "call-1",
+            toolName: "read_material_page",
+            output: { type: "text", value: "b".repeat(400) },
+          },
+        ],
+      },
+    ];
+
+    expect(estimateModelMessagesTokens(messages)).toBeGreaterThan(200);
   });
 });
 
