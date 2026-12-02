@@ -95,7 +95,7 @@ All provider calls and key decryption happen on the server. The browser never re
 src/
   app/
     (chat)/
-      page.tsx                 # landing for guests, new chat for members
+      page.tsx                 # redirect guests to sign-in, new chat for members
       c/[id]/page.tsx          # conversation
     admin/
       layout.tsx
@@ -122,7 +122,6 @@ src/
     chat/
     admin/
     auth/
-    landing/
   lib/
     admin/queries.ts
     ai/

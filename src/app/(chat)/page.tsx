@@ -1,12 +1,13 @@
+import { redirect } from "next/navigation";
+
 import { ChatShell } from "@/components/chat/chat-shell";
 import { ChatView } from "@/components/chat/chat-view";
-import { LandingPage } from "@/components/landing/landing-page";
 import { getCurrentUser } from "@/lib/auth/session";
 import { loadShellData } from "@/lib/chat/page-data";
 
 export default async function HomePage() {
   const user = await getCurrentUser();
-  if (!user) return <LandingPage />;
+  if (!user) redirect("/sign-in");
 
   const data = await loadShellData(user);
 
