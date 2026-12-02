@@ -431,7 +431,7 @@ Keep commits logically separate. Do not commit generated build output, `.env` fi
 - Confirm the change is wanted. Open an issue for features, schema changes, auth changes, or anything with more than one reasonable design.
 - Read the relevant code and this file before editing. Check `git status`; never overwrite someone else's work.
 - For a multi-file change, state a short plan before implementing.
-- External contributors must agree to the [CLA](../CLA.md) before review. The maintainer keeps the PR checkbox as the signature record until automation is configured.
+- External contributors must agree to the [CLA](./CLA.md) before review. The maintainer keeps the PR checkbox as the signature record until automation is configured.
 
 ### 2. Implement
 
