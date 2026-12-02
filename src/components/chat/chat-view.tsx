@@ -63,6 +63,8 @@ type ChatViewProps = {
 
 type PendingAttachment = AttachmentMeta;
 
+const SNAPSHOT_TIMEOUT_MS = 15_000;
+
 function decodeHeader(value: string | null) {
   if (!value) return "";
   try {
@@ -385,8 +387,11 @@ export function ChatView({
   }
 
   async function syncConversationMessages(id: string): Promise<ChatMessage[] | null> {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), SNAPSHOT_TIMEOUT_MS);
+
     try {
-      const response = await fetch(`/api/conversations/${id}`);
+      const response = await fetch(`/api/conversations/${id}`, { signal: controller.signal });
       if (!response.ok) return null;
       const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
       if (!parsed.success) return null;
@@ -394,8 +399,10 @@ export function ChatView({
       setMessages(messages);
       return messages;
     } catch {
-      // Keep the optimistic view if the sync request fails.
+      // Keep the optimistic view if the sync request fails or times out.
       return null;
+    } finally {
+      window.clearTimeout(timeout);
     }
   }
 
@@ -578,11 +585,17 @@ export function ChatView({
       }
     } catch (sendError) {
       if (controller.signal.aborted) {
-        setMessages((current) =>
-          current.map((message) =>
-            message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
-          ),
-        );
+        if (!responseStarted) {
+          setMessages(previousMessages);
+          setInput(sentInput);
+          setAttachments(sentAttachments);
+        } else {
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
+            ),
+          );
+        }
         toast.message("Generation stopped");
         router.refresh();
       } else {
@@ -633,10 +646,9 @@ export function ChatView({
         });
       }
 
-      if (reconciliationId) {
+      if (responseStarted && reconciliationId) {
         // Reconcile the optimistic stream with the persisted status and tokens.
-        // This also handles an abort before headers, including a stopped
-        // regeneration that keeps the prior row.
+        // Before headers, the pre-send state has already been restored.
         setIsSyncing(true);
         const syncedMessages = await syncConversationMessages(reconciliationId);
         if (syncedMessages) {
