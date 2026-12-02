@@ -288,6 +288,22 @@ describe("course material tools", () => {
     expect(JSON.stringify(first).length + JSON.stringify(second).length).toBeLessThanOrEqual(1_200);
   });
 
+  it("bounds repeated error output", async () => {
+    const { dependencies } = createFakeDependencies();
+    const tools = createCourseMaterialTools(scope, { dependencies, maxResultChars: 1_200 });
+    let totalChars = 0;
+
+    for (let index = 0; index < 40; index += 1) {
+      const result = await tools.search_course_materials.execute?.(
+        { query: "the and of" },
+        executeOptions,
+      );
+      totalChars += JSON.stringify(result).length;
+    }
+
+    expect(totalChars).toBeLessThanOrEqual(1_200);
+  });
+
   it("rejects a search with no usable keywords before querying", async () => {
     const { calls, dependencies } = createFakeDependencies();
     const tools = createCourseMaterialTools(scope, { dependencies });

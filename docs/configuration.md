@@ -37,14 +37,14 @@ max_images_per_message = 5
 material_tools_enabled = true
 ```
 
-| Key                      | Default | Meaning                                                               |
-| ------------------------ | ------- | --------------------------------------------------------------------- |
-| `invites_enabled`        | `false` | Allow signed-in members to create single-use invite links.            |
-| `max_context_tokens`     | `32000` | Context budget per chat before model-window limits apply.             |
-| `max_images_per_message` | `5`     | Maximum images attached to one message. Use `0` to disable.           |
-| `material_tools_enabled` | `true`  | Let course chats list, search, and read uploaded materials via tools. |
+| Key                      | Default | Meaning                                                     |
+| ------------------------ | ------- | ----------------------------------------------------------- |
+| `invites_enabled`        | `false` | Allow signed-in members to create single-use invite links.  |
+| `max_context_tokens`     | `32000` | Context budget per chat before model-window limits apply.   |
+| `max_images_per_message` | `5`     | Maximum images attached to one message. Use `0` to disable. |
+| `material_tools_enabled` | `false` | Opt in to course-chat material retrieval via tools.         |
 
-When material tools are enabled, a course chat can send material filenames, excerpts, and page text to the configured model provider. Set `material_tools_enabled = false` to keep stored material out of provider requests.
+When material tools are enabled, a course chat can send material filenames, excerpts, and page text to the configured model provider. Leave `material_tools_enabled = false` to keep stored material out of provider requests.
 
 ## Providers
 
@@ -80,21 +80,21 @@ deep_thinking_effort = "high"
 default = true
 ```
 
-| Key                      | Default  | Meaning                                                              |
-| ------------------------ | -------- | -------------------------------------------------------------------- |
-| `provider`               | required | `name` of a provider in this file.                                   |
-| `provider_model_id`      | required | Native model ID used for API calls.                                  |
-| `display_name`           | required | Name shown in the app and stored on messages.                        |
-| `context_window`         | `128000` | Provider context window.                                             |
-| `max_output_tokens`      | `8192`   | Output budget per response.                                          |
-| `supports_vision`        | `false`  | Allow image attachments.                                             |
-| `supports_deep_thinking` | `false`  | Show the fast/deep toggle and pass reasoning options.                |
-| `supports_tools`         | `true`   | Allow course material tools. Set `false` if the model rejects tools. |
-| `fast_thinking_effort`   | `"low"`  | `minimal`, `low`, `medium`, `high`, or `max`.                        |
-| `deep_thinking_effort`   | `"high"` | `minimal`, `low`, `medium`, `high`, or `max`.                        |
-| `enabled`                | `true`   | Include the model in the available catalogue.                        |
-| `default`                | `false`  | Exactly one enabled model must set this to `true`.                   |
-| `sort_order`             | `0`      | Lower numbers appear first.                                          |
+| Key                      | Default  | Meaning                                                           |
+| ------------------------ | -------- | ----------------------------------------------------------------- |
+| `provider`               | required | `name` of a provider in this file.                                |
+| `provider_model_id`      | required | Native model ID used for API calls.                               |
+| `display_name`           | required | Name shown in the app and stored on messages.                     |
+| `context_window`         | `128000` | Provider context window.                                          |
+| `max_output_tokens`      | `8192`   | Output budget per response.                                       |
+| `supports_vision`        | `false`  | Allow image attachments.                                          |
+| `supports_deep_thinking` | `false`  | Show the fast/deep toggle and pass reasoning options.             |
+| `supports_tools`         | `false`  | Enable material tools for a model that supports tool definitions. |
+| `fast_thinking_effort`   | `"low"`  | `minimal`, `low`, `medium`, `high`, or `max`.                     |
+| `deep_thinking_effort`   | `"high"` | `minimal`, `low`, `medium`, `high`, or `max`.                     |
+| `enabled`                | `true`   | Include the model in the available catalogue.                     |
+| `default`                | `false`  | Exactly one enabled model must set this to `true`.                |
+| `sort_order`             | `0`      | Lower numbers appear first.                                       |
 
 `context_window` must leave at least 1280 tokens beyond `max_output_tokens`.
 

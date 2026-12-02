@@ -228,7 +228,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Resolve models on the server by database ID after sync. Never trust a client-supplied provider or model ID without checking that it is enabled.
 - Users do not choose models. New chats use the configured default; existing conversations keep their model and reject sends when it is disabled instead of silently switching providers. The server ignores any client-supplied model ID.
 - `supports_deep_thinking` is the capability gate. When it is false, the deep toggle is hidden and provider reasoning options are omitted. Fast/deep effort values are stored per model and mapped to provider-specific options in `src/lib/ai/reasoning.ts`.
-- `supports_tools` is the capability gate for course material tools. When it is false, the model receives no tools, no material prompt, and no tool context reserve. `app.material_tools_enabled` is the deployment-wide gate. Both default to `true`.
+- `supports_tools` is the capability gate for course material tools. When it is false, the model receives no tools, no material prompt, and no tool context reserve. `app.material_tools_enabled` is the deployment-wide gate. Both default to `false`; enable them explicitly in `justchat.toml`.
 - Provider API keys come from environment variables named by `api_key_env`. Never accept a key from TOML, a request body, or the client.
 - Test provider connections only from server code with a short timeout. There is no admin UI connection test.
 - A provider or model removed from the config must not break reads of existing conversations; only new sends are rejected.

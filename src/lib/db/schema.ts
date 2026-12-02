@@ -79,7 +79,7 @@ export const models = pgTable(
     maxOutputTokens: integer("max_output_tokens").notNull().default(8192),
     supportsVision: boolean("supports_vision").notNull().default(false),
     supportsDeepThinking: boolean("supports_deep_thinking").notNull().default(false),
-    supportsTools: boolean("supports_tools").notNull().default(true),
+    supportsTools: boolean("supports_tools").notNull().default(false),
     fastThinkingEffort: thinkingEffortEnum("fast_thinking_effort").notNull().default("low"),
     deepThinkingEffort: thinkingEffortEnum("deep_thinking_effort").notNull().default("high"),
     enabled: boolean("enabled").notNull().default(true),
@@ -275,7 +275,7 @@ export const appSettings = pgTable("app_settings", {
   invitesEnabled: boolean("invites_enabled").notNull().default(false),
   maxContextTokens: integer("max_context_tokens").notNull().default(32000),
   maxImagesPerMessage: integer("max_images_per_message").notNull().default(5),
-  materialToolsEnabled: boolean("material_tools_enabled").notNull().default(true),
+  materialToolsEnabled: boolean("material_tools_enabled").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

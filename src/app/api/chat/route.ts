@@ -330,9 +330,9 @@ export async function POST(request: Request) {
     const persistAssistant = async () => {
       if (saved) return;
 
-      // Keep the prior answer when a regeneration fails; the client already
-      // shows the error and the failed attempt should not become history.
-      if (previousAssistantId && finalStatus === "error") {
+      // Keep the prior answer unless a regeneration completed. A failed or
+      // stopped attempt should not replace it or become model history.
+      if (previousAssistantId && finalStatus !== "complete") {
         saved = true;
         return;
       }
@@ -394,7 +394,9 @@ export async function POST(request: Request) {
           const stoppedBy = await result.stoppedBy;
           const finalStepText = (await result.finalStep).text;
 
-          if (finishReason === "tool-calls" || stoppedBy === "stop-condition") {
+          if (request.signal.aborted) {
+            finalStatus = "stopped";
+          } else if (finishReason === "tool-calls" || stoppedBy === "stop-condition") {
             finalStatus = "error";
             const notice = fullText.trim()
               ? "\n\nThe material lookup stopped before a final answer. Please try again."

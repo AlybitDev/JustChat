@@ -79,7 +79,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                   |
 | Ops       | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                 |
 
-Course material tools are passed to the configured model, so course chats need a model that supports tool calling. Set `supports_tools = false` for a model that rejects tool definitions, or `material_tools_enabled = false` under `[app]` to disable retrieval deployment-wide.
+Material retrieval is opt-in. Set `material_tools_enabled = true` under `[app]` and `supports_tools = true` on a model that supports tool calling. Both default to `false`, so existing deployments do not send stored material to a provider until an operator enables it.
 
 ### Configuration
 

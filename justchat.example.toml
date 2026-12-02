@@ -11,7 +11,7 @@
 invites_enabled = false
 max_context_tokens = 32000
 max_images_per_message = 5
-# Let course chats list, search, and read uploaded materials.
+# Opt in to course-chat material retrieval. Default is false.
 material_tools_enabled = true
 
 [[providers]]
@@ -29,7 +29,7 @@ context_window = 400000
 max_output_tokens = 128000
 supports_vision = true
 supports_deep_thinking = true
-# Set to false if this model rejects tool definitions.
+# Enable for models that support tool definitions. Default is false.
 supports_tools = true
 fast_thinking_effort = "low"
 deep_thinking_effort = "high"

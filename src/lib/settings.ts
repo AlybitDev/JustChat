@@ -10,7 +10,7 @@ export const DEFAULT_SETTINGS = {
   invitesEnabled: false,
   maxContextTokens: 32_000,
   maxImagesPerMessage: 5,
-  materialToolsEnabled: true,
+  materialToolsEnabled: false,
 } as const;
 
 export async function getSettings(): Promise<AppSettings> {

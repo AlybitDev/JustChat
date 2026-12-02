@@ -1,5 +1,5 @@
 {
-  "id": "41d607fc-0a21-4fda-85ed-65d4a8a39ded",
+  "id": "f9c6eb90-f75e-46ea-8077-c3edbab71208",
   "prevId": "f01b8130-0c1b-4d44-baae-7307862e35f2",
   "version": "7",
   "dialect": "postgresql",
@@ -41,7 +41,7 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
-          "default": true
+          "default": false
         },
         "updated_at": {
           "name": "updated_at",
@@ -1116,7 +1116,7 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
-          "default": true
+          "default": false
         },
         "fast_thinking_effort": {
           "name": "fast_thinking_effort",
