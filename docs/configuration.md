@@ -1,0 +1,118 @@
+# Configuration
+
+JustChat reads providers, models, and app settings from `justchat.toml`. The file is synced into PostgreSQL at startup and is the only source of truth for AI access.
+
+Start from [`justchat.example.toml`](../justchat.example.toml):
+
+```bash
+cp justchat.example.toml justchat.toml
+```
+
+The default path is `./justchat.toml` in the app's working directory. Set `JUSTCHAT_CONFIG` to use another path. Restart the app after editing the file; there is no hot reload.
+
+## Secrets
+
+Provider keys belong in the environment, not in the TOML file. Each provider names the variable to read:
+
+```toml
+[[providers]]
+name = "OpenAI"
+type = "openai"
+api_key_env = "OPENAI_API_KEY"
+```
+
+Then set `OPENAI_API_KEY` in `.env` or your process manager. The key is encrypted at rest with `ENCRYPTION_KEY`, using the same AES-256-GCM path as before.
+
+- An enabled hosted provider (`openai`, `anthropic`, `google`, `openrouter`) fails startup if its variable is missing or empty.
+- `openai-compatible` providers may omit `api_key_env`; the AI SDK receives a placeholder key.
+- Never commit `justchat.toml` or `.env`. Both are ignored by Git.
+
+## App settings
+
+```toml
+[app]
+invites_enabled = false
+max_context_tokens = 32000
+max_images_per_message = 5
+```
+
+| Key                      | Default | Meaning                                                     |
+| ------------------------ | ------- | ----------------------------------------------------------- |
+| `invites_enabled`        | `false` | Allow signed-in members to create single-use invite links.  |
+| `max_context_tokens`     | `32000` | Context budget per chat before model-window limits apply.   |
+| `max_images_per_message` | `5`     | Maximum images attached to one message. Use `0` to disable. |
+
+## Providers
+
+```toml
+[[providers]]
+name = "OpenAI"
+type = "openai"
+base_url = "https://api.openai.com/v1" # optional
+api_key_env = "OPENAI_API_KEY"
+enabled = true
+```
+
+- `name` is the stable key used by models. Renaming it creates a new provider and leaves the old one disabled.
+- `type` is one of `openai`, `anthropic`, `google`, `openrouter`, or `openai-compatible`.
+- `openai-compatible` requires `base_url`.
+- Setting `enabled = false` disables the provider and requires its models to be disabled too.
+- Private and loopback base URLs require `ALLOW_PRIVATE_PROVIDER_URLS=true`.
+
+## Models
+
+```toml
+[[models]]
+provider = "OpenAI"
+provider_model_id = "gpt-5.1"
+display_name = "GPT-5.1"
+context_window = 400000
+max_output_tokens = 128000
+supports_vision = true
+supports_deep_thinking = true
+fast_thinking_effort = "low"
+deep_thinking_effort = "high"
+default = true
+```
+
+| Key                      | Default  | Meaning                                               |
+| ------------------------ | -------- | ----------------------------------------------------- |
+| `provider`               | required | `name` of a provider in this file.                    |
+| `provider_model_id`      | required | Native model ID used for API calls.                   |
+| `display_name`           | required | Name shown in the app and stored on messages.         |
+| `context_window`         | `128000` | Provider context window.                              |
+| `max_output_tokens`      | `8192`   | Output budget per response.                           |
+| `supports_vision`        | `false`  | Allow image attachments.                              |
+| `supports_deep_thinking` | `false`  | Show the fast/deep toggle and pass reasoning options. |
+| `fast_thinking_effort`   | `"low"`  | `minimal`, `low`, `medium`, `high`, or `max`.         |
+| `deep_thinking_effort`   | `"high"` | `minimal`, `low`, `medium`, `high`, or `max`.         |
+| `enabled`                | `true`   | Include the model in the available catalogue.         |
+| `default`                | `false`  | Exactly one enabled model must set this to `true`.    |
+| `sort_order`             | `0`      | Lower numbers appear first.                           |
+
+`context_window` must leave at least 1280 tokens beyond `max_output_tokens`.
+
+## What happens on sync
+
+1. The file is parsed with strict validation. Unknown keys and invalid references fail the sync.
+2. Providers and models are upserted by their stable keys.
+3. Rows missing from the file are disabled. They are not deleted, so old conversations keep their model references and snapshots.
+4. The single default model is marked as default.
+5. `[app]` values replace the stored settings.
+
+The sync runs once per process. If it fails, the error is logged with the file path and field, and AI features return a safe configuration error until the app is restarted with a valid file.
+
+## Upgrading from the admin panel
+
+The admin panel and `/api/admin` routes no longer exist. Before upgrading an existing deployment:
+
+1. Create `justchat.toml` with the same provider `name` values and model `provider_model_id` values that are in the database. Keeping these stable preserves conversation model references.
+2. Put each provider key in the environment variable named by `api_key_env`.
+3. Run migrations. Migration `0004` drops the unused `users.role`, `users.default_model_id`, and `user_role` objects.
+4. Restart the app.
+
+If you omit an existing provider or model, it is disabled rather than deleted. Chats that used it remain readable, but sending a new message returns the existing "model is no longer available" error.
+
+## Docker Compose
+
+`docker-compose.yml` mounts `./justchat.toml` read-only at `/app/justchat.toml` and passes `.env` into the container. The container refuses to start if the configuration file is missing.

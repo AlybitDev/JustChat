@@ -21,7 +21,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     const [invite] = await db.select().from(invites).where(eq(invites.id, id)).limit(1);
 
     if (!invite) throw new ApiError(404, "Invite not found");
-    if (invite.createdBy !== user.id && user.role !== "admin") {
+    if (invite.createdBy !== user.id) {
       throw new ApiError(403, "You cannot revoke this invite");
     }
 

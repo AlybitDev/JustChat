@@ -23,20 +23,8 @@ export async function requireUser(): Promise<User> {
   return user;
 }
 
-export async function requireAdmin(): Promise<User> {
-  const user = await requireUser();
-  if (user.role !== "admin") throw new ApiError(403, "Admin access required");
-  return user;
-}
-
 export async function requireUserPage(): Promise<User> {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
-  return user;
-}
-
-export async function requireAdminPage(): Promise<User> {
-  const user = await requireUserPage();
-  if (user.role !== "admin") redirect("/");
   return user;
 }

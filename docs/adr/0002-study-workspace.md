@@ -4,6 +4,8 @@
 - **Date:** 2026-12-02
 - **Deciders:** AlybitDev
 
+> **Update (2026-12-02):** Provider, model, and app settings management moved from the admin panel to `justchat.toml`. See [ADR 0004](0004-toml-configuration.md). The study decisions below still apply.
+
 ## Context
 
 JustChat's shipped MVP is a self-hosted chat workspace: Auth.js accounts, an admin-controlled provider and model catalogue, streaming chat, image attachments, and server-side persistence. The product direction is now an AI study workspace for learners. Chat remains useful, but it is no longer the product's center.

@@ -32,9 +32,11 @@ services:
       PORT: 3000
       DATABASE_URL: postgresql://justchat:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/justchat
       UPLOAD_DIR: /app/data/uploads
+      JUSTCHAT_CONFIG: /app/justchat.toml
     ports:
       - "${APP_PORT:-3000}:3000"
     volumes:
+      - ./justchat.toml:/app/justchat.toml:ro
       - uploads:/app/data/uploads
     depends_on:
       db:

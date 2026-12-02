@@ -8,7 +8,6 @@ import {
   PanelLeftClose,
   Plus,
   Search,
-  Shield,
   UserPlus,
   X,
 } from "lucide-react";
@@ -268,19 +267,6 @@ export function Sidebar({
             </Button>
           ) : null}
 
-          {user.role === "admin" ? (
-            <Button
-              asChild
-              className="text-sidebar-foreground/80 hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground w-full justify-start"
-              variant="ghost"
-            >
-              <Link href="/admin" onClick={onClose}>
-                <Shield className="size-4" />
-                Admin
-              </Link>
-            </Button>
-          ) : null}
-
           <div className="flex items-center justify-between gap-2 pt-1">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -291,7 +277,7 @@ export function Sidebar({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{user.name}</span>
                     <span className="text-sidebar-foreground/45 block truncate text-[11px]">
-                      {user.role === "admin" ? "Admin" : "Member"}
+                      {user.email}
                     </span>
                   </span>
                   <ChevronDown className="text-sidebar-foreground/40 size-4 shrink-0" />
@@ -303,14 +289,6 @@ export function Sidebar({
                   <span className="block truncate font-normal">{user.email}</span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {user.role === "admin" ? (
-                  <DropdownMenuItem asChild>
-                    <Link href="/admin" onClick={onClose}>
-                      <Shield className="size-4" />
-                      Admin settings
-                    </Link>
-                  </DropdownMenuItem>
-                ) : null}
                 <DropdownMenuItem onClick={() => signOut({ callbackUrl: "/sign-in" })}>
                   <LogOut className="size-4" />
                   Sign out

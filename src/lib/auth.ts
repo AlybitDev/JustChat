@@ -44,8 +44,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           id: user.id,
           name: user.name,
           email: user.email,
-          role: user.role,
-          defaultModelId: user.defaultModelId,
         };
       },
     }),
@@ -54,16 +52,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     jwt({ token, user }) {
       if (user) {
         token.id = user.id;
-        token.role = user.role;
-        token.defaultModelId = user.defaultModelId ?? null;
       }
       return token;
     },
     session({ session, token }) {
       if (session.user) {
         session.user.id = token.id as string;
-        session.user.role = (token.role as "admin" | "user" | undefined) ?? "user";
-        session.user.defaultModelId = (token.defaultModelId as string | null | undefined) ?? null;
       }
       return session;
     },

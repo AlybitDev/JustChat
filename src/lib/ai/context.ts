@@ -56,7 +56,7 @@ export async function buildChatContext(input: {
   if (latest.tokens > contextLimit) {
     throw new ApiError(
       400,
-      "This message is larger than the configured context limit. Shorten it or ask an admin to raise the limit.",
+      "This message is larger than the configured context limit. Shorten it or raise the limit in justchat.toml.",
     );
   }
 

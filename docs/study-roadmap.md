@@ -186,7 +186,7 @@ Each pack exposes tools through the shared interface in `src/lib/subjects/`. Do 
 
 - Revisit organizations/workspaces before team or school features.
 - Per-user and per-deployment quotas backed by `usage_events`.
-- Audit logs for admin and material actions.
+- Audit logs for material and configuration actions.
 - Rate limits for uploads, generation, and review writes.
 - Backup and restore guidance for materials and the database.
 - Playwright coverage for sign-in, course creation, material upload, generation, and review.

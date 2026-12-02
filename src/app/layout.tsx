@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     template: "%s · JustChat",
   },
   description:
-    "An open-source, self-hosted AI study workspace with admin-managed providers, models, invites, and context limits.",
+    "An open-source, self-hosted AI study workspace with TOML-configured providers, models, invites, and context limits.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

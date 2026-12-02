@@ -17,6 +17,9 @@ dist/
 .env.*
 !.env.example
 
+# Local deployment configuration (may contain environment-specific details)
+justchat.toml
+
 # Local data (uploads, sqlite experiments)
 data/
 .pnpm-store/

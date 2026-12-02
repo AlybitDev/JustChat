@@ -15,8 +15,6 @@ import {
 import { STUDY_MODES } from "@/lib/study/modes";
 import { FOLDER_SCOPES } from "@/types/study";
 
-export const userRoleEnum = pgEnum("user_role", ["admin", "user"]);
-
 export const providerTypeEnum = pgEnum("provider_type", [
   "openai",
   "anthropic",
@@ -105,10 +103,6 @@ export const users = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     passwordHash: text("password_hash").notNull(),
-    role: userRoleEnum("role").notNull().default("user"),
-    defaultModelId: uuid("default_model_id").references(() => models.id, {
-      onDelete: "set null",
-    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z, ZodError, type ZodType } from "zod";
 
+import { ConfigError } from "@/lib/config/schema";
+
 export class ApiError extends Error {
   readonly status: number;
 
@@ -64,6 +66,12 @@ export async function parseJsonBody<T>(request: Request, schema: ZodType<T>): Pr
 export function handleRouteError(error: unknown) {
   if (error instanceof ApiError) {
     return NextResponse.json({ error: error.message }, { status: error.status });
+  }
+  if (error instanceof ConfigError) {
+    return NextResponse.json(
+      { error: "The deployment configuration is invalid. Check the server logs." },
+      { status: 500 },
+    );
   }
   if (error instanceof ZodError) {
     return NextResponse.json(

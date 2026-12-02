@@ -19,7 +19,7 @@ export default async function ConversationPage({ params }: PageProps) {
   const conversation = await getConversation(user.id, id);
   if (!conversation) notFound();
 
-  const [data, messageData] = await Promise.all([loadChatData(user), toChatMessages(id)]);
+  const [data, messageData] = await Promise.all([loadChatData(), toChatMessages(id)]);
 
   return (
     <ChatView
