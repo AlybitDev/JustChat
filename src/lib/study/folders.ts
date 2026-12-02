@@ -1,10 +1,10 @@
 import "server-only";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { folders, type Folder } from "@/lib/db/schema";
-import type { FolderScope, FolderSummary } from "@/types/study";
+import { conversations, courses, folders, type Folder } from "@/lib/db/schema";
+import type { FolderCounts, FolderScope, FolderSummary } from "@/types/study";
 
 export function toFolderSummary(folder: Folder): FolderSummary {
   return {
@@ -26,10 +26,38 @@ export async function listFolders(userId: string, scope?: FolderScope): Promise<
         ? and(eq(folders.userId, userId), eq(folders.scope, scope))
         : eq(folders.userId, userId),
     )
-    .orderBy(desc(folders.updatedAt))
-    .limit(100);
+    .orderBy(desc(folders.updatedAt));
 
   return rows.map(toFolderSummary);
+}
+
+export async function countFolderItems(userId: string): Promise<FolderCounts> {
+  const db = getDb();
+  const [courseRows, chatRows] = await Promise.all([
+    db
+      .select({ folderId: courses.folderId, total: count() })
+      .from(courses)
+      .where(eq(courses.userId, userId))
+      .groupBy(courses.folderId),
+    db
+      .select({ folderId: conversations.folderId, total: count() })
+      .from(conversations)
+      .where(eq(conversations.userId, userId))
+      .groupBy(conversations.folderId),
+  ]);
+
+  const toRecord = (rows: Array<{ folderId: string | null; total: number | string }>) => {
+    const record: Record<string, number> = {};
+    for (const row of rows) {
+      if (row.folderId) record[row.folderId] = Number(row.total);
+    }
+    return record;
+  };
+
+  return {
+    courses: toRecord(courseRows),
+    chats: toRecord(chatRows),
+  };
 }
 
 export async function getFolder(userId: string, folderId: string): Promise<Folder | null> {

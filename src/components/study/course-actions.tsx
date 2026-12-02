@@ -2,7 +2,7 @@
 
 import { FolderInput, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { MoveToFolderDialog } from "@/components/study/move-to-folder-dialog";
@@ -40,6 +40,7 @@ export function CourseActions({
   const [description, setDescription] = useState(course.description);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const actionsButtonRef = useRef<HTMLButtonElement>(null);
   const courseFolders = folders.filter((folder) => folder.scope === "course");
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -110,7 +111,12 @@ export function CourseActions({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button aria-label={`Actions for ${course.name}`} size="icon" variant="ghost">
+          <Button
+            aria-label={`Actions for ${course.name}`}
+            ref={actionsButtonRef}
+            size="icon"
+            variant="ghost"
+          >
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
@@ -190,6 +196,7 @@ export function CourseActions({
         onMove={move}
         onOpenChange={setMoveOpen}
         open={moveOpen}
+        returnFocusTo={actionsButtonRef}
         title={`Move “${course.name}”`}
       />
     </>

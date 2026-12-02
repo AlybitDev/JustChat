@@ -3,7 +3,7 @@
 import { FolderInput, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { MoveToFolderDialog } from "@/components/study/move-to-folder-dialog";
@@ -43,6 +43,7 @@ export function ConversationItem({
   const [moveOpen, setMoveOpen] = useState(false);
   const [title, setTitle] = useState(conversation.title);
   const [busy, setBusy] = useState(false);
+  const actionsButtonRef = useRef<HTMLButtonElement>(null);
   const chatFolders = folders.filter((folder) => folder.scope === "chat");
 
   async function rename(event: React.FormEvent<HTMLFormElement>) {
@@ -129,6 +130,7 @@ export function ConversationItem({
           <Button
             aria-label={`Actions for ${conversation.title}`}
             className="mr-1 size-7 shrink-0 opacity-0 transition group-hover:opacity-100 data-[state=open]:opacity-100"
+            ref={actionsButtonRef}
             size="icon"
             variant="ghost"
           >
@@ -190,6 +192,7 @@ export function ConversationItem({
         onMove={move}
         onOpenChange={setMoveOpen}
         open={moveOpen}
+        returnFocusTo={actionsButtonRef}
         title={`Move “${conversation.title}”`}
       />
     </div>
