@@ -36,7 +36,11 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
-import { mergeUnpersistedReplies, type UnpersistedReply } from "@/lib/chat/reconcile";
+import {
+  mergeUnpersistedReplies,
+  sentMessageIsPersisted,
+  type UnpersistedReply,
+} from "@/lib/chat/reconcile";
 import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
 import { STUDY_MODE_META, type StudyMode } from "@/lib/study/modes";
 import { conversationMessagesResponseSchema, pendingUploadsResponseSchema } from "@/lib/validators";
@@ -63,7 +67,7 @@ type ChatViewProps = {
 
 type PendingAttachment = AttachmentMeta;
 
-const SNAPSHOT_TIMEOUT_MS = 15_000;
+const SNAPSHOT_TIMEOUT_MS = 8_000;
 
 function decodeHeader(value: string | null) {
   if (!value) return "";
@@ -387,23 +391,31 @@ export function ChatView({
   }
 
   async function syncConversationMessages(id: string): Promise<ChatMessage[] | null> {
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), SNAPSHOT_TIMEOUT_MS);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), SNAPSHOT_TIMEOUT_MS);
 
-    try {
-      const response = await fetch(`/api/conversations/${id}`, { signal: controller.signal });
-      if (!response.ok) return null;
-      const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
-      if (!parsed.success) return null;
-      const messages = parsed.data.messages.map((message) => ({ ...message, persisted: true }));
-      setMessages(messages);
-      return messages;
-    } catch {
-      // Keep the optimistic view if the sync request fails or times out.
-      return null;
-    } finally {
-      window.clearTimeout(timeout);
+      try {
+        const response = await fetch(`/api/conversations/${id}`, { signal: controller.signal });
+        if (!response.ok) return null;
+        const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
+        if (!parsed.success) return null;
+        const messages = parsed.data.messages.map((message) => ({ ...message, persisted: true }));
+        setMessages(messages);
+        return messages;
+      } catch {
+        if (attempt === 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, 500));
+          continue;
+        }
+        // Keep the optimistic view if both sync attempts fail or time out.
+        return null;
+      } finally {
+        window.clearTimeout(timeout);
+      }
     }
+
+    return null;
   }
 
   async function send(options?: { regenerate?: boolean }) {
@@ -586,9 +598,36 @@ export function ChatView({
     } catch (sendError) {
       if (controller.signal.aborted) {
         if (!responseStarted) {
-          setMessages(previousMessages);
-          setInput((current) => (current === "" ? sentInput : current));
-          setAttachments(sentAttachments);
+          let reconciled: ChatMessage[] | null = null;
+          if (conversationId) {
+            setIsSyncing(true);
+            reconciled = await syncConversationMessages(conversationId);
+            setIsSyncing(false);
+          }
+
+          if (reconciled) {
+            const accepted = sentMessageIsPersisted(reconciled, content, sentAttachments);
+            if (!accepted) {
+              if (regenerate) {
+                setMessages(reconciled);
+              } else {
+                setMessages(previousMessages);
+                setInput((current) => (current === "" ? sentInput : current));
+                setAttachments(sentAttachments);
+              }
+            }
+          } else if (regenerate) {
+            setMessages(previousMessages);
+          } else {
+            // The server may have accepted the message but the snapshot is
+            // unavailable. Keep the optimistic prompt visible rather than
+            // inviting a duplicate send; leave any new draft intact.
+            setMessages((current) =>
+              current.map((message) =>
+                message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
+              ),
+            );
+          }
         } else {
           setMessages((current) =>
             current.map((message) =>

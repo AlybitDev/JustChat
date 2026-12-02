@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeUnpersistedReplies } from "./reconcile";
+import { mergeUnpersistedReplies, sentMessageIsPersisted } from "./reconcile";
 import type { ChatMessage } from "@/types/chat";
 
 function message(
@@ -23,6 +23,32 @@ function message(
     attachments: [],
   };
 }
+
+describe("sentMessageIsPersisted", () => {
+  it("matches the latest user message by text", () => {
+    const messages = [message("user-1", "user"), message("assistant-1"), message("user-2", "user")];
+    messages[2] = { ...messages[2]!, text: "hello" };
+
+    expect(sentMessageIsPersisted(messages, "hello", [])).toBe(true);
+    expect(sentMessageIsPersisted(messages, "goodbye", [])).toBe(false);
+  });
+
+  it("matches attachments by ID", () => {
+    const attachment = {
+      id: "attachment-1",
+      filename: "diagram.png",
+      mimeType: "image/png",
+      sizeBytes: 10,
+    };
+    const user = message("user-1", "user");
+    user.text = "";
+    user.attachments = [attachment];
+
+    expect(sentMessageIsPersisted([user], "", [attachment])).toBe(true);
+    expect(sentMessageIsPersisted([user], "", [{ ...attachment, id: "attachment-2" }])).toBe(false);
+    expect(sentMessageIsPersisted([user], "", [])).toBe(false);
+  });
+});
 
 describe("mergeUnpersistedReplies", () => {
   it("keeps the synced messages when there are no unresolved replies", () => {

@@ -1,4 +1,4 @@
-import type { ChatMessage } from "@/types/chat";
+import type { AttachmentMeta, ChatMessage } from "@/types/chat";
 
 export type UnpersistedReply = {
   reply: ChatMessage;
@@ -11,6 +11,22 @@ export type UnpersistedReply = {
  * contain their assistant IDs. Replies are inserted after the user message they
  * answered, or appended when that anchor is unavailable.
  */
+/** Check whether the latest persisted user message matches a send attempt. */
+export function sentMessageIsPersisted(
+  messages: ChatMessage[],
+  content: string,
+  attachments: AttachmentMeta[],
+): boolean {
+  const lastUser = [...messages].reverse().find((message) => message.role === "user");
+  if (!lastUser || lastUser.text !== content) return false;
+
+  const persistedIds = new Set(lastUser.attachments.map((attachment) => attachment.id));
+  return (
+    attachments.length === lastUser.attachments.length &&
+    attachments.every((attachment) => persistedIds.has(attachment.id))
+  );
+}
+
 export function mergeUnpersistedReplies(
   syncedMessages: ChatMessage[],
   unresolvedReplies: UnpersistedReply[],
