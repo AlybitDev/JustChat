@@ -1,0 +1,177 @@
+# Study workspace roadmap
+
+This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phases. It is a plan, not a claim: unchecked items are not implemented. Update it when a phase lands.
+
+## Principles
+
+- **One loop first:** course -> material -> study set -> review -> progress. Do not start a later phase before the core loop works end to end.
+- **Math first:** mathematics is the first subject because formulas are renderable, graphs are valuable, and correctness is checkable.
+- **Grounded:** answers and generated cards must come from the learner's material and cite it.
+- **Deterministic where possible:** plots, unit conversions, equation checks, and card schemas are verified by code, not trusted from model text.
+- **Small PRs:** every slice below should be reviewable on its own and keep the chat foundation working.
+
+## Phase 0 — Decisions
+
+- [x] Record the study direction in ADR 0002.
+- [x] Choose a math-first vertical slice.
+- [x] Require PDF/text grounding in the first study release.
+- [x] Keep user ownership for the study MVP; defer organizations/workspaces.
+- [ ] Confirm the KaTeX and PDF-extraction dependencies before Phase 1 and Phase 2.
+- [ ] Add the `usage_events` ledger in the same PR as the first generation endpoint.
+
+## Phase 1 — Study shell and math rendering
+
+**Goal:** a course-shaped app with readable math, without changing chat behavior.
+
+### Deliverables
+
+- KaTeX rendering for inline and block math in the markdown renderer.
+- A sanitizer schema that allows KaTeX output but still blocks raw HTML.
+- `courses` table with owner, name, description, and timestamps.
+- Nullable `conversations.course_id` and a `conversations.mode` enum (`tutor`, `explain`, `quiz`, `summarize`).
+- Dashboard at `/` with recent courses and recent chats.
+- New-chat entry at `/new`, so the dashboard can own `/` without a route conflict.
+- Course page with rename, delete, and course-scoped conversation creation.
+- Sidebar grouped as courses first, recent chats second.
+- Mode-specific system prompts that still obey the "no invented abilities" rule.
+
+### Acceptance criteria
+
+- Existing conversations, messages, and attachments still load after the migration.
+- Guests redirect to `/sign-in`; members see the dashboard.
+- Inline and block math render correctly in light and dark themes.
+- Course ownership is checked on every read and write.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass.
+
+### PR slices
+
+1. `feat(math): render KaTeX in markdown`
+2. `feat(study): add courses and course-scoped conversations`
+3. `feat(study): add the study dashboard and course pages`
+4. `feat(study): add conversation study modes`
+
+## Phase 2 — Grounded core loop
+
+**Goal:** upload material, generate a study set, and review it.
+
+### Deliverables
+
+- `materials` table, private PDF/text storage, and page-aware extraction.
+- Upload limits for file type, size, and page count; reject scanned PDFs with no text layer.
+- `study_sets`, `cards`, `card_reviews`, `quiz_attempts`, and `usage_events` tables.
+- Generation route using `generateObject` with Zod schemas for flashcards and quizzes.
+- Card deduplication and per-set, per-user, per-day, and per-deployment caps.
+- Review UI with reveal, again/hard/good/easy ratings, and a due count.
+- Quiz mode with saved attempts and a score.
+- Tutor answers that cite material pages when the selected material is in context.
+
+### Acceptance criteria
+
+- A learner can upload a PDF under the cap, generate a 20-card set, and review it.
+- Oversized files, unsupported types, and scanned PDFs fail with safe messages.
+- Malformed model output is rejected and never saved.
+- Material, study-set, card, and attempt ownership is enforced server-side.
+- Generation caps (per set, per user, per day, and per deployment) are enforced before the provider call.
+- Tests cover extraction, schemas, deduplication, ownership, and cap enforcement.
+
+### PR slices
+
+1. `feat(materials): add private PDF/text upload and extraction`
+2. `feat(study): add flashcard generation, persistence, and usage accounting`
+3. `feat(study): add the flashcard review UI`
+4. `feat(study): add quiz generation and attempts`
+5. `feat(study): cite material pages in tutor answers`
+
+## Phase 3 — Math toolkit
+
+**Goal:** make JustChat genuinely useful for math practice, not just math text.
+
+### Deliverables
+
+- A restricted expression parser with input, range, and sample limits.
+- A `plot_function` tool that returns a plot specification, not an image.
+- A plot renderer for `y = f(x)`, parametric, polar, and scatter plots.
+- Plot cards in chat that re-render with the theme and can be expanded.
+- Numeric checks for equations and solutions, with a visible verified/unverified state.
+- Unit conversion and significant-figure helpers.
+- Step-by-step explanations that separate model reasoning from verified steps.
+
+### Acceptance criteria
+
+- The model cannot execute arbitrary code or choose unbounded sample counts.
+- Invalid expressions return a safe error instead of crashing the stream.
+- A plot spec can be stored, reloaded, and re-rendered without the original model response.
+- Verified results are visually distinct from unverified reasoning.
+- Unit tests cover parsing, limits, sampling, and error cases.
+
+### PR slices
+
+1. `feat(math): add the safe expression evaluator`
+2. `feat(math): add function plots and plot specs`
+3. `feat(math): add numeric equation checks`
+4. `feat(math): add unit conversion helpers`
+
+## Phase 4 — Retrieval and citations
+
+**Goal:** study from a library, not one document at a time.
+
+- Chunk extracted material with page and section metadata.
+- Add Postgres full-text search over chunks; do not add embeddings or pgvector until retrieval quality is measured.
+- Retrieve the most relevant chunks for a question and cite them.
+- Show citations in tutor answers and generated cards.
+- Keep the single-document in-context path as a fallback for small materials.
+
+## Phase 5 — Scheduling and progress
+
+**Goal:** turn review into a habit.
+
+- A pure, unit-tested spaced-repetition scheduler (start with SM-2; evaluate FSRS later).
+- Due queue, streaks, and review history.
+- Mastery estimates per topic and weak-topic surfacing.
+- A study plan generated from an exam date and available study time.
+- Dashboard cards for due reviews, streak, and weak topics.
+
+## Phase 6 — Subject packs
+
+**Goal:** extend beyond math without branching the app.
+
+- **Physics:** units and dimensional analysis, vectors, kinematics graphs.
+- **Chemistry:** equation balancing, molar mass, molecule rendering from SMILES.
+- **Biology:** labeled diagrams and image annotation.
+- **Languages:** conjugation drills, listening exercises, and vocabulary review using the same scheduler.
+
+Each pack exposes tools through the shared interface in `src/lib/subjects/`. Do not fork the chat route per subject.
+
+## Phase 7 — Team and deployment hardening
+
+**Goal:** make the study workspace safe for shared deployments.
+
+- Revisit organizations/workspaces before team or school features.
+- Per-user and per-deployment quotas backed by `usage_events`.
+- Audit logs for admin and material actions.
+- Rate limits for uploads, generation, and review writes.
+- Backup and restore guidance for materials and the database.
+- Playwright coverage for sign-in, course creation, material upload, generation, and review.
+
+## Data model plan
+
+| Table           | Purpose                   | Key rules                                                         |
+| --------------- | ------------------------- | ----------------------------------------------------------------- |
+| `courses`       | Study containers          | Owner `user_id`; name; description; timestamps                    |
+| `materials`     | Uploaded source documents | Owner; course FK; private storage key; extracted text; status     |
+| `study_sets`    | Generated flashcard/quiz  | Course FK; material FK; kind; model snapshot; created by          |
+| `cards`         | Flashcard content         | Study-set FK; front; back; topic; stable order                    |
+| `card_reviews`  | Review history            | Card FK; user FK; rating; reviewed-at; due-at; interval; ease     |
+| `quiz_attempts` | Quiz results              | Study-set FK; user FK; score; answers JSONB validated with Zod    |
+| `usage_events`  | Generation accounting     | User; kind; model; input/output tokens; estimated cost; timestamp |
+
+All study tables are additive. Keep `conversations.course_id` nullable so existing chats remain valid. Do not store generated cards inside `messages.parts`; they need their own review state.
+
+## Out of scope for the first study release
+
+- OCR, handwriting recognition, and scanned PDFs.
+- Embeddings, pgvector, and retrieval over large libraries.
+- Symbolic calculus, proof checking, and a full CAS.
+- Live collaboration, shared decks, and classroom management.
+- LMS integrations, mobile apps, and public sharing.
+- Image generation and autonomous agents.
