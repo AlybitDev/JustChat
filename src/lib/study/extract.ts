@@ -113,11 +113,15 @@ export function sanitizeMaterialFilename(name: string, mimeType: MaterialMimeTyp
     ?.replace(/[\u0000-\u001f\u007f]/g, "")
     .trim();
 
-  return base ? base.slice(0, 255) : fallback;
+  if (!base || base === "." || base === "..") return fallback;
+  return base.slice(0, 255);
 }
 
 export function validateMaterialPages(pages: string[], mimeType: MaterialMimeType) {
-  if (pages.length === 0 || pages.length > MAX_MATERIAL_PAGES) {
+  if (pages.length === 0) {
+    throw new MaterialExtractionError("The file has no pages.");
+  }
+  if (pages.length > MAX_MATERIAL_PAGES) {
     throw new MaterialExtractionError(
       `Materials can have at most ${MAX_MATERIAL_PAGES} pages. Split the file and upload the parts separately.`,
     );

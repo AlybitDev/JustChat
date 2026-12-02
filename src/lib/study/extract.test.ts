@@ -82,6 +82,7 @@ describe("material filenames", () => {
   it("falls back to a safe name", () => {
     expect(sanitizeMaterialFilename("", "application/pdf")).toBe("material.pdf");
     expect(sanitizeMaterialFilename("   ", "text/plain")).toBe("material.txt");
+    expect(sanitizeMaterialFilename("..", "application/pdf")).toBe("material.pdf");
   });
 });
 

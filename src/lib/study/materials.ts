@@ -42,17 +42,6 @@ export async function listCourseMaterials(
   return rows.map(toMaterialSummary);
 }
 
-export async function getMaterial(userId: string, materialId: string): Promise<Material | null> {
-  const db = getDb();
-  const [material] = await db
-    .select()
-    .from(materials)
-    .where(and(eq(materials.id, materialId), eq(materials.userId, userId)))
-    .limit(1);
-
-  return material ?? null;
-}
-
 export async function createMaterial(input: {
   userId: string;
   courseId: string;
