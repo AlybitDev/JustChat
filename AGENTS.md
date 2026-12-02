@@ -57,7 +57,7 @@ JustChat is an open-source, self-hostable AI study workspace in development. The
 - AI-generated flashcard and quiz sets validated with Zod before saving.
 - Flashcard review with again/hard/good/easy ratings and due dates.
 - Math rendering with KaTeX and deterministic 2D function plots.
-- Admin caps for material size, cards per set, and generations per user per day.
+- Admin caps for material size, cards per set, generations per user per day, and a deployment-wide generation budget.
 
 Do not start retrieval, scheduling, or subject-pack work before the core loop ships. The detailed phase order is in `docs/study-roadmap.md`.
 

@@ -60,7 +60,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - Upload limits for file type, size, and page count; reject scanned PDFs with no text layer.
 - `study_sets`, `cards`, `card_reviews`, `quiz_attempts`, and `usage_events` tables.
 - Generation route using `generateObject` with Zod schemas for flashcards and quizzes.
-- Card deduplication and per-set, per-user, and per-day caps.
+- Card deduplication and per-set, per-user, per-day, and per-deployment caps.
 - Review UI with reveal, again/hard/good/easy ratings, and a due count.
 - Quiz mode with saved attempts and a score.
 - Tutor answers that cite material pages when the selected material is in context.
@@ -71,17 +71,16 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - Oversized files, unsupported types, and scanned PDFs fail with safe messages.
 - Malformed model output is rejected and never saved.
 - Material, study-set, card, and attempt ownership is enforced server-side.
-- Generation caps are enforced before the provider call.
+- Generation caps (per set, per user, per day, and per deployment) are enforced before the provider call.
 - Tests cover extraction, schemas, deduplication, ownership, and cap enforcement.
 
 ### PR slices
 
 1. `feat(materials): add private PDF/text upload and extraction`
-2. `feat(study): add flashcard generation and persistence`
+2. `feat(study): add flashcard generation, persistence, and usage accounting`
 3. `feat(study): add the flashcard review UI`
 4. `feat(study): add quiz generation and attempts`
 5. `feat(study): cite material pages in tutor answers`
-6. `feat(usage): record study generation usage`
 
 ## Phase 3 — Math toolkit
 
