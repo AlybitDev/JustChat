@@ -246,7 +246,7 @@ Dockerfile                production image (Next.js server + migrations)
 ### Phase 4 — Hardening and self-hosting
 
 - [x] Unit tests for crypto, invites, tokens, and security helpers
-- [ ] GitHub Actions CI for lint, typecheck, tests, and build (workflow prepared; needs `workflow` scope)
+- [x] GitHub Actions CI for lint, typecheck, tests, and build
 - [ ] Rate limiting for auth, invites, uploads, and chat
 - [ ] Encryption-key rotation script
 - [ ] Backup and restore guide
