@@ -58,7 +58,7 @@ Record token usage and generation counts in a `usage_events` ledger when study g
 
 ### 6. Naming and licensing
 
-Keep the JustChat name for now. A rename is a separate product and repository decision; do not mix it with study features. The project remains MIT licensed.
+Keep the JustChat name for now. A rename is a separate product and repository decision; do not mix it with study features. Licensing is recorded in ADR 0003: AGPL-3.0-only with a CLA.
 
 ### 7. Delivery order
 
