@@ -5,8 +5,8 @@ export function pickAssignedModelId(input: {
 }): string | null {
   const { availableModelIds, conversationModelId, defaultModelId } = input;
 
-  if (conversationModelId && availableModelIds.includes(conversationModelId)) {
-    return conversationModelId;
+  if (conversationModelId) {
+    return availableModelIds.includes(conversationModelId) ? conversationModelId : null;
   }
 
   return defaultModelId;

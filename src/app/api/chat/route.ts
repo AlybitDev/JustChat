@@ -55,7 +55,12 @@ export async function POST(request: Request) {
       defaultModelId,
     });
     if (!assignedModelId) {
-      throw new ApiError(400, "No model is available. Ask an admin to add one.");
+      throw new ApiError(
+        400,
+        conversation
+          ? "This conversation's model is no longer available. Start a new chat or ask an admin to re-enable it."
+          : "No model is available. Ask an admin to add one.",
+      );
     }
 
     const resolved = await resolveModel(assignedModelId);

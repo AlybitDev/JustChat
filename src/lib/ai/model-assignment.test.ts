@@ -13,14 +13,14 @@ describe("pickAssignedModelId", () => {
     ).toBe("model-b");
   });
 
-  it("falls back to the default when the conversation model is unavailable", () => {
+  it("returns null when the conversation model is unavailable", () => {
     expect(
       pickAssignedModelId({
         availableModelIds: ["model-a"],
         conversationModelId: "model-b",
         defaultModelId: "model-a",
       }),
-    ).toBe("model-a");
+    ).toBeNull();
   });
 
   it("falls back to the default for a new conversation", () => {

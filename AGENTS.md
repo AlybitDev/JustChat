@@ -174,7 +174,7 @@ Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter 
 - Store the provider's native model ID separately from the display name. Never use a display name to call an API.
 - Model resolution order: user's `default_model_id`, then the global default model, then the first enabled model. If none exist, show a clear "no model configured" state.
 - Resolve models on the server by database ID. Never trust a client-supplied provider or model ID without loading it from the database and checking that it is enabled.
-- Users do not choose models. New chats use the resolved default, existing conversations keep their model while it stays enabled, and the server ignores any client-supplied model ID. Conversations keep a model snapshot so history remains readable if a model is later disabled or deleted.
+- Users do not choose models. New chats use the resolved default; existing conversations keep their model and reject sends when it is disabled instead of silently switching providers. The server ignores any client-supplied model ID. Conversations keep a model snapshot so history remains readable if a model is later disabled or deleted.
 - `supports_deep_thinking` is the capability gate. When it is false, the deep toggle is hidden and provider reasoning options are omitted. Fast/deep effort values are stored per model and mapped to provider-specific options in `src/lib/ai/reasoning.ts`.
 - The admin can set a global default model and override it per user. The effective default falls back to the first enabled model.
 - Provider API keys are write-only from the UI's perspective. On edit, an empty key field means "keep the existing key".

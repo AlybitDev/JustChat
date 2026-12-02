@@ -230,7 +230,8 @@ export function ChatView({
   const abortRef = useRef<AbortController | null>(null);
   const attachmentsTouchedRef = useRef(false);
 
-  const selectedModel = models.find((model) => model.id === selectedModelId) ?? models[0];
+  const selectedModel = models.find((model) => model.id === selectedModelId);
+  const modelUnavailable = Boolean(selectedModelId) && !selectedModel;
   const contextLimit = selectedModel
     ? getContextLimit({
         maxContextTokens: settings.maxContextTokens,
@@ -631,7 +632,13 @@ export function ChatView({
 
       <div className="bg-background shrink-0 px-4 pt-2 pb-4 sm:px-6">
         <div className="mx-auto w-full max-w-3xl">
-          {models.length === 0 ? (
+          {modelUnavailable ? (
+            <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              This conversation&apos;s model is no longer available. Start a new chat or ask an
+              admin to re-enable it.
+            </div>
+          ) : models.length === 0 ? (
             <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               No models are available. Ask an admin to add a provider and enable a model.
@@ -686,7 +693,9 @@ export function ChatView({
               placeholder={
                 selectedModel
                   ? "How can I help you today?"
-                  : "Add a model in the admin panel to start chatting"
+                  : modelUnavailable
+                    ? "This conversation's model is unavailable"
+                    : "Add a model in the admin panel to start chatting"
               }
               ref={textareaRef}
               rows={1}
