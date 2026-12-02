@@ -587,7 +587,7 @@ export function ChatView({
       if (controller.signal.aborted) {
         if (!responseStarted) {
           setMessages(previousMessages);
-          setInput(sentInput);
+          setInput((current) => (current === "" ? sentInput : current));
           setAttachments(sentAttachments);
         } else {
           setMessages((current) =>
@@ -604,7 +604,7 @@ export function ChatView({
         setError(message);
         if (!responseStarted) {
           setMessages(previousMessages);
-          setInput(sentInput);
+          setInput((current) => (current === "" ? sentInput : current));
           setAttachments(sentAttachments);
         } else {
           setMessages((current) =>
