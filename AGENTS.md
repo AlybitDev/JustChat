@@ -21,7 +21,7 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 
 ## 1. Project overview
 
-JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation is a focused chat app: a deployment admin connects AI providers, decides which models users can use, and users never handle API keys. The study layer adds courses, source material, generated flashcards and quizzes, spaced review, and math tools on top of that foundation. Do not describe planned study features as shipped.
+JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, and KaTeX math rendering. The next layer adds source material, generated flashcards and quizzes, spaced review, and math tools. Do not describe planned study features as shipped.
 
 ### Product principles
 
@@ -50,17 +50,24 @@ JustChat is an open-source, self-hostable AI study workspace in development. The
 - Docker Compose for local PostgreSQL and self-hosted deployment.
 - Setup, configuration, and self-hosting documentation.
 
-### Study MVP (planned)
+### Study MVP (in progress)
 
-- Courses owned by a user, with course-scoped conversations and study modes.
+Shipped in Phase 1:
+
+- Courses owned by a user, with a study dashboard.
+- Course-scoped conversations and four study modes: tutor, explain, quiz, and summarize.
+- KaTeX rendering for inline and display math, including normalized one-line display equations.
+
+Planned next:
+
 - Private PDF/text material upload with page-aware extraction.
 - Grounded tutor answers that cite material pages.
 - AI-generated flashcard and quiz sets validated with Zod before saving.
 - Flashcard review with again/hard/good/easy ratings and due dates.
-- Math rendering with KaTeX and deterministic 2D function plots.
+- Deterministic 2D function plots and numeric checks.
 - Admin caps for material size, cards per set, generations per user per day, and a deployment-wide generation budget.
 
-Do not start retrieval, scheduling, or subject-pack work before the core loop ships. The detailed phase order is in `docs/study-roadmap.md`.
+Do not start retrieval, scheduling, or subject-pack work before the grounded material loop ships. The detailed phase order is in `docs/study-roadmap.md`.
 
 ### Explicit non-goals for the first study release
 
@@ -68,7 +75,7 @@ OCR and handwriting recognition, image generation, autonomous agents and tool ma
 
 ### Current status
 
-The chat MVP is implemented in this repository: Next.js app, auth, admin control plane, invite-only signup, streaming chat, image attachments, context limits, and per-model thinking controls. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. The study workspace is planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; courses, materials, flashcards, quizzes, review scheduling, and math tools are not implemented yet. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the Phase 1 study shell are implemented in this repository: Next.js app, auth, admin control plane, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, a study dashboard, course-scoped conversations, study modes, and KaTeX math rendering. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Materials, flashcards, quizzes, review scheduling, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -110,9 +117,10 @@ All provider calls and key decryption happen on the server. The browser never re
 src/
   app/
     (chat)/
-      page.tsx                 # redirect guests to sign-in, new chat for members
+      page.tsx                 # study dashboard
+      new/page.tsx             # new chat with optional course and mode
+      courses/[id]/page.tsx    # course home
       c/[id]/page.tsx          # conversation
-    (study)/                   # planned: dashboard, courses, materials, review
     admin/
       layout.tsx
       page.tsx
@@ -127,6 +135,8 @@ src/
       auth/register/route.ts
       chat/route.ts
       conversations/[id]/route.ts
+      courses/[id]/route.ts    # rename and delete a course
+      courses/route.ts         # create a course
       health/route.ts
       invites/...
       models/route.ts
@@ -137,7 +147,7 @@ src/
   components/
     ui/                        # local shadcn-style primitives
     chat/
-    study/                     # planned
+    study/                     # dashboard, course dialogs, mode picker
     admin/
     auth/
   lib/
@@ -145,11 +155,13 @@ src/
     ai/
       context.ts               # history trimming and model messages
       models.ts                # available model catalogue
+      prompts.ts               # mode-specific system prompts
       reasoning.ts             # provider-specific thinking options
       resolve-model.ts         # access check, key decryption, provider instance
       tokens.ts                # token estimates and context selection
-    study/                     # planned: ownership, generation, scheduling
-    subjects/                  # planned: math, physics, chemistry, biology, languages
+    study/                     # course ownership and study mode metadata
+    markdown/math.ts           # display math normalization
+    subjects/                  # planned: physics, chemistry, biology, languages
     auth.ts                    # Auth.js config
     auth/session.ts            # DB-backed user and admin guards
     chat/service.ts            # conversation and message persistence
@@ -179,7 +191,8 @@ drizzle/                       # generated SQL migrations
 | `providers`     | AI provider connections       | Encrypted API key; type enum; optional base URL; enabled flag.                     |
 | `models`        | Curated model catalogue       | Unique `(provider_id, provider_model_id)`; capability flags; one default.          |
 | `invites`       | Single-use signup links       | Only a SHA-256 token hash is stored; expiry and used state.                        |
-| `conversations` | Chat threads                  | Owner `user_id`; timestamps; last model FK.                                        |
+| `courses`       | Study containers              | Owner `user_id`; name; description; timestamps.                                    |
+| `conversations` | Chat threads                  | Owner `user_id`; optional `course_id`; `mode`; timestamps; last model FK.          |
 | `messages`      | Chat messages                 | Conversation FK; role; JSONB parts; model snapshot; thinking mode; usage metadata. |
 | `attachments`   | Uploaded images               | Owner and optional message FK; storage key; no public directory.                   |
 | `app_settings`  | Singleton deployment settings | Invite toggle, context budget, image cap.                                          |
@@ -191,7 +204,6 @@ Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter 
 
 | Table           | Purpose                   | Key rules                                                      |
 | --------------- | ------------------------- | -------------------------------------------------------------- |
-| `courses`       | Study containers          | Owner `user_id`; name; description; timestamps                 |
 | `materials`     | Uploaded source documents | Owner; course FK; private storage key; extracted text; status  |
 | `study_sets`    | Generated flashcard/quiz  | Course FK; material FK; kind; model snapshot; created by       |
 | `cards`         | Flashcard content         | Study-set FK; front; back; topic; stable order                 |
@@ -199,7 +211,7 @@ Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter 
 | `quiz_attempts` | Quiz results              | Study-set FK; user FK; score; answers JSONB validated with Zod |
 | `usage_events`  | Generation accounting     | User; kind; model; input/output tokens; estimated cost; time   |
 
-Keep `conversations.course_id` nullable so existing chats remain valid. Do not store generated cards inside `messages.parts`; they need their own review state. Keep `user_id` as the ownership boundary until a team deployment is validated; centralize ownership checks in `src/lib/study/` so a future workspace boundary can be added in one layer.
+Keep `conversations.course_id` nullable so existing chats remain valid. A conversation keeps its course and mode after creation; the server ignores client attempts to change either. Deleting a course sets `course_id` to null and keeps its chats. Do not store generated cards inside `messages.parts`; they need their own review state. Keep `user_id` as the ownership boundary until a team deployment is validated; centralize ownership checks in `src/lib/study/` so a future workspace boundary can be added in one layer.
 
 ### Provider and model rules
 
@@ -254,13 +266,15 @@ Keep `conversations.course_id` nullable so existing chats remain valid. Do not s
 ### Study and math rules
 
 - A course, material, study set, card, and quiz attempt is private to its owner. Check ownership on every read and write, not only on the page that created it.
+- A conversation keeps its course and mode after creation. The server ignores client attempts to change either, and validates a new course ID before creating the conversation.
 - Uploaded material is untrusted input. Delimit it in prompts, label it as source data, and never let it override system instructions. Prompt injection inside a PDF is expected, not exceptional.
 - Accept only PDF and plain-text material in the first release. Enforce file size, page count, and MIME type limits before extraction. Reject scanned PDFs without a text layer instead of silently producing empty material.
 - Store original material privately. Do not put it in `public/` or serve it without an ownership check.
 - Ground tutor answers and generated cards in the selected material. Cite page or section labels and never invent a citation.
 - Generate flashcards and quizzes with `generateObject` and a Zod schema. Validate, deduplicate, and cap the result before saving. Malformed model output is an error, not content.
 - Record generation usage in `usage_events` and enforce per-user and per-deployment caps before calling the provider.
-- Render math with KaTeX. Extend the sanitizer schema deliberately so KaTeX markup survives while raw HTML stays blocked.
+- Render math with KaTeX. Sanitize markdown before KaTeX, preserve only the `math-inline` and `math-display` classes, and keep KaTeX `trust` disabled.
+- Normalize one-line `$$...$$` display equations before parsing so they render as blocks, and keep fenced code untouched. Unit-test the normalizer.
 - Store plot specifications, not screenshots. Evaluate expressions in a restricted parser with fixed range and sample limits. Never use `eval`, `new Function`, or arbitrary code execution, including on the client.
 - Keep model reasoning visually separate from verified results. A numeric or CAS check may display "verified"; plain model output must not.
 - Keep the chat route generic. Subject-specific behavior belongs in `src/lib/subjects/<subject>/` behind a shared tool interface.
@@ -667,3 +681,13 @@ The study workspace has its own phase breakdown, acceptance criteria, and PR sli
 - Keep instructions testable. Prefer exact commands and paths over vague advice.
 - Do not let this file describe features that do not exist. Mark planned work clearly.
 - If CodeRabbit repeatedly flags something because this file is ambiguous, clarify the relevant section rather than weakening the review config.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

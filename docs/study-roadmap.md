@@ -16,39 +16,42 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Choose a math-first vertical slice.
 - [x] Require PDF/text grounding in the first study release.
 - [x] Keep user ownership for the study MVP; defer organizations/workspaces.
-- [ ] Confirm the KaTeX and PDF-extraction dependencies before Phase 1 and Phase 2.
+- [x] Confirm the KaTeX dependencies before Phase 1.
+- [ ] Confirm the PDF-extraction dependency before Phase 2.
 - [ ] Add the `usage_events` ledger in the same PR as the first generation endpoint.
 
 ## Phase 1 — Study shell and math rendering
+
+**Status:** Shipped.
 
 **Goal:** a course-shaped app with readable math, without changing chat behavior.
 
 ### Deliverables
 
-- KaTeX rendering for inline and block math in the markdown renderer.
-- A sanitizer schema that allows KaTeX output but still blocks raw HTML.
-- `courses` table with owner, name, description, and timestamps.
-- Nullable `conversations.course_id` and a `conversations.mode` enum (`tutor`, `explain`, `quiz`, `summarize`).
-- Dashboard at `/` with recent courses and recent chats.
-- New-chat entry at `/new`, so the dashboard can own `/` without a route conflict.
-- Course page with rename, delete, and course-scoped conversation creation.
-- Sidebar grouped as courses first, recent chats second.
-- Mode-specific system prompts that still obey the "no invented abilities" rule.
+- [x] KaTeX rendering for inline and block math in the markdown renderer.
+- [x] A sanitizer schema that allows KaTeX output but still blocks raw HTML.
+- [x] `courses` table with owner, name, description, and timestamps.
+- [x] Nullable `conversations.course_id` and a `conversations.mode` enum (`tutor`, `explain`, `quiz`, `summarize`).
+- [x] Dashboard at `/` with recent courses and recent chats.
+- [x] New-chat entry at `/new`, so the dashboard can own `/` without a route conflict.
+- [x] Course page with rename, delete, and course-scoped conversation creation.
+- [x] Sidebar grouped as courses first, recent chats second.
+- [x] Mode-specific system prompts that still obey the "no invented abilities" rule.
 
 ### Acceptance criteria
 
-- Existing conversations, messages, and attachments still load after the migration.
-- Guests redirect to `/sign-in`; members see the dashboard.
-- Inline and block math render correctly in light and dark themes.
-- Course ownership is checked on every read and write.
-- `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass.
+- [x] Existing conversations, messages, and attachments still load after the migration.
+- [x] Guests redirect to `/sign-in`; members see the dashboard.
+- [x] Inline and block math render correctly in light and dark themes.
+- [x] Course ownership is checked on every read and write.
+- [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass.
 
 ### PR slices
 
-1. `feat(math): render KaTeX in markdown`
-2. `feat(study): add courses and course-scoped conversations`
-3. `feat(study): add the study dashboard and course pages`
-4. `feat(study): add conversation study modes`
+1. [x] `feat(math): render KaTeX in markdown`
+2. [x] `feat(study): add courses and course-scoped conversations`
+3. [x] `feat(study): add the study dashboard and course pages`
+4. [x] `feat(study): add conversation study modes`
 
 ## Phase 2 — Grounded core loop
 
