@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { STUDY_MODES } from "@/lib/study/modes";
+
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address"),
   password: z.string().min(1, "Enter your password").max(200),
@@ -85,11 +87,30 @@ export const settingsSchema = z.object({
 
 export const chatSchema = z.object({
   conversationId: z.string().uuid().optional().nullable(),
+  courseId: z.string().uuid().optional().nullable(),
+  mode: z.enum(STUDY_MODES).optional().default("tutor"),
   content: z.string().max(100_000).optional().default(""),
   attachmentIds: z.array(z.string().uuid()).max(20).optional().default([]),
   thinkingMode: z.enum(["fast", "deep"]).optional().default("fast"),
   regenerate: z.boolean().optional().default(false),
 });
+
+export const courseNameSchema = z.string().trim().min(1, "Enter a course name").max(120);
+export const courseDescriptionSchema = z.string().trim().max(1_000);
+
+export const createCourseSchema = z.object({
+  name: courseNameSchema,
+  description: courseDescriptionSchema.optional().default(""),
+});
+
+export const updateCourseSchema = z
+  .object({
+    name: courseNameSchema.optional(),
+    description: courseDescriptionSchema.optional(),
+  })
+  .refine((value) => value.name !== undefined || value.description !== undefined, {
+    message: "Nothing to update",
+  });
 
 export const conversationTitleSchema = z.object({
   title: z.string().trim().min(1, "Enter a title").max(120),
@@ -163,4 +184,6 @@ export type CreateModelInput = z.infer<typeof createModelSchema>;
 export type UpdateModelInput = z.infer<typeof updateModelSchema>;
 export type SettingsInput = z.infer<typeof settingsSchema>;
 export type ChatInput = z.infer<typeof chatSchema>;
+export type CreateCourseInput = z.infer<typeof createCourseSchema>;
+export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
 export type UserUpdateInput = z.infer<typeof userUpdateSchema>;

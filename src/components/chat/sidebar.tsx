@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BookOpen,
   ChevronDown,
   LogOut,
   PanelLeftClose,
@@ -11,10 +12,12 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useRef, useState } from "react";
 
 import { Logo } from "@/components/logo";
+import { CourseCreateDialog } from "@/components/study/course-create-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -26,25 +29,29 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getInitials } from "@/lib/utils";
+import { cn, getInitials } from "@/lib/utils";
 import type { ConversationSummary, SessionUser } from "@/types/chat";
+import type { CourseSummary } from "@/types/study";
 
 import { ConversationItem } from "./conversation-item";
 import { InviteDialog } from "./invite-dialog";
 
 export function Sidebar({
   user,
+  courses,
   conversations,
   invitesEnabled,
   onCollapse,
   onClose,
 }: {
   user: SessionUser;
+  courses: CourseSummary[];
   conversations: ConversationSummary[];
   invitesEnabled: boolean;
   onCollapse?: () => void;
   onClose?: () => void;
 }) {
+  const pathname = usePathname();
   const [query, setQuery] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
@@ -85,7 +92,7 @@ export function Sidebar({
         <div className="px-3">
           <Link
             className="border-sidebar-foreground/10 bg-sidebar-foreground/5 hover:bg-sidebar-foreground/10 flex h-10 items-center gap-2.5 rounded-xl border px-3 text-sm font-medium transition-colors"
-            href="/"
+            href="/new"
             onClick={onClose}
           >
             <Plus className="size-4" />
@@ -107,6 +114,48 @@ export function Sidebar({
         </div>
 
         <div className="mt-4 flex-1 scrollbar-thin overflow-y-auto px-2 pb-4">
+          <div className="mb-5">
+            <div className="flex items-center justify-between gap-2 px-2 pb-2">
+              <p className="text-sidebar-foreground/40 text-[11px] font-medium tracking-[0.16em] uppercase">
+                Courses
+              </p>
+              <CourseCreateDialog
+                className="text-sidebar-foreground/60 hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground h-7 gap-1 px-2 text-[11px]"
+                compact
+              />
+            </div>
+
+            {courses.length > 0 ? (
+              <div className="space-y-0.5">
+                {courses.map((course) => {
+                  const active = pathname === `/courses/${course.id}`;
+                  return (
+                    <Link
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors",
+                        active
+                          ? "text-sidebar-foreground bg-black/5 dark:bg-white/5"
+                          : "text-sidebar-foreground/80 hover:bg-black/5 dark:hover:bg-white/5",
+                      )}
+                      href={`/courses/${course.id}`}
+                      key={course.id}
+                      onClick={onClose}
+                      title={course.name}
+                    >
+                      <BookOpen className="size-4 shrink-0 opacity-70" />
+                      <span className="truncate">{course.name}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-sidebar-foreground/45 px-2 py-3 text-xs leading-relaxed">
+                Create a course to organize your chats.
+              </p>
+            )}
+          </div>
+
           <p className="text-sidebar-foreground/40 px-2 pb-2 text-[11px] font-medium tracking-[0.16em] uppercase">
             Chats
           </p>

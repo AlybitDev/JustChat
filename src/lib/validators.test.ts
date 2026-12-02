@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  chatSchema,
+  createCourseSchema,
   createModelSchema,
   createProviderSchema,
   hasModelContextRoom,
+  updateCourseSchema,
   updateModelSchema,
   updateProviderSchema,
 } from "./validators";
@@ -46,6 +49,38 @@ describe("model context validation", () => {
     expect(hasModelContextRoom(2048, 2048)).toBe(false);
     expect(hasModelContextRoom(8192, 8192)).toBe(false);
     expect(hasModelContextRoom(9472, 8192)).toBe(true);
+  });
+});
+
+describe("course schemas", () => {
+  it("trims the name and defaults the description", () => {
+    const parsed = createCourseSchema.parse({ name: "  Linear algebra  " });
+    expect(parsed).toEqual({ name: "Linear algebra", description: "" });
+  });
+
+  it("rejects an empty course name", () => {
+    expect(createCourseSchema.safeParse({ name: "   " }).success).toBe(false);
+  });
+
+  it("does not inject defaults into an update", () => {
+    const parsed = updateCourseSchema.parse({ description: "Eigenvalues" });
+    expect(parsed).toEqual({ description: "Eigenvalues" });
+    expect(parsed).not.toHaveProperty("name");
+  });
+});
+
+describe("chat schema", () => {
+  it("defaults new chats to tutor mode", () => {
+    const parsed = chatSchema.parse({ content: "Explain eigenvectors" });
+    expect(parsed.mode).toBe("tutor");
+    expect(parsed.courseId).toBeUndefined();
+  });
+
+  it("accepts every study mode and rejects unknown modes", () => {
+    for (const mode of ["tutor", "explain", "quiz", "summarize"] as const) {
+      expect(chatSchema.parse({ mode }).mode).toBe(mode);
+    }
+    expect(chatSchema.safeParse({ mode: "lecture" }).success).toBe(false);
   });
 });
 

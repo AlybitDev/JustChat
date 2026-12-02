@@ -27,7 +27,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
           <div className="flex items-center gap-2">
             <Button asChild size="sm" variant="ghost">
-              <Link href="/">Back to chat</Link>
+              <Link href="/">Back to study</Link>
             </Button>
             <ThemeToggle />
           </div>

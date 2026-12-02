@@ -3,9 +3,10 @@ import { randomUUID } from "node:crypto";
 import { streamText, type LanguageModelUsage } from "ai";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
-import { buildChatContext, SYSTEM_PROMPT } from "@/lib/ai/context";
+import { buildChatContext } from "@/lib/ai/context";
 import { pickAssignedModelId } from "@/lib/ai/model-assignment";
 import { listAvailableModels } from "@/lib/ai/models";
+import { buildSystemPrompt } from "@/lib/ai/prompts";
 import { buildReasoningProviderOptions, minimumOutputTokensForThinking } from "@/lib/ai/reasoning";
 import { resolveModel } from "@/lib/ai/resolve-model";
 import {
@@ -28,6 +29,7 @@ import { getDb } from "@/lib/db";
 import { attachments, messages, type MessagePart } from "@/lib/db/schema";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
+import { getCourse, touchCourse } from "@/lib/study/courses";
 import { chatSchema, MAX_STORED_TEXT_LENGTH } from "@/lib/validators";
 
 export const runtime = "nodejs";
@@ -46,6 +48,14 @@ export async function POST(request: Request) {
 
     if (input.conversationId && !conversation) {
       throw new ApiError(404, "Conversation not found");
+    }
+
+    const mode = conversation?.mode ?? input.mode;
+    let courseId = conversation?.courseId ?? null;
+    if (!conversation && input.courseId) {
+      const course = await getCourse(user.id, input.courseId);
+      if (!course) throw new ApiError(404, "Course not found");
+      courseId = course.id;
     }
 
     const { models: availableModels, defaultModelId } = await listAvailableModels(user);
@@ -174,6 +184,8 @@ export async function POST(request: Request) {
           userId: user.id,
           modelId: resolved.model.id,
           title: titleFromMessage(content),
+          courseId,
+          mode,
         });
       }
 
@@ -221,6 +233,16 @@ export async function POST(request: Request) {
     }
 
     await touchConversation(conversationId, resolved.model.id);
+    if (courseId) {
+      try {
+        await touchCourse(user.id, courseId);
+      } catch (touchError) {
+        console.error(
+          "[chat] failed to touch course",
+          touchError instanceof Error ? touchError.name : "unknown error",
+        );
+      }
+    }
 
     const rows = (await loadMessages(conversationId)).filter(
       (row) => !previousAssistantId || row.message.id !== previousAssistantId,
@@ -244,7 +266,7 @@ export async function POST(request: Request) {
     const assistantMessageId = randomUUID();
     const result = streamText({
       model: resolved.languageModel,
-      system: SYSTEM_PROMPT,
+      system: buildSystemPrompt(mode),
       messages: context.messages,
       maxOutputTokens: effectiveMaxOutputTokens,
       providerOptions: providerOptions as never,
@@ -366,6 +388,8 @@ export async function POST(request: Request) {
         "Cache-Control": "no-cache, no-transform",
         "X-Accel-Buffering": "no",
         "X-Conversation-Id": conversationId,
+        "X-Course-Id": courseId ?? "",
+        "X-Mode": mode,
         "X-Assistant-Message-Id": assistantMessageId,
         "X-User-Message-Id": userMessageId ?? "",
         "X-Model-Id": resolved.model.id,

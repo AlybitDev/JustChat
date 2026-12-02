@@ -1,0 +1,157 @@
+"use client";
+
+import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import type { CourseSummary } from "@/types/study";
+
+export function CourseActions({ course }: { course: CourseSummary }) {
+  const router = useRouter();
+  const [editOpen, setEditOpen] = useState(false);
+  const [name, setName] = useState(course.name);
+  const [description, setDescription] = useState(course.description);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nextName = name.trim();
+    if (!nextName) return;
+
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/courses/${course.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: nextName, description: description.trim() }),
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(payload?.error ?? "Could not update the course");
+      }
+
+      setEditOpen(false);
+      toast.success("Course updated");
+      router.refresh();
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : "Could not update the course");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm(`Delete “${course.name}”? Its chats will stay in your recent chats.`))
+      return;
+
+    try {
+      const response = await fetch(`/api/courses/${course.id}`, { method: "DELETE" });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(payload?.error ?? "Could not delete the course");
+      }
+
+      toast.success("Course deleted");
+      router.push("/");
+      router.refresh();
+    } catch (deleteError) {
+      toast.error(
+        deleteError instanceof Error ? deleteError.message : "Could not delete the course",
+      );
+    }
+  }
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button aria-label={`Actions for ${course.name}`} size="icon" variant="ghost">
+            <MoreHorizontal className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem
+            onClick={() => {
+              setName(course.name);
+              setDescription(course.description);
+              setError(null);
+              setEditOpen(true);
+            }}
+          >
+            <Pencil className="size-4" />
+            Edit course
+          </DropdownMenuItem>
+          <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={remove}>
+            <Trash2 className="size-4" />
+            Delete course
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit course</DialogTitle>
+            <DialogDescription>Update the name and description.</DialogDescription>
+          </DialogHeader>
+
+          <form className="space-y-4" onSubmit={save}>
+            <div className="space-y-2">
+              <Label htmlFor={`course-name-${course.id}`}>Course name</Label>
+              <Input
+                autoFocus
+                id={`course-name-${course.id}`}
+                maxLength={120}
+                onChange={(event) => setName(event.target.value)}
+                value={name}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor={`course-description-${course.id}`}>Description</Label>
+              <Textarea
+                id={`course-description-${course.id}`}
+                maxLength={1000}
+                onChange={(event) => setDescription(event.target.value)}
+                rows={3}
+                value={description}
+              />
+            </div>
+
+            {error ? <p className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
+
+            <DialogFooter>
+              <Button onClick={() => setEditOpen(false)} type="button" variant="ghost">
+                Cancel
+              </Button>
+              <Button disabled={busy || !name.trim()} type="submit">
+                {busy ? "Saving…" : "Save changes"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

@@ -1,9 +1,8 @@
 import { notFound } from "next/navigation";
 
-import { ChatShell } from "@/components/chat/chat-shell";
 import { ChatView } from "@/components/chat/chat-view";
 import { requireUserPage } from "@/lib/auth/session";
-import { loadShellData } from "@/lib/chat/page-data";
+import { loadChatData } from "@/lib/chat/page-data";
 import { getConversation, toChatMessages } from "@/lib/chat/service";
 import { uuidParamSchema } from "@/lib/validators";
 
@@ -20,22 +19,18 @@ export default async function ConversationPage({ params }: PageProps) {
   const conversation = await getConversation(user.id, id);
   if (!conversation) notFound();
 
-  const [data, messageData] = await Promise.all([loadShellData(user), toChatMessages(id)]);
+  const [data, messageData] = await Promise.all([loadChatData(user), toChatMessages(id)]);
 
   return (
-    <ChatShell
-      conversations={data.conversations}
-      invitesEnabled={data.settings.invitesEnabled}
-      user={data.user}
-    >
-      <ChatView
-        conversationId={conversation.id}
-        defaultModelId={conversation.modelId}
-        initialMessages={messageData.messages}
-        key={conversation.id}
-        models={data.models}
-        settings={data.settings}
-      />
-    </ChatShell>
+    <ChatView
+      conversationId={conversation.id}
+      courseId={conversation.courseId}
+      defaultModelId={conversation.modelId}
+      initialMessages={messageData.messages}
+      initialMode={conversation.mode}
+      key={conversation.id}
+      models={data.models}
+      settings={data.settings}
+    />
   );
 }
