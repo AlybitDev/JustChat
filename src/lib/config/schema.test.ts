@@ -158,6 +158,9 @@ api_key_env = "OTHER_KEY"
     expect(() => parse({ providers: providerBlock('base_url = "ftp://example.com"') })).toThrow(
       /http or https URL/,
     );
+    expect(() =>
+      parse({ providers: providerBlock('base_url = "https://user:pass@example.com"') }),
+    ).toThrow(/Do not embed credentials/);
   });
 
   it("rejects invalid environment variable names", () => {

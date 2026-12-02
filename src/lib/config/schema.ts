@@ -80,6 +80,13 @@ const configSchema = z
           if (url.protocol !== "http:" && url.protocol !== "https:") {
             throw new Error("Unsupported protocol");
           }
+          if (url.username || url.password) {
+            context.addIssue({
+              code: "custom",
+              path: ["providers", index, "base_url"],
+              message: "Do not embed credentials in base_url; use api_key_env",
+            });
+          }
         } catch {
           context.addIssue({
             code: "custom",
