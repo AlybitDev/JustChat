@@ -49,6 +49,7 @@ export type ModelOption = {
   maxOutputTokens: number;
   supportsVision: boolean;
   supportsDeepThinking: boolean;
+  supportsTools: boolean;
   fastThinkingEffort: ThinkingEffort;
   deepThinkingEffort: ThinkingEffort;
   isDefault: boolean;
@@ -68,6 +69,7 @@ export type AppSettingsValues = {
   invitesEnabled: boolean;
   maxContextTokens: number;
   maxImagesPerMessage: number;
+  materialToolsEnabled: boolean;
 };
 
 export type SessionUser = {

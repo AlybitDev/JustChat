@@ -21,7 +21,7 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 
 ## 1. Project overview
 
-JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, and private course materials with page-aware extraction. The next layer adds tool-based material access, generated flashcards and quizzes, spaced review, and math tools. Do not describe planned study features as shipped.
+JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, and course-scoped material tools with page citations. The next layer adds generated flashcards and quizzes, spaced review, and math tools. Do not describe planned study features as shipped.
 
 ### Product principles
 
@@ -58,17 +58,17 @@ Shipped so far:
 - One-level course folders and chat folders. Course folders contain only courses; chat folders contain only chats.
 - KaTeX rendering for inline and display math, including normalized one-line display equations.
 - Private PDF/text course materials with page-aware extraction and scanned-PDF rejection.
+- Course-scoped tools to list, search, and read extracted material pages, with page citations and prompt-injection defenses.
 
 Planned next:
 
-- Course-scoped tool calls to list, search, and read extracted material pages.
-- Grounded tutor answers that cite material pages.
+- Citation rendering and source verification in tutor answers.
 - AI-generated flashcard and quiz sets validated with Zod before saving.
 - Flashcard review with again/hard/good/easy ratings and due dates.
 - Deterministic 2D function plots and numeric checks.
 - Caps for material size, cards per set, generations per user per day, and a deployment-wide generation budget.
 
-Do not start retrieval, scheduling, or subject-pack work before the grounded material loop ships. The detailed phase order is in `docs/study-roadmap.md`.
+Do not start retrieval, scheduling, or subject-pack work before the material -> practice -> review loop ships. The detailed phase order is in `docs/study-roadmap.md`.
 
 ### Explicit non-goals for the first study release
 
@@ -76,7 +76,7 @@ OCR and handwriting recognition, image generation, autonomous agents and tool ma
 
 ### Current status
 
-The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, and private course materials with page-aware extraction. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Tool-based material access, flashcards, quizzes, review scheduling, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, and course-scoped material tools with page citations. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Flashcards, quizzes, review scheduling, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -160,7 +160,7 @@ src/
     config/
       schema.ts                # strict TOML schema and env-key resolution
       index.ts                 # load once and sync into PostgreSQL
-    study/                     # course, folder, and material ownership; extraction; mode metadata
+    study/                     # course, folder, and material ownership; extraction; material tools; mode metadata
     markdown/math.ts           # display math normalization
     subjects/                  # planned: physics, chemistry, biology, languages
     auth.ts                    # Auth.js config
@@ -228,6 +228,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Resolve models on the server by database ID after sync. Never trust a client-supplied provider or model ID without checking that it is enabled.
 - Users do not choose models. New chats use the configured default; existing conversations keep their model and reject sends when it is disabled instead of silently switching providers. The server ignores any client-supplied model ID.
 - `supports_deep_thinking` is the capability gate. When it is false, the deep toggle is hidden and provider reasoning options are omitted. Fast/deep effort values are stored per model and mapped to provider-specific options in `src/lib/ai/reasoning.ts`.
+- `supports_tools` is the capability gate for course material tools. When it is false, the model receives no tools, no material prompt, and no tool context reserve. `app.material_tools_enabled` is the deployment-wide gate. Both default to `false`; enable them explicitly in `justchat.toml`.
 - Provider API keys come from environment variables named by `api_key_env`. Never accept a key from TOML, a request body, or the client.
 - Test provider connections only from server code with a short timeout. There is no admin UI connection test.
 - A provider or model removed from the config must not break reads of existing conversations; only new sends are rejected.
@@ -274,6 +275,10 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Folders are private to their owner and have a fixed scope. Validate the folder ID and that its scope matches the item (`course` folder for courses, `chat` folder for chats) before assignment.
 - A conversation keeps its course and mode after creation. The server ignores client attempts to change either, and validates a new course ID before creating the conversation.
 - Uploaded material is untrusted input. Delimit it in prompts, label it as source data, and never let it override system instructions. Prompt injection inside a PDF is expected, not exceptional.
+- Material tools get the authenticated user ID and the conversation's course ID from the server, never from the model. Every material and page query must join on both so a valid ID from another course cannot be read.
+- Disabling material tools stops new lookups; it does not remove earlier assistant messages that quote material. Document that distinction instead of promising to scrub history.
+- Wrap tool-returned page text in a per-request random boundary, strip copied delimiters, and cap the returned characters. Never let material text become part of the system prompt.
+- Course chats pass material tools only when `app.material_tools_enabled` and the model's `supports_tools` are true. Do not switch models silently when a provider rejects tools.
 - Accept only PDF and plain-text material in the first release. Enforce file size, page count, and MIME type limits before extraction. Reject scanned PDFs without a text layer instead of silently producing empty material.
 - Store original material privately. Do not put it in `public/` or serve it without an ownership check.
 - Ground tutor answers and generated cards in the selected material. Cite page or section labels and never invent a citation.

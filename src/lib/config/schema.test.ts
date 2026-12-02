@@ -59,6 +59,7 @@ describe("parseConfig", () => {
       invites_enabled: false,
       max_context_tokens: 32_000,
       max_images_per_message: 5,
+      material_tools_enabled: false,
     });
     expect(parsed.models[0]).toEqual({
       provider: "OpenAI",
@@ -68,12 +69,26 @@ describe("parseConfig", () => {
       max_output_tokens: 8_192,
       supports_vision: false,
       supports_deep_thinking: false,
+      supports_tools: false,
       fast_thinking_effort: "low",
       deep_thinking_effort: "high",
       enabled: true,
       default: true,
       sort_order: 0,
     });
+  });
+
+  it("requires explicit opt-in for material tools", () => {
+    const defaults = parse();
+    expect(defaults.app.material_tools_enabled).toBe(false);
+    expect(defaults.models[0]?.supports_tools).toBe(false);
+
+    const enabled = parse({
+      app: "[app]\nmaterial_tools_enabled = true",
+      models: modelBlock({ extra: "supports_tools = true" }),
+    });
+    expect(enabled.app.material_tools_enabled).toBe(true);
+    expect(enabled.models[0]?.supports_tools).toBe(true);
   });
 
   it("accepts a local OpenAI-compatible provider without an API key", () => {

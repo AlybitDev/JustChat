@@ -17,7 +17,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Require PDF/text grounding in the first study release.
 - [x] Keep user ownership for the study MVP; defer organizations/workspaces.
 - [x] Confirm the KaTeX dependencies before Phase 1.
-- [ ] Confirm the PDF-extraction dependency before Phase 2.
+- [x] Confirm the PDF-extraction dependency before Phase 2.
 - [ ] Add the `usage_events` ledger in the same PR as the first generation endpoint.
 
 ## Phase 1 — Study shell and math rendering
@@ -87,24 +87,24 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** upload material, generate a study set, and review it.
 
-**Status:** In progress. Material upload and page-aware extraction shipped.
+**Status:** In progress. Material upload, page-aware extraction, and course-scoped material tools shipped.
 
 ### Deliverables
 
 - [x] `materials` table, private PDF/text storage, and page-aware extraction.
-- [ ] Course-scoped tool calls to list materials, search excerpts, and read a page.
+- [x] Course-scoped tool calls to list materials, search excerpts, and read a page.
 - [x] Upload limits for file type, size, and page count; reject scanned PDFs with no text layer.
 - [ ] `study_sets`, `cards`, `card_reviews`, `quiz_attempts`, and `usage_events` tables.
 - [ ] Generation route using `generateObject` with Zod schemas for flashcards and quizzes.
 - [ ] Card deduplication and per-set, per-user, per-day, and per-deployment caps.
 - [ ] Review UI with reveal, again/hard/good/easy ratings, and a due count.
 - [ ] Quiz mode with saved attempts and a score.
-- [ ] Tutor answers that cite material pages when the selected material is in context.
+- [ ] Citation rendering and source verification for tutor answers.
 
 ### Acceptance criteria
 
 - [ ] A learner can upload a PDF under the cap, generate a 20-card set, and review it.
-- [ ] The tutor can list the course's materials, search excerpts, and read a page, with citations.
+- [x] The tutor can list the course's materials, search excerpts, and read a page, with citations.
 - [x] Oversized files, unsupported types, and scanned PDFs fail with safe messages.
 - [ ] Malformed model output is rejected and never saved.
 - [ ] Material, study-set, card, and attempt ownership is enforced server-side.
@@ -114,7 +114,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 ### PR slices
 
 1. [x] `feat(materials): add private PDF/text upload and extraction`
-2. [ ] `feat(study): add course material search and page tools`
+2. [x] `feat(study): add course material search and page tools`
 3. [ ] `feat(study): add flashcard generation, persistence, and usage accounting`
 4. [ ] `feat(study): add the flashcard review UI`
 5. [ ] `feat(study): add quiz generation and attempts`

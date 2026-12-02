@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { streamText, type LanguageModelUsage } from "ai";
+import { stepCountIs, streamText, type LanguageModelUsage } from "ai";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { buildChatContext } from "@/lib/ai/context";
@@ -31,6 +31,12 @@ import { attachments, messages, type MessagePart } from "@/lib/db/schema";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
 import { getCourse, touchCourse } from "@/lib/study/courses";
+import { getMaterialToolResultBudget, MATERIAL_TOOL_MAX_STEPS } from "@/lib/study/material-limits";
+import { courseHasMaterials } from "@/lib/study/materials";
+import {
+  createCourseMaterialTools,
+  trimMaterialToolStepMessages,
+} from "@/lib/study/material-tools";
 import { DEFAULT_STUDY_MODE, type StudyMode } from "@/lib/study/modes";
 import {
   chatSchema,
@@ -104,11 +110,23 @@ export async function POST(request: Request) {
       resolved.model.maxOutputTokens,
     );
     const effectiveModel = { ...resolved.model, maxOutputTokens: effectiveMaxOutputTokens };
-    const preliminaryContextLimit = getContextLimit({
+    // Material tool results are added inside the model loop, so leave room for
+    // them before trimming the persisted conversation history.
+    const baseContextLimit = getContextLimit({
       maxContextTokens: settings.maxContextTokens,
       modelContextWindow: effectiveModel.contextWindow,
       maxOutputTokens: effectiveModel.maxOutputTokens,
     });
+    const materialToolsAvailable =
+      Boolean(courseId) && settings.materialToolsEnabled && resolved.model.supportsTools;
+    const hasMaterials =
+      materialToolsAvailable && courseId ? await courseHasMaterials(user.id, courseId) : false;
+    const materialBudget =
+      materialToolsAvailable && hasMaterials ? getMaterialToolResultBudget(baseContextLimit) : null;
+    const useMaterialTools = materialBudget !== null;
+    const contextReserveTokens = materialBudget?.reserveTokens ?? 0;
+    const materialResultChars = materialBudget?.maxResultChars ?? 0;
+    const preliminaryContextLimit = Math.max(1024, baseContextLimit - contextReserveTokens);
 
     let userMessageId: string | null = null;
     let latestUserMessageId: string;
@@ -275,6 +293,7 @@ export async function POST(request: Request) {
       latestUserMessageId,
       maxContextTokens: settings.maxContextTokens,
       model: effectiveModel,
+      reserveTokens: contextReserveTokens,
     });
 
     const providerOptions = buildReasoningProviderOptions({
@@ -287,13 +306,32 @@ export async function POST(request: Request) {
     });
 
     const assistantMessageId = randomUUID();
+    const materialTools =
+      useMaterialTools && courseId
+        ? createCourseMaterialTools(
+            { userId: user.id, courseId },
+            { maxResultChars: materialResultChars },
+          )
+        : null;
     const result = streamText({
       model: resolved.languageModel,
-      system: buildSystemPrompt(mode),
+      system: buildSystemPrompt(mode, { courseMaterials: useMaterialTools }),
       messages: context.messages,
       maxOutputTokens: effectiveMaxOutputTokens,
       providerOptions: providerOptions as never,
       abortSignal: request.signal,
+      ...(materialTools
+        ? {
+            tools: materialTools,
+            stopWhen: stepCountIs(MATERIAL_TOOL_MAX_STEPS),
+            prepareStep: ({ messages }) => ({
+              messages: trimMaterialToolStepMessages(
+                messages,
+                context.contextLimit + (materialBudget?.resultTokens ?? 0),
+              ),
+            }),
+          }
+        : {}),
     });
 
     let fullText = "";
@@ -303,6 +341,13 @@ export async function POST(request: Request) {
 
     const persistAssistant = async () => {
       if (saved) return;
+
+      // Keep the prior answer unless a regeneration completed. A failed or
+      // stopped attempt should not replace it or become model history.
+      if (previousAssistantId && finalStatus !== "complete") {
+        saved = true;
+        return;
+      }
 
       const truncated = fullText.length > MAX_STORED_TEXT_LENGTH;
       const storedText = truncated
@@ -336,8 +381,7 @@ export async function POST(request: Request) {
 
       if (previousAssistantId) {
         try {
-          const idToDelete = finalStatus === "error" ? assistantMessageId : previousAssistantId;
-          await db.delete(messages).where(eq(messages.id, idToDelete));
+          await db.delete(messages).where(eq(messages.id, previousAssistantId));
         } catch (deleteError) {
           console.error(
             "[chat] failed to replace previous assistant message",
@@ -358,11 +402,26 @@ export async function POST(request: Request) {
           }
 
           usage = await result.usage;
+          const finishReason = await result.finishReason;
+          const stoppedBy = await result.stoppedBy;
+          const finalStepText = (await result.finalStep).text;
 
-          if (!fullText.trim()) {
+          if (request.signal.aborted) {
+            finalStatus = "stopped";
+          } else if (finishReason === "tool-calls" || stoppedBy === "stop-condition") {
             finalStatus = "error";
-            fullText = "The model returned an empty response. Please try again.";
-            controller.enqueue(encoder.encode(fullText));
+            const notice = fullText.trim()
+              ? "\n\nThe material lookup stopped before a final answer. Please try again."
+              : "The material lookup stopped before a final answer. Please try again.";
+            fullText += notice;
+            controller.enqueue(encoder.encode(notice));
+          } else if (!finalStepText.trim()) {
+            finalStatus = "error";
+            const notice = fullText.trim()
+              ? "\n\nThe model did not produce a final answer. Please try again."
+              : "The model returned an empty response. Please try again.";
+            fullText += notice;
+            controller.enqueue(encoder.encode(notice));
           }
 
           await persistAssistant();

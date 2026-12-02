@@ -122,6 +122,7 @@ async function applyConfig(config: JustChatConfig): Promise<void> {
         maxOutputTokens: modelConfig.max_output_tokens,
         supportsVision: modelConfig.supports_vision,
         supportsDeepThinking: modelConfig.supports_deep_thinking,
+        supportsTools: modelConfig.supports_tools,
         fastThinkingEffort: modelConfig.fast_thinking_effort,
         deepThinkingEffort: modelConfig.deep_thinking_effort,
         enabled: modelConfig.enabled,
@@ -161,6 +162,7 @@ async function applyConfig(config: JustChatConfig): Promise<void> {
         invitesEnabled: config.app.invites_enabled,
         maxContextTokens: config.app.max_context_tokens,
         maxImagesPerMessage: config.app.max_images_per_message,
+        materialToolsEnabled: config.app.material_tools_enabled,
         updatedAt: new Date(),
       })
       .onConflictDoUpdate({
@@ -169,6 +171,7 @@ async function applyConfig(config: JustChatConfig): Promise<void> {
           invitesEnabled: config.app.invites_enabled,
           maxContextTokens: config.app.max_context_tokens,
           maxImagesPerMessage: config.app.max_images_per_message,
+          materialToolsEnabled: config.app.material_tools_enabled,
           updatedAt: new Date(),
         },
       });

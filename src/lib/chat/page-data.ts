@@ -28,11 +28,13 @@ export function toSettingsValues(settings: {
   invitesEnabled: boolean;
   maxContextTokens: number;
   maxImagesPerMessage: number;
+  materialToolsEnabled: boolean;
 }): AppSettingsValues {
   return {
     invitesEnabled: settings.invitesEnabled,
     maxContextTokens: settings.maxContextTokens,
     maxImagesPerMessage: settings.maxImagesPerMessage,
+    materialToolsEnabled: settings.materialToolsEnabled,
   };
 }
 

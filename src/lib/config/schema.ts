@@ -26,6 +26,7 @@ const appConfigSchema = z
     invites_enabled: z.boolean().default(false),
     max_context_tokens: z.number().int().min(1024).max(1_000_000).default(32_000),
     max_images_per_message: z.number().int().min(0).max(20).default(5),
+    material_tools_enabled: z.boolean().default(false),
   })
   .strict();
 
@@ -52,6 +53,7 @@ const modelConfigSchema = z
     max_output_tokens: z.number().int().min(128).max(200_000).default(8_192),
     supports_vision: z.boolean().default(false),
     supports_deep_thinking: z.boolean().default(false),
+    supports_tools: z.boolean().default(false),
     fast_thinking_effort: thinkingEffortSchema.default("low"),
     deep_thinking_effort: thinkingEffortSchema.default("high"),
     enabled: z.boolean().default(true),
@@ -66,6 +68,7 @@ const configSchema = z
       invites_enabled: false,
       max_context_tokens: 32_000,
       max_images_per_message: 5,
+      material_tools_enabled: false,
     }),
     providers: z.array(providerConfigSchema).min(1, "Add at least one provider"),
     models: z.array(modelConfigSchema).min(1, "Add at least one model"),

@@ -42,6 +42,17 @@ export async function listCourseMaterials(
   return rows.map(toMaterialSummary);
 }
 
+export async function courseHasMaterials(userId: string, courseId: string): Promise<boolean> {
+  const db = getDb();
+  const [material] = await db
+    .select({ id: materials.id })
+    .from(materials)
+    .where(and(eq(materials.userId, userId), eq(materials.courseId, courseId)))
+    .limit(1);
+
+  return Boolean(material);
+}
+
 export async function createMaterial(input: {
   userId: string;
   courseId: string;

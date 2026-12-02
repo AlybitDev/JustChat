@@ -36,6 +36,7 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
+import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
 import { STUDY_MODE_META, type StudyMode } from "@/lib/study/modes";
 import { conversationMessagesResponseSchema, pendingUploadsResponseSchema } from "@/lib/validators";
 import { cn, formatTokens } from "@/lib/utils";
@@ -249,13 +250,18 @@ export function ChatView({
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const modelUnavailable =
     (Boolean(conversationId) && !assignedModelId) || (Boolean(selectedModelId) && !selectedModel);
-  const contextLimit = selectedModel
+  const baseContextLimit = selectedModel
     ? getContextLimit({
         maxContextTokens: settings.maxContextTokens,
         modelContextWindow: selectedModel.contextWindow,
         maxOutputTokens: selectedModel.maxOutputTokens,
       })
     : settings.maxContextTokens;
+  const materialBudget =
+    courseId && settings.materialToolsEnabled && selectedModel?.supportsTools
+      ? getMaterialToolResultBudget(baseContextLimit)
+      : null;
+  const contextLimit = Math.max(1024, baseContextLimit - (materialBudget?.reserveTokens ?? 0));
 
   const estimatedContext =
     messages.reduce((total, message) => total + estimateChatMessageTokens(message), 0) +

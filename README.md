@@ -2,11 +2,11 @@
 
 **An open-source, self-hosted AI study workspace in development.**
 
-JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, and private course materials. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
+JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, and course-scoped tools that list, search, and read those materials with page citations. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
 
-The next milestone is grounding those chats in the learner's own PDFs and notes, then generating flashcards and quizzes and reviewing them on a schedule.
+The next milestone is generating validated flashcards and quizzes from those materials and reviewing them on a schedule.
 
-> **Status:** Chat foundation, study shell, and material upload implemented. Grounded material tools and active-recall loop in development. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation, study shell, material upload, and course-material tools implemented. The active-recall loop is the next milestone. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -17,21 +17,20 @@ The next milestone is grounding those chats in the learner's own PDFs and notes,
 - **Invite-only by default.** Public signup is off. Set `invites_enabled = true` in the config file to let members create single-use links.
 - **Context and image limits.** Cap the context used by every chat and set the maximum images per message.
 - **Study shell.** Organize chats by course and switch between tutor, explain, quiz, and summary modes.
-- **Course materials.** Upload PDFs and UTF-8 text; extracted pages are stored privately for grounded study.
+- **Course materials.** Upload PDFs and UTF-8 text; chats in a course can list, search, and read extracted pages with citations.
 - **Math-ready chat.** Render inline and display LaTeX with KaTeX.
 - **Self-hosted.** PostgreSQL, local file storage, Docker Compose, and no required cloud services.
 - **Open source.** AGPL-3.0 licensed, no telemetry by default.
 
 ## Direction
 
-The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, and private PDF/text materials. The next steps are:
+The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, and course-scoped material tools with page citations. The next steps are:
 
-- **Grounded material.** Upload PDFs and notes, then cite them in tutor answers through course-scoped tools.
 - **Active recall.** Generate validated flashcards and quizzes, then review them on a schedule.
 - **Math tools.** Deterministic function graphs, numeric checks, and unit conversion, with verified results separated from model reasoning.
 - **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
 
-The material, flashcard, quiz, and plot features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
+Flashcards, quizzes, and plot features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
 
 ## Design
 
@@ -73,12 +72,14 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Access    | Credentials auth, invite-only signup, member-created single-use invite links                           |
 | Chat      | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, config model    |
 | Study     | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                  |
-| Materials | Private PDF/text upload, page-aware extraction, scanned-PDF rejection, 25 MB / 300 page caps           |
+| Materials | Private PDF/text upload, page-aware extraction, course-scoped list/search/read tools, page citations   |
 | Folders   | Separate course folders and chat folders; each item can only move to a folder of its own type          |
 | Images    | Image attachments with a configured cap (5 by default) and vision checks                               |
 | Context   | Configured token budget per chat, estimated context meter, automatic trimming                          |
 | Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                   |
 | Ops       | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                 |
+
+Material retrieval is opt-in. Set `material_tools_enabled = true` under `[app]` and `supports_tools = true` on a model that supports tool calling. Both default to `false`, so existing deployments do not send stored material to a provider until an operator enables it. Disabling retrieval stops new lookups; earlier assistant answers that quote material remain in chat history.
 
 ### Configuration
 
@@ -97,6 +98,7 @@ display_name = "GPT-5.1"
 context_window = 400000
 max_output_tokens = 128000
 supports_vision = true
+supports_tools = true
 default = true
 ```
 
@@ -305,10 +307,10 @@ Shipped:
 - [x] KaTeX inline and display math
 - [x] Sidebar grouped by folders, courses, and chats
 - [x] Private PDF/text material upload and page-aware extraction
+- [x] Course-scoped material tools with page citations and prompt-injection defenses
 
 Next, in [docs/study-roadmap.md](docs/study-roadmap.md):
 
-- [ ] Course-scoped material tools and citations
 - [ ] Generated flashcards, quizzes, and review scheduling
 - [ ] Deterministic math plots and numeric checks
 - [ ] Full-text retrieval and study plans
