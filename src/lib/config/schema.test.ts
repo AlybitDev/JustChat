@@ -175,6 +175,19 @@ api_key_env = "not a name"
       }),
     ).toThrow(/environment variable name/);
   });
+
+  it("rejects reserved deployment variables for provider keys", () => {
+    expect(() =>
+      parse({
+        providers: `
+[[providers]]
+name = "OpenAI"
+type = "openai"
+api_key_env = "ENCRYPTION_KEY"
+`,
+      }),
+    ).toThrow(/reserved variable ENCRYPTION_KEY/);
+  });
 });
 
 describe("model validation", () => {

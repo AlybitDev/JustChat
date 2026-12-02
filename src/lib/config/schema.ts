@@ -12,6 +12,15 @@ export class ConfigError extends Error {
 
 const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+const RESERVED_ENV_NAMES = new Set([
+  "AUTH_SECRET",
+  "AUTH_URL",
+  "DATABASE_URL",
+  "ENCRYPTION_KEY",
+  "JUSTCHAT_CONFIG",
+  "POSTGRES_PASSWORD",
+]);
+
 const appConfigSchema = z
   .object({
     invites_enabled: z.boolean().default(false),
@@ -109,6 +118,14 @@ const configSchema = z
           code: "custom",
           path: ["providers", index, "api_key_env"],
           message: `Provider "${provider.name}" needs an api_key_env`,
+        });
+      }
+
+      if (provider.api_key_env && RESERVED_ENV_NAMES.has(provider.api_key_env)) {
+        context.addIssue({
+          code: "custom",
+          path: ["providers", index, "api_key_env"],
+          message: `Do not use the reserved variable ${provider.api_key_env} for a provider key`,
         });
       }
     }

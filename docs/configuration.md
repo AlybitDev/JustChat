@@ -100,7 +100,7 @@ default = true
 4. The single default model is marked as default.
 5. `[app]` values replace the stored settings.
 
-The sync runs once per process. If it fails, the error is logged with the file path and field, and AI features return a safe configuration error until the app is restarted with a valid file.
+A successful sync is cached for the process lifetime. If the sync fails, the error is logged with the file path and field, AI features return a safe configuration error, and the next request retries. Editing the file after a successful sync requires a restart.
 
 ## Upgrading from the admin panel
 

@@ -31,7 +31,14 @@ export function getConfigPath(): string {
  * truth.
  */
 export function ensureConfigSynced(): Promise<void> {
-  syncPromise ??= syncConfig();
+  if (!syncPromise) {
+    const promise = syncConfig();
+    syncPromise = promise;
+    void promise.catch(() => {
+      // Let the next request retry after a transient DB or file failure.
+      if (syncPromise === promise) syncPromise = null;
+    });
+  }
   return syncPromise;
 }
 
