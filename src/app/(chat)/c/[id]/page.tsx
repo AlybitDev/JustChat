@@ -30,7 +30,7 @@ export default async function ConversationPage({ params }: PageProps) {
     >
       <ChatView
         conversationId={conversation.id}
-        defaultModelId={conversation.modelId ?? data.defaultModelId}
+        defaultModelId={conversation.modelId}
         initialMessages={messageData.messages}
         key={conversation.id}
         models={data.models}

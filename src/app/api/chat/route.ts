@@ -51,6 +51,7 @@ export async function POST(request: Request) {
     const { models: availableModels, defaultModelId } = await listAvailableModels(user);
     const assignedModelId = pickAssignedModelId({
       availableModelIds: availableModels.map((model) => model.id),
+      hasConversation: Boolean(conversation),
       conversationModelId: conversation?.modelId ?? null,
       defaultModelId,
     });

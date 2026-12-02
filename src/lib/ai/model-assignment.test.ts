@@ -7,6 +7,7 @@ describe("pickAssignedModelId", () => {
     expect(
       pickAssignedModelId({
         availableModelIds: ["model-a", "model-b"],
+        hasConversation: true,
         conversationModelId: "model-b",
         defaultModelId: "model-a",
       }),
@@ -17,7 +18,19 @@ describe("pickAssignedModelId", () => {
     expect(
       pickAssignedModelId({
         availableModelIds: ["model-a"],
+        hasConversation: true,
         conversationModelId: "model-b",
+        defaultModelId: "model-a",
+      }),
+    ).toBeNull();
+  });
+
+  it("returns null when the conversation model was deleted", () => {
+    expect(
+      pickAssignedModelId({
+        availableModelIds: ["model-a"],
+        hasConversation: true,
+        conversationModelId: null,
         defaultModelId: "model-a",
       }),
     ).toBeNull();
@@ -27,6 +40,7 @@ describe("pickAssignedModelId", () => {
     expect(
       pickAssignedModelId({
         availableModelIds: ["model-a"],
+        hasConversation: false,
         conversationModelId: null,
         defaultModelId: "model-a",
       }),
@@ -37,6 +51,7 @@ describe("pickAssignedModelId", () => {
     expect(
       pickAssignedModelId({
         availableModelIds: [],
+        hasConversation: false,
         conversationModelId: null,
         defaultModelId: null,
       }),

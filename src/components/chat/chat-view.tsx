@@ -215,7 +215,8 @@ export function ChatView({
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
-  const selectedModelId = defaultModelId ?? models[0]?.id ?? "";
+  const fallbackModelId = conversationId ? "" : (models[0]?.id ?? "");
+  const selectedModelId = defaultModelId ?? fallbackModelId;
   const [thinkingMode, setThinkingMode] = useState<ThinkingMode>("fast");
   const [isStreaming, setIsStreaming] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -231,7 +232,8 @@ export function ChatView({
   const attachmentsTouchedRef = useRef(false);
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
-  const modelUnavailable = Boolean(selectedModelId) && !selectedModel;
+  const modelUnavailable =
+    (Boolean(conversationId) && !defaultModelId) || (Boolean(selectedModelId) && !selectedModel);
   const contextLimit = selectedModel
     ? getContextLimit({
         maxContextTokens: settings.maxContextTokens,

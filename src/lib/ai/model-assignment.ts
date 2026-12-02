@@ -1,12 +1,15 @@
 export function pickAssignedModelId(input: {
   availableModelIds: readonly string[];
+  hasConversation: boolean;
   conversationModelId: string | null;
   defaultModelId: string | null;
 }): string | null {
-  const { availableModelIds, conversationModelId, defaultModelId } = input;
+  const { availableModelIds, hasConversation, conversationModelId, defaultModelId } = input;
 
-  if (conversationModelId) {
-    return availableModelIds.includes(conversationModelId) ? conversationModelId : null;
+  if (hasConversation) {
+    return conversationModelId && availableModelIds.includes(conversationModelId)
+      ? conversationModelId
+      : null;
   }
 
   return defaultModelId;
