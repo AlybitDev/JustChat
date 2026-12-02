@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
 import {
@@ -74,13 +74,7 @@ export async function listFolderConversations(
   const rows = await db
     .select()
     .from(conversations)
-    .where(
-      and(
-        eq(conversations.userId, userId),
-        eq(conversations.folderId, folderId),
-        isNull(conversations.courseId),
-      ),
-    )
+    .where(and(eq(conversations.userId, userId), eq(conversations.folderId, folderId)))
     .orderBy(desc(conversations.updatedAt))
     .limit(100);
 

@@ -47,9 +47,9 @@ The study dashboard in the dark theme:
 
 ![Study dashboard with courses and recent chats](docs/screenshots/dashboard.png)
 
-Folder workspace grouping a course and a standalone chat:
-
-![Folder workspace with a course and a chat](docs/screenshots/folders.png)
+| Course folder                                                            | Chat folder                                                           |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| ![Course folder containing a course](docs/screenshots/course-folder.png) | ![Chat folder containing two chats](docs/screenshots/chat-folder.png) |
 
 | New chat with study modes                                              | Course workspace                                                       |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -73,7 +73,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Access    | Credentials auth, first-admin CLI, invite-only signup, user-created single-use invite links                 |
 | Chat      | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, admin-assigned model |
 | Study     | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                       |
-| Folders   | Group courses and standalone chats into one-level folders, with move actions                                |
+| Folders   | Separate course folders and chat folders; each item can only move to a folder of its own type               |
 | Images    | Image attachments with an admin-set cap (5 by default) and vision checks                                    |
 | Context   | Admin-set token budget per chat, estimated context meter, automatic trimming                                |
 | Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                        |
@@ -281,7 +281,7 @@ Shipped:
 
 - [x] Courses and a study dashboard
 - [x] Course-scoped chats and four study modes
-- [x] Folders for courses and standalone chats
+- [x] Separate course and chat folders
 - [x] KaTeX inline and display math
 - [x] Sidebar grouped by folders, courses, and chats
 

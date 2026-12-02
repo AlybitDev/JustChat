@@ -17,16 +17,20 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { FolderSummary } from "@/types/study";
+import type { FolderScope, FolderSummary } from "@/types/study";
 
 export function FolderCreateDialog({
+  scope,
   className,
   compact = false,
+  iconOnly = false,
   variant = "default",
   onCreated,
 }: {
+  scope: FolderScope;
   className?: string;
   compact?: boolean;
+  iconOnly?: boolean;
   variant?: "default" | "outline" | "ghost";
   onCreated?: () => void;
 }) {
@@ -35,6 +39,14 @@ export function FolderCreateDialog({
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const isCourseFolder = scope === "course";
+  const label = isCourseFolder ? "New course folder" : "New chat folder";
+  const dialogTitle = isCourseFolder ? "Create a course folder" : "Create a chat folder";
+  const dialogDescription = isCourseFolder
+    ? "Group related courses, such as History or Maths."
+    : "Group related chats, such as Exam prep or Research.";
+  const placeholder = isCourseFolder ? "Mathematics" : "Exam prep";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,7 +59,7 @@ export function FolderCreateDialog({
       const response = await fetch("/api/folders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: trimmed }),
+        body: JSON.stringify({ name: trimmed, scope }),
       });
       const payload = (await response.json().catch(() => null)) as {
         folder?: FolderSummary;
@@ -74,21 +86,19 @@ export function FolderCreateDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
-          aria-label={compact ? "New folder" : undefined}
+          aria-label={label}
           className={className}
-          size={compact ? "sm" : "default"}
-          variant={compact ? "ghost" : variant}
+          size={iconOnly ? "icon" : compact ? "sm" : "default"}
+          variant={iconOnly ? "ghost" : compact ? "ghost" : variant}
         >
           <FolderPlus className="size-4" />
-          {compact ? "New" : "New folder"}
+          {iconOnly ? null : compact ? "New" : "New folder"}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Create a folder</DialogTitle>
-          <DialogDescription>
-            Group related courses and chats, such as History or Maths.
-          </DialogDescription>
+          <DialogTitle>{dialogTitle}</DialogTitle>
+          <DialogDescription>{dialogDescription}</DialogDescription>
         </DialogHeader>
 
         <form className="space-y-4" onSubmit={submit}>
@@ -99,7 +109,7 @@ export function FolderCreateDialog({
               id="folder-name"
               maxLength={80}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Mathematics"
+              placeholder={placeholder}
               value={name}
             />
           </div>

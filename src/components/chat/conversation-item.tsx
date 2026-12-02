@@ -43,6 +43,7 @@ export function ConversationItem({
   const [moveOpen, setMoveOpen] = useState(false);
   const [title, setTitle] = useState(conversation.title);
   const [busy, setBusy] = useState(false);
+  const chatFolders = folders.filter((folder) => folder.scope === "chat");
 
   async function rename(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -144,7 +145,7 @@ export function ConversationItem({
             <Pencil className="size-4" />
             Rename
           </DropdownMenuItem>
-          {conversation.courseId === null && (folders.length > 0 || conversation.folderId) ? (
+          {chatFolders.length > 0 || conversation.folderId ? (
             <DropdownMenuItem onClick={() => setMoveOpen(true)}>
               <FolderInput className="size-4" />
               Move to folder
@@ -185,7 +186,7 @@ export function ConversationItem({
       <MoveToFolderDialog
         currentFolderId={conversation.folderId}
         description="Choose a folder for this chat."
-        folders={folders}
+        folders={chatFolders}
         onMove={move}
         onOpenChange={setMoveOpen}
         open={moveOpen}

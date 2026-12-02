@@ -15,6 +15,7 @@ export async function POST(request: Request) {
     if (input.folderId) {
       const folder = await getFolder(user.id, input.folderId);
       if (!folder) throw new ApiError(404, "Folder not found");
+      if (folder.scope !== "course") throw new ApiError(400, "That folder is for chats");
     }
     const course = await createCourse({
       userId: user.id,

@@ -27,6 +27,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (input.folderId) {
       const folder = await getFolder(user.id, input.folderId);
       if (!folder) throw new ApiError(404, "Folder not found");
+      if (folder.scope !== "course") throw new ApiError(400, "That folder is for chats");
     }
     const course = await updateCourse(user.id, id, input);
     if (!course) throw new ApiError(404, "Course not found");

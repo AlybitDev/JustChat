@@ -60,10 +60,9 @@ export function FolderActions({ folder }: { folder: FolderSummary }) {
   }
 
   async function remove() {
+    const itemType = folder.scope === "course" ? "courses" : "chats";
     if (
-      !window.confirm(
-        `Delete “${folder.name}”? Its courses and chats will stay, but become unfiled.`,
-      )
+      !window.confirm(`Delete “${folder.name}”? Its ${itemType} will stay, but become unfiled.`)
     ) {
       return;
     }

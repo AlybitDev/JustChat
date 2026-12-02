@@ -57,23 +57,24 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Status:** Shipped.
 
-**Goal:** group related courses and standalone chats without adding nesting.
+**Goal:** group related courses and chats in separate, one-level folders.
 
 ### Deliverables
 
-- [x] `folders` table and nullable `folder_id` on courses and conversations.
-- [x] One-level folders, owned by a user.
-- [x] Sidebar Folders section and a folder page listing courses and standalone chats.
+- [x] `folders` table with `scope` (`course` or `chat`) and nullable `folder_id` on courses and conversations.
+- [x] Course folders displayed under Courses; chat folders displayed under Chats.
+- [x] Folder pages list courses for course folders and chats for chat folders.
 - [x] Create, rename, and delete folders. Deleting a folder leaves its items unfiled.
-- [x] Move courses and standalone chats between folders from their action menus.
-- [x] Course chats inherit the course folder and cannot be moved separately.
-- [x] Deleting a course keeps its chats in the course folder as standalone chats.
+- [x] Move courses only to course folders; move chats only to chat folders.
+- [x] Course chats can also be moved into chat folders; course membership is independent.
+- [x] Deleting a course keeps its chats and their chat-folder membership.
 
 ### Acceptance criteria
 
-- [x] Folder IDs are validated against the authenticated user before assignment.
+- [x] Folder IDs and scopes are validated against the authenticated user before assignment.
+- [x] A course cannot be assigned to a chat folder, and a chat cannot be assigned to a course folder.
 - [x] A second user receives 404 for another user's folder page and folder API.
-- [x] Moving a course moves its chats visually; moving a standalone chat is independent.
+- [x] Moving a chat into a chat folder is independent of its course membership.
 - [x] Deleting a folder keeps its courses and chats.
 - [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass.
 

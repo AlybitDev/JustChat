@@ -11,7 +11,11 @@ export async function POST(request: Request) {
   try {
     const user = await requireUser();
     const input = await parseJsonBody(request, createFolderSchema);
-    const folder = await createFolder({ userId: user.id, name: input.name });
+    const folder = await createFolder({
+      userId: user.id,
+      name: input.name,
+      scope: input.scope,
+    });
 
     return NextResponse.json({ folder: toFolderSummary(folder) }, { status: 201 });
   } catch (error) {

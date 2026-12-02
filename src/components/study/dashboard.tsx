@@ -1,8 +1,9 @@
-import { ArrowRight, BookOpen, Folder, MessageSquare, Plus, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, MessageSquare, Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
 
 import { CourseCard } from "@/components/study/course-card";
 import { CourseCreateDialog } from "@/components/study/course-create-dialog";
+import { FolderCard } from "@/components/study/folder-card";
 import { FolderCreateDialog } from "@/components/study/folder-create-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,8 +20,18 @@ export function StudyDashboard({
   courses: CourseSummary[];
   conversations: ConversationSummary[];
 }) {
+  const courseFolders = folders.filter((folder) => folder.scope === "course");
+  const chatFolders = folders.filter((folder) => folder.scope === "chat");
+  const courseFolderIds = new Set(courseFolders.map((folder) => folder.id));
+  const chatFolderIds = new Set(chatFolders.map((folder) => folder.id));
+  const unfiledCourses = courses.filter(
+    (course) => !course.folderId || !courseFolderIds.has(course.folderId),
+  );
+  const recentChats = conversations
+    .filter((conversation) => !conversation.folderId || !chatFolderIds.has(conversation.folderId))
+    .slice(0, 8);
   const courseNames = new Map(courses.map((course) => [course.id, course.name]));
-  const recentChats = conversations.slice(0, 8);
+
   const courseCountByFolder = new Map<string, number>();
   for (const course of courses) {
     if (!course.folderId) continue;
@@ -61,49 +72,8 @@ export function StudyDashboard({
               </Link>
             </Button>
             <CourseCreateDialog />
-            <FolderCreateDialog variant="outline" />
           </div>
         </header>
-
-        {folders.length > 0 ? (
-          <section aria-labelledby="folders-heading" className="mt-10">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2 text-lg font-medium" id="folders-heading">
-                <Folder className="text-muted-foreground size-4" />
-                Folders
-              </h2>
-              <span className="text-muted-foreground text-xs">
-                {folders.length} {folders.length === 1 ? "folder" : "folders"}
-              </span>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {folders.map((folder) => {
-                const courseCount = courseCountByFolder.get(folder.id) ?? 0;
-                const chatCount = chatCountByFolder.get(folder.id) ?? 0;
-                return (
-                  <Link
-                    className="group border-border bg-card hover:border-accent/30 focus-visible:ring-ring rounded-2xl border p-4 transition outline-none focus-visible:ring-2"
-                    href={`/folders/${folder.id}`}
-                    key={folder.id}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-xl">
-                        <Folder className="size-4" />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate font-medium">{folder.name}</span>
-                      <ArrowRight className="text-muted-foreground size-4 shrink-0 transition group-hover:translate-x-0.5" />
-                    </div>
-                    <p className="text-muted-foreground mt-3 text-xs">
-                      {courseCount} {courseCount === 1 ? "course" : "courses"} · {chatCount}{" "}
-                      {chatCount === 1 ? "chat" : "chats"}
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        ) : null}
 
         <section aria-labelledby="courses-heading" className="mt-10">
           <div className="mb-4 flex items-center justify-between gap-3">
@@ -111,17 +81,37 @@ export function StudyDashboard({
               <BookOpen className="text-muted-foreground size-4" />
               Courses
             </h2>
-            <span className="text-muted-foreground text-xs">
-              {courses.length} {courses.length === 1 ? "course" : "courses"}
-            </span>
+            <div className="flex items-center gap-1">
+              <FolderCreateDialog iconOnly scope="course" />
+              <CourseCreateDialog iconOnly />
+            </div>
           </div>
 
-          {courses.length > 0 ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {courses.map((course) => (
-                <CourseCard course={course} key={course.id} />
-              ))}
-            </div>
+          {courseFolders.length > 0 || unfiledCourses.length > 0 ? (
+            <>
+              {courseFolders.length > 0 ? (
+                <div className="mb-3 grid gap-3 sm:grid-cols-2">
+                  {courseFolders.map((folder) => {
+                    const count = courseCountByFolder.get(folder.id) ?? 0;
+                    return (
+                      <FolderCard
+                        countLabel={`${count} ${count === 1 ? "course" : "courses"}`}
+                        folder={folder}
+                        key={folder.id}
+                      />
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {unfiledCourses.length > 0 ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {unfiledCourses.map((course) => (
+                    <CourseCard course={course} key={course.id} />
+                  ))}
+                </div>
+              ) : null}
+            </>
           ) : (
             <div className="border-border bg-card rounded-2xl border border-dashed p-8 text-center">
               <BookOpen className="text-muted-foreground mx-auto mb-3 size-6" />
@@ -130,26 +120,45 @@ export function StudyDashboard({
                 A course keeps related chats together and gives you a place to add study material
                 later.
               </p>
-              <div className="mt-4">
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
                 <CourseCreateDialog />
+                <FolderCreateDialog scope="course" variant="outline" />
               </div>
             </div>
           )}
         </section>
 
         <section aria-labelledby="recent-heading" className="mt-10">
-          <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-lg font-medium" id="recent-heading">
               <MessageSquare className="text-muted-foreground size-4" />
               Recent chats
             </h2>
-            <Button asChild size="sm" variant="ghost">
-              <Link href="/new">
-                Start a chat
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <FolderCreateDialog iconOnly scope="chat" />
+              <Button asChild size="sm" variant="ghost">
+                <Link href="/new">
+                  Start a chat
+                  <ArrowRight className="size-3.5" />
+                </Link>
+              </Button>
+            </div>
           </div>
+
+          {chatFolders.length > 0 ? (
+            <div className="mb-3 grid gap-3 sm:grid-cols-2">
+              {chatFolders.map((folder) => {
+                const count = chatCountByFolder.get(folder.id) ?? 0;
+                return (
+                  <FolderCard
+                    countLabel={`${count} ${count === 1 ? "chat" : "chats"}`}
+                    folder={folder}
+                    key={folder.id}
+                  />
+                );
+              })}
+            </div>
+          ) : null}
 
           {recentChats.length > 0 ? (
             <div className="divide-border border-border bg-card divide-y overflow-hidden rounded-2xl border">
@@ -176,9 +185,13 @@ export function StudyDashboard({
           ) : (
             <div className="border-border bg-card rounded-2xl border border-dashed p-8 text-center">
               <MessageSquare className="text-muted-foreground mx-auto mb-3 size-6" />
-              <h3 className="font-medium">No chats yet</h3>
+              <h3 className="font-medium">
+                {chatFolders.length > 0 ? "All chats are in chat folders" : "No chats yet"}
+              </h3>
               <p className="text-muted-foreground mt-1 text-sm">
-                Start a chat and pick a study mode to begin.
+                {chatFolders.length > 0
+                  ? "Open a chat folder to find them, or start a new chat."
+                  : "Start a chat and pick a study mode to begin."}
               </p>
               <Button asChild className="mt-4">
                 <Link href="/new">

@@ -91,12 +91,22 @@ describe("course schemas", () => {
 });
 
 describe("folder schemas", () => {
-  it("trims a folder name and rejects empty or NUL names", () => {
-    expect(createFolderSchema.parse({ name: "  Mathematics  " })).toEqual({
+  it("requires a scope and trims the name", () => {
+    expect(createFolderSchema.parse({ name: "  Mathematics  ", scope: "course" })).toEqual({
       name: "Mathematics",
+      scope: "course",
     });
-    expect(createFolderSchema.safeParse({ name: "   " }).success).toBe(false);
-    expect(createFolderSchema.safeParse({ name: "Math\u0000s" }).success).toBe(false);
+    expect(createFolderSchema.safeParse({ name: "Mathematics" }).success).toBe(false);
+    expect(createFolderSchema.safeParse({ name: "Mathematics", scope: "mixed" }).success).toBe(
+      false,
+    );
+  });
+
+  it("rejects empty or NUL names", () => {
+    expect(createFolderSchema.safeParse({ name: "   ", scope: "chat" }).success).toBe(false);
+    expect(createFolderSchema.safeParse({ name: "Ma\u0000ths", scope: "course" }).success).toBe(
+      false,
+    );
   });
 
   it("requires at least one field on update", () => {

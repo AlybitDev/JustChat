@@ -47,12 +47,10 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     const input = await parseJsonBody(request, updateConversationSchema);
     if (input.folderId !== undefined) {
-      if (conversation.courseId) {
-        throw new ApiError(400, "Course chats inherit their course folder");
-      }
       if (input.folderId) {
         const folder = await getFolder(user.id, input.folderId);
         if (!folder) throw new ApiError(404, "Folder not found");
+        if (folder.scope !== "chat") throw new ApiError(400, "That folder is for courses");
       }
     }
 

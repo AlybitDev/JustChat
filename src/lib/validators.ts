@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { STUDY_MODES } from "@/lib/study/modes";
+import { FOLDER_SCOPES } from "@/types/study";
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address"),
@@ -99,6 +100,7 @@ export const chatSchema = z.object({
 });
 
 export const studyModeSchema = z.enum(STUDY_MODES);
+export const folderScopeSchema = z.enum(FOLDER_SCOPES);
 
 const noNulCharacter = (value: string) => !value.includes("\u0000");
 
@@ -111,6 +113,7 @@ export const folderNameSchema = z
 
 export const createFolderSchema = z.object({
   name: folderNameSchema,
+  scope: folderScopeSchema,
 });
 
 export const updateFolderSchema = z

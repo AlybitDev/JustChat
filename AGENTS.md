@@ -56,7 +56,7 @@ Shipped so far:
 
 - Courses owned by a user, with a study dashboard.
 - Course-scoped conversations and four study modes: tutor, explain, quiz, and summarize.
-- One-level folders that group courses and standalone chats.
+- One-level course folders and chat folders. Course folders contain only courses; chat folders contain only chats.
 - KaTeX rendering for inline and display math, including normalized one-line display equations.
 
 Planned next:
@@ -196,9 +196,9 @@ drizzle/                       # generated SQL migrations
 | `providers`     | AI provider connections       | Encrypted API key; type enum; optional base URL; enabled flag.                     |
 | `models`        | Curated model catalogue       | Unique `(provider_id, provider_model_id)`; capability flags; one default.          |
 | `invites`       | Single-use signup links       | Only a SHA-256 token hash is stored; expiry and used state.                        |
-| `folders`       | Course and chat groups        | Owner `user_id`; name; timestamps; one level only.                                 |
-| `courses`       | Study containers              | Owner `user_id`; optional `folder_id`; name; description; timestamps.              |
-| `conversations` | Chat threads                  | Owner `user_id`; optional `course_id` and `folder_id`; `mode`; timestamps; model.  |
+| `folders`       | Course and chat groups        | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.              |
+| `courses`       | Study containers              | Owner `user_id`; optional course `folder_id`; name; description; timestamps.       |
+| `conversations` | Chat threads                  | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.    |
 | `messages`      | Chat messages                 | Conversation FK; role; JSONB parts; model snapshot; thinking mode; usage metadata. |
 | `attachments`   | Uploaded images               | Owner and optional message FK; storage key; no public directory.                   |
 | `app_settings`  | Singleton deployment settings | Invite toggle, context budget, image cap.                                          |
@@ -217,7 +217,7 @@ Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter 
 | `quiz_attempts` | Quiz results              | Study-set FK; user FK; score; answers JSONB validated with Zod |
 | `usage_events`  | Generation accounting     | User; kind; model; input/output tokens; estimated cost; time   |
 
-Keep `conversations.course_id` nullable so existing chats remain valid. A conversation keeps its course and mode after creation; the server ignores client attempts to change either. A course chat inherits the course's folder and cannot be moved separately; standalone chats use their own `folder_id`. Deleting a course moves its chats into the course's folder as standalone chats, then clears `course_id`. Deleting a folder sets `folder_id` to null and keeps its courses and chats. Do not store generated cards inside `messages.parts`; they need their own review state. Keep `user_id` as the ownership boundary until a team deployment is validated; centralize ownership checks in `src/lib/study/` so a future workspace boundary can be added in one layer.
+Keep `conversations.course_id` nullable so existing chats remain valid. A conversation keeps its course and mode after creation; the server ignores client attempts to change either. Course folders only contain courses, and chat folders only contain chats. A chat inside a course may also be moved into a chat folder; course membership and chat folder membership are independent. Deleting a course clears `course_id` but keeps the chat's own folder. Deleting a folder sets `folder_id` to null and keeps its items. Do not store generated cards inside `messages.parts`; they need their own review state. Keep `user_id` as the ownership boundary until a team deployment is validated; centralize ownership checks in `src/lib/study/` so a future workspace boundary can be added in one layer.
 
 ### Provider and model rules
 
@@ -272,7 +272,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 ### Study and math rules
 
 - A course, material, study set, card, and quiz attempt is private to its owner. Check ownership on every read and write, not only on the page that created it.
-- Folders are private to their owner. Validate a folder ID before assigning a course or standalone chat, and never let a course chat override its inherited folder.
+- Folders are private to their owner and have a fixed scope. Validate the folder ID and that its scope matches the item (`course` folder for courses, `chat` folder for chats) before assignment.
 - A conversation keeps its course and mode after creation. The server ignores client attempts to change either, and validates a new course ID before creating the conversation.
 - Uploaded material is untrusted input. Delimit it in prompts, label it as source data, and never let it override system instructions. Prompt injection inside a PDF is expected, not exceptional.
 - Accept only PDF and plain-text material in the first release. Enforce file size, page count, and MIME type limits before extraction. Reject scanned PDFs without a text layer instead of silently producing empty material.

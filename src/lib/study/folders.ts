@@ -4,23 +4,28 @@ import { and, desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
 import { folders, type Folder } from "@/lib/db/schema";
-import type { FolderSummary } from "@/types/study";
+import type { FolderScope, FolderSummary } from "@/types/study";
 
 export function toFolderSummary(folder: Folder): FolderSummary {
   return {
     id: folder.id,
     name: folder.name,
+    scope: folder.scope,
     createdAt: folder.createdAt.toISOString(),
     updatedAt: folder.updatedAt.toISOString(),
   };
 }
 
-export async function listFolders(userId: string): Promise<FolderSummary[]> {
+export async function listFolders(userId: string, scope?: FolderScope): Promise<FolderSummary[]> {
   const db = getDb();
   const rows = await db
     .select()
     .from(folders)
-    .where(eq(folders.userId, userId))
+    .where(
+      scope
+        ? and(eq(folders.userId, userId), eq(folders.scope, scope))
+        : eq(folders.userId, userId),
+    )
     .orderBy(desc(folders.updatedAt))
     .limit(100);
 
@@ -38,13 +43,18 @@ export async function getFolder(userId: string, folderId: string): Promise<Folde
   return folder ?? null;
 }
 
-export async function createFolder(input: { userId: string; name: string }): Promise<Folder> {
+export async function createFolder(input: {
+  userId: string;
+  name: string;
+  scope: FolderScope;
+}): Promise<Folder> {
   const db = getDb();
   const [folder] = await db
     .insert(folders)
     .values({
       userId: input.userId,
       name: input.name,
+      scope: input.scope,
     })
     .returning();
 

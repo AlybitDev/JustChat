@@ -3,7 +3,7 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db";
-import { conversations, courses, type Course } from "@/lib/db/schema";
+import { courses, type Course } from "@/lib/db/schema";
 import type { CourseSummary } from "@/types/study";
 
 export function toCourseSummary(course: Course): CourseSummary {
@@ -105,28 +105,12 @@ export async function updateCourse(
 
 export async function deleteCourse(userId: string, courseId: string): Promise<boolean> {
   const db = getDb();
+  const deleted = await db
+    .delete(courses)
+    .where(and(eq(courses.id, courseId), eq(courses.userId, userId)))
+    .returning({ id: courses.id });
 
-  return db.transaction(async (tx) => {
-    const [course] = await tx
-      .select()
-      .from(courses)
-      .where(and(eq(courses.id, courseId), eq(courses.userId, userId)))
-      .limit(1);
-    if (!course) return false;
-
-    // Keep a deleted course's chats in the course's folder as standalone chats.
-    await tx
-      .update(conversations)
-      .set({ folderId: course.folderId })
-      .where(eq(conversations.courseId, course.id));
-
-    const deleted = await tx
-      .delete(courses)
-      .where(and(eq(courses.id, courseId), eq(courses.userId, userId)))
-      .returning({ id: courses.id });
-
-    return deleted.length > 0;
-  });
+  return deleted.length > 0;
 }
 
 export async function touchCourse(userId: string, courseId: string): Promise<void> {

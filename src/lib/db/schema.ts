@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { STUDY_MODES } from "@/lib/study/modes";
+import { FOLDER_SCOPES } from "@/types/study";
 
 export const userRoleEnum = pgEnum("user_role", ["admin", "user"]);
 
@@ -35,6 +36,8 @@ export const thinkingEffortEnum = pgEnum("thinking_effort", [
 export const thinkingModeEnum = pgEnum("thinking_mode", ["fast", "deep"]);
 
 export const studyModeEnum = pgEnum("study_mode", STUDY_MODES);
+
+export const folderScopeEnum = pgEnum("folder_scope", FOLDER_SCOPES);
 
 export const messageRoleEnum = pgEnum("message_role", ["system", "user", "assistant"]);
 
@@ -138,11 +141,14 @@ export const folders = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    scope: folderScopeEnum("scope").notNull(),
     name: text("name").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("folders_user_updated_idx").on(table.userId, table.updatedAt)],
+  (table) => [
+    index("folders_user_scope_updated_idx").on(table.userId, table.scope, table.updatedAt),
+  ],
 );
 
 export const courses = pgTable(

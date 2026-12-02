@@ -40,6 +40,7 @@ export function CourseActions({
   const [description, setDescription] = useState(course.description);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const courseFolders = folders.filter((folder) => folder.scope === "course");
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -125,7 +126,7 @@ export function CourseActions({
             <Pencil className="size-4" />
             Edit course
           </DropdownMenuItem>
-          {folders.length > 0 || course.folderId ? (
+          {courseFolders.length > 0 || course.folderId ? (
             <DropdownMenuItem onClick={() => setMoveOpen(true)}>
               <FolderInput className="size-4" />
               Move to folder
@@ -185,7 +186,7 @@ export function CourseActions({
       <MoveToFolderDialog
         currentFolderId={course.folderId}
         description="Choose a folder for this course. Its chats move with it."
-        folders={folders}
+        folders={courseFolders}
         onMove={move}
         onOpenChange={setMoveOpen}
         open={moveOpen}

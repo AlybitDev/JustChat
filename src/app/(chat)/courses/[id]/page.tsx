@@ -100,7 +100,11 @@ export default async function CoursePage({ params }: PageProps) {
           {conversations.length > 0 ? (
             <div className="divide-border border-border bg-card divide-y overflow-hidden rounded-2xl border">
               {conversations.map((conversation) => (
-                <ConversationItem conversation={conversation} key={conversation.id} />
+                <ConversationItem
+                  conversation={conversation}
+                  folders={folders}
+                  key={conversation.id}
+                />
               ))}
             </div>
           ) : (
