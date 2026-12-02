@@ -74,7 +74,7 @@ export async function POST(request: Request) {
       courseId = course.id;
     }
 
-    const { models: availableModels, defaultModelId } = await listAvailableModels(user);
+    const { models: availableModels, defaultModelId } = await listAvailableModels();
     const assignedModelId = pickAssignedModelId({
       availableModelIds: availableModels.map((model) => model.id),
       hasConversation: Boolean(conversation),
@@ -85,8 +85,8 @@ export async function POST(request: Request) {
       throw new ApiError(
         400,
         conversation
-          ? "This conversation's model is no longer available. Start a new chat or ask an admin to re-enable it."
-          : "No model is available. Ask an admin to add one.",
+          ? "This conversation's model is no longer available. Start a new chat or update justchat.toml."
+          : "No model is available. Check justchat.toml and restart the app.",
       );
     }
 
@@ -133,7 +133,7 @@ export async function POST(request: Request) {
       if (estimatePartsTokens(lastUser.message.parts, true) > preliminaryContextLimit) {
         throw new ApiError(
           400,
-          "The original message is larger than the current context limit. Ask an admin to raise it.",
+          "The original message is larger than the current context limit. Raise it in justchat.toml.",
         );
       }
 
@@ -180,7 +180,7 @@ export async function POST(request: Request) {
       if (latestMessageTokens > preliminaryContextLimit) {
         throw new ApiError(
           400,
-          "This message is larger than the configured context limit. Shorten it or ask an admin to raise the limit.",
+          "This message is larger than the configured context limit. Shorten it or raise the limit in justchat.toml.",
         );
       }
 

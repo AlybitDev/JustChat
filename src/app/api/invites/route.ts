@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     const user = await requireUser();
     const settings = await getSettings();
     if (!settings.invitesEnabled) {
-      throw new ApiError(403, "Invite links are disabled by the admin");
+      throw new ApiError(403, "Invite links are disabled in justchat.toml");
     }
 
     const input = await parseJsonBody(request, inviteCreateSchema);

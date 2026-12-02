@@ -21,8 +21,8 @@ The project is pre-alpha. Only the `main` branch is supported.
 ## In scope
 
 - Exposure or plaintext storage of provider API keys
-- Authentication or authorization bypass, including admin privilege escalation
-- Access to another user's conversations or messages
+- Authentication or authorization bypass, including access to another user's data
+- Access to another user's conversations, courses, materials, or messages
 - Server-side request forgery through provider base URLs
 - Cross-site scripting through model output or markdown rendering
 - Secrets leaking into logs, builds, or client bundles
@@ -32,7 +32,7 @@ The project is pre-alpha. Only the `main` branch is supported.
 
 - Vulnerabilities in third-party providers or models
 - Denial of service from intentionally huge prompts when limits are not yet implemented
-- Issues that require a compromised admin account
+- Issues that require a compromised deployment configuration or environment secrets
 - Reports that only affect a development-only configuration
 
 ## Safe harbor

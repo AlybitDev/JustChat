@@ -25,7 +25,7 @@ JustChat is an open-source, self-hostable AI study workspace in development. The
 
 ### Product principles
 
-1. **Admin-controlled AI access.** Providers, API keys, and the model catalogue are managed by admins. Users never see or provide API keys.
+1. **Configuration-controlled AI access.** Providers, the model catalogue, and deployment limits come from `justchat.toml`. API keys come from environment variables. Users never see or provide keys.
 2. **Self-host first.** Everything must run from this repository with PostgreSQL and Docker Compose. Hosted deployment is optional, not required.
 3. **Open source, no lock-in.** AGPL-3.0 licensed. No telemetry by default. Support hosted APIs and local OpenAI-compatible servers.
 4. **Streaming-first UX.** Responses stream, can be stopped, and survive page reloads through server-side persistence.
@@ -36,15 +36,14 @@ JustChat is an open-source, self-hostable AI study workspace in development. The
 
 ### Shipped foundation (chat MVP)
 
-- Email/password authentication with `admin` and `user` roles.
-- First-admin bootstrap through a CLI command, not automatic promotion by email.
-- Admin provider CRUD: name, type, base URL, API key, enabled state, connection test.
-- Admin model catalogue: provider, provider model ID, display name, context window, capabilities, enabled state, default model.
+- Email/password authentication without roles.
+- First-account bootstrap through `pnpm user:create`, not automatic promotion by email.
+- `justchat.toml` provider and model catalogue, synced into PostgreSQL at startup.
+- Provider API keys from environment variables, encrypted at rest.
 - Per-model deep-thinking support and fast/deep reasoning effort.
-- Per-user default model override.
-- Invite-only signup with an admin toggle and single-use links created by members.
-- Admin limits for context tokens per chat and images per message (default `5`).
-- Chat: conversation list, create/rename/delete, streaming responses, markdown and code blocks with copy, stop generation, regenerate, image attachments, admin-assigned model per chat.
+- Invite-only signup with a configurable toggle and single-use links created by members.
+- Configurable context token limit per chat and image cap per message (default `5`).
+- Chat: conversation list, create/rename/delete, streaming responses, markdown and code blocks with copy, stop generation, regenerate, image attachments, assigned default model per chat.
 - Server-side persistence of conversations, messages, and uploaded image metadata.
 - Responsive UI with light/dark themes, loading, empty, and error states.
 - Docker Compose for local PostgreSQL and self-hosted deployment.
@@ -67,7 +66,7 @@ Planned next:
 - AI-generated flashcard and quiz sets validated with Zod before saving.
 - Flashcard review with again/hard/good/easy ratings and due dates.
 - Deterministic 2D function plots and numeric checks.
-- Admin caps for material size, cards per set, generations per user per day, and a deployment-wide generation budget.
+- Caps for material size, cards per set, generations per user per day, and a deployment-wide generation budget.
 
 Do not start retrieval, scheduling, or subject-pack work before the grounded material loop ships. The detailed phase order is in `docs/study-roadmap.md`.
 
@@ -77,7 +76,7 @@ OCR and handwriting recognition, image generation, autonomous agents and tool ma
 
 ### Current status
 
-The chat MVP and the study shell are implemented in this repository: Next.js app, auth, admin control plane, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, and private course materials with page-aware extraction. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Tool-based material access, flashcards, quizzes, review scheduling, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, and private course materials with page-aware extraction. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Tool-based material access, flashcards, quizzes, review scheduling, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -117,6 +116,7 @@ All provider calls and key decryption happen on the server. The browser never re
 
 ```text
 src/
+  instrumentation.ts           # startup configuration sync
   app/
     (chat)/
       page.tsx                 # study dashboard
@@ -124,15 +124,7 @@ src/
       courses/[id]/page.tsx    # course home
       folders/[id]/page.tsx    # folder contents
       c/[id]/page.tsx          # conversation
-    admin/
-      layout.tsx
-      page.tsx
-      providers/page.tsx
-      models/page.tsx
-      users/page.tsx
-      settings/page.tsx
     api/
-      admin/...                # provider, model, user, settings endpoints
       attachments/[id]/route.ts
       auth/[...nextauth]/route.ts
       auth/register/route.ts
@@ -149,16 +141,15 @@ src/
       models/route.ts
       study/...                # planned: generation and review
       uploads/route.ts
+    error.tsx                  # configuration and render error boundary
     sign-in/page.tsx
     sign-up/page.tsx
   components/
     ui/                        # local shadcn-style primitives
     chat/
     study/                     # dashboard, course/folder dialogs, materials, mode picker
-    admin/
     auth/
   lib/
-    admin/queries.ts
     ai/
       context.ts               # history trimming and model messages
       models.ts                # available model catalogue
@@ -166,11 +157,14 @@ src/
       reasoning.ts             # provider-specific thinking options
       resolve-model.ts         # access check, key decryption, provider instance
       tokens.ts                # token estimates and context selection
+    config/
+      schema.ts                # strict TOML schema and env-key resolution
+      index.ts                 # load once and sync into PostgreSQL
     study/                     # course, folder, and material ownership; extraction; mode metadata
     markdown/math.ts           # display math normalization
     subjects/                  # planned: physics, chemistry, biology, languages
     auth.ts                    # Auth.js config
-    auth/session.ts            # DB-backed user and admin guards
+    auth/session.ts            # DB-backed user guards
     chat/service.ts            # conversation and message persistence
     db/
       schema.ts
@@ -178,7 +172,7 @@ src/
     providers/registry.ts      # provider type -> AI SDK factory
     crypto.ts                  # provider key encryption
     invites.ts
-    storage.ts                 # image storage
+    storage.ts                 # private image and material storage
     ssrf.ts                    # provider URL validation
     validators.ts
     settings.ts
@@ -186,27 +180,28 @@ src/
   types/
 scripts/
   migrate.mjs
-  create-admin.mjs
+  create-user.mjs
 drizzle/                       # generated SQL migrations
+justchat.example.toml          # template for deployment configuration
 ```
 
 ### Data model
 
-| Table            | Purpose                       | Key rules                                                                          |
-| ---------------- | ----------------------------- | ---------------------------------------------------------------------------------- |
-| `users`          | Accounts and roles            | `role` is `admin` or `user`; `default_model_id` nullable.                          |
-| `providers`      | AI provider connections       | Encrypted API key; type enum; optional base URL; enabled flag.                     |
-| `models`         | Curated model catalogue       | Unique `(provider_id, provider_model_id)`; capability flags; one default.          |
-| `invites`        | Single-use signup links       | Only a SHA-256 token hash is stored; expiry and used state.                        |
-| `folders`        | Course and chat groups        | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.              |
-| `courses`        | Study containers              | Owner `user_id`; optional course `folder_id`; name; description; timestamps.       |
-| `materials`      | Private source documents      | Owner `user_id`; course FK; filename; MIME type; size; page count; storage key.    |
-| `material_pages` | Extracted page text           | Material FK; page number; content; unique `(material_id, page_number)`.            |
-| `conversations`  | Chat threads                  | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.    |
-| `messages`       | Chat messages                 | Conversation FK; role; JSONB parts; model snapshot; thinking mode; usage metadata. |
-| `attachments`    | Uploaded images               | Owner and optional message FK; storage key; no public directory.                   |
-| `app_settings`   | Singleton deployment settings | Invite toggle, context budget, image cap.                                          |
-| `audit_logs`     | Admin actions (planned)       | Actor, action, target, metadata, timestamp. No secrets.                            |
+| Table            | Purpose                         | Key rules                                                                            |
+| ---------------- | ------------------------------- | ------------------------------------------------------------------------------------ |
+| `users`          | Accounts                        | Email, Argon2id password hash; no roles or per-user model overrides.                 |
+| `providers`      | AI provider cache               | Synced from `justchat.toml`; encrypted key from an env var; disabled, never deleted. |
+| `models`         | Model catalogue cache           | Synced from `justchat.toml`; unique `(provider_id, provider_model_id)`; one default. |
+| `invites`        | Single-use signup links         | Only a SHA-256 token hash is stored; expiry and used state.                          |
+| `folders`        | Course and chat groups          | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.                |
+| `courses`        | Study containers                | Owner `user_id`; optional course `folder_id`; name; description; timestamps.         |
+| `materials`      | Private source documents        | Owner `user_id`; course FK; filename; MIME type; size; page count; storage key.      |
+| `material_pages` | Extracted page text             | Material FK; page number; content; unique `(material_id, page_number)`.              |
+| `conversations`  | Chat threads                    | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.      |
+| `messages`       | Chat messages                   | Conversation FK; role; JSONB parts; model snapshot; thinking mode; usage metadata.   |
+| `attachments`    | Uploaded images                 | Owner and optional message FK; storage key; no public directory.                     |
+| `app_settings`   | Deployment settings cache       | Invite toggle, context budget, image cap; synced from `justchat.toml`.               |
+| `audit_logs`     | Configuration actions (planned) | Actor, action, target, metadata, timestamp. No secrets.                              |
 
 Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter tables only if database sessions or OAuth are introduced.
 
@@ -225,37 +220,38 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 ### Provider and model rules
 
 - Supported provider types: `openai`, `anthropic`, `google`, `openrouter`, `openai-compatible`.
-- Store the provider's native model ID separately from the display name. Never use a display name to call an API.
-- Model resolution order: user's `default_model_id`, then the global default model, then the first enabled model. If none exist, show a clear "no model configured" state.
-- Resolve models on the server by database ID. Never trust a client-supplied provider or model ID without loading it from the database and checking that it is enabled.
-- Users do not choose models. New chats use the resolved default; existing conversations keep their model and reject sends when it is disabled or deleted instead of silently switching providers. The server ignores any client-supplied model ID. Conversations keep a model snapshot so history remains readable if a model is later disabled or deleted.
+- `justchat.toml` is the only source of truth for providers, models, and app settings. The database is a cache synced at startup so existing foreign keys and message snapshots keep working.
+- Validate the TOML with a strict Zod schema. Unknown keys, duplicate provider names, duplicate model keys, unknown provider references, and missing or multiple defaults are errors.
+- Provider `name` and model `(provider, provider_model_id)` are stable keys. Renaming a provider or model ID creates a new row and disables the old one; document that in config changes.
+- Never delete provider or model rows during sync. Disable rows missing from the config so old conversations stay readable. Sending to a disabled model keeps the existing safe error.
+- Exactly one enabled model must be `default = true`. There is no per-user override.
+- Resolve models on the server by database ID after sync. Never trust a client-supplied provider or model ID without checking that it is enabled.
+- Users do not choose models. New chats use the configured default; existing conversations keep their model and reject sends when it is disabled instead of silently switching providers. The server ignores any client-supplied model ID.
 - `supports_deep_thinking` is the capability gate. When it is false, the deep toggle is hidden and provider reasoning options are omitted. Fast/deep effort values are stored per model and mapped to provider-specific options in `src/lib/ai/reasoning.ts`.
-- The admin can set a global default model and override it per user. The effective default falls back to the first enabled model.
-- Provider API keys are write-only from the UI's perspective. On edit, an empty key field means "keep the existing key".
-- Test provider connections from a server action or route handler with a short timeout. Do not store the test result as proof of correctness.
-- Deleting a provider cascades to its models; warn the admin and require confirmation. Do not delete conversations.
+- Provider API keys come from environment variables named by `api_key_env`. Never accept a key from TOML, a request body, or the client.
+- Test provider connections only from server code with a short timeout. There is no admin UI connection test.
+- A provider or model removed from the config must not break reads of existing conversations; only new sends are rejected.
 
 ### Authentication and authorization
 
-- v1 uses Auth.js Credentials with JWT sessions. Hash passwords with Argon2id.
-- Bootstrap the first admin with `pnpm admin:create`. The command is interactive and refuses to create another bootstrap admin once an admin exists unless `--force` is passed. Never auto-promote users because their email is in an environment variable; credentials sign-up does not prove email ownership.
-- Store roles in the database. Authorization helpers load the current role from the database for admin actions instead of trusting a stale token claim.
-- Protect `/admin/**` and its API handlers with server-side role checks. Middleware alone is never sufficient; there is intentionally no middleware-only authorization path.
-- Invite-only signup: `app_settings.invites_enabled` gates both invite creation and redemption. Invite tokens are single-use, hashed at rest, and expire after seven days by default.
-- Admin settings define the maximum context tokens per chat and the maximum images per message. The effective context limit is the smaller of that budget and the model's context window minus its output reserve.
-- Check conversation ownership on every read and write. A valid conversation ID does not grant access.
-- Prevent demoting or deleting the last admin.
+- Uses Auth.js Credentials with JWT sessions. Hash passwords with Argon2id.
+- Bootstrap the first account with `pnpm user:create`. The command is interactive and can also reset an existing account by email. Never auto-promote users because their email is in an environment variable; credentials sign-up does not prove email ownership.
+- There are no admin roles, `/admin` routes, or role-based API handlers. Do not reintroduce a second authorization model without an ADR.
+- Invite-only signup: `app_settings.invites_enabled`, synced from `justchat.toml`, gates both invite creation and redemption. Invite tokens are single-use, hashed at rest, and expire after seven days by default.
+- Config defines the maximum context tokens per chat and the maximum images per message. The effective context limit is the smaller of that budget and the model's context window minus its output reserve.
+- Check conversation, course, material, and study-set ownership on every read and write. A valid ID does not grant access.
 - Use `httpOnly`, `secure` (in production), and `sameSite=lax` cookies. Never expose secrets through `NEXT_PUBLIC_*` variables.
 - Rate-limit sign-in attempts as a production hardening step; log failures without logging passwords.
 
 ### Secrets and provider keys
 
 - `ENCRYPTION_KEY` is a 32-byte base64 key, separate from `AUTH_SECRET`. Generate both with `openssl rand -base64 32`.
-- Encrypt provider API keys with AES-256-GCM. Use a random IV per encryption and store a versioned payload (for example `v1:iv:tag:ciphertext`) so keys can be rotated later.
+- Provider keys are supplied by environment variables named in `api_key_env`. The TOML file must never contain a key.
+- Encrypt provider API keys with AES-256-GCM. Use a random IV per encryption and store a versioned payload (for example `v1:iv:tag:ciphertext`) so keys can be rotated later. Re-syncing from config re-encrypts the keys with the current `ENCRYPTION_KEY`.
 - Decrypt only in server-only modules. Add `import "server-only"` to modules that touch keys or provider clients.
-- Mask keys in the UI (show at most the last four characters). Never return a key in an API response, server action result, log, error, or client bundle.
+- Mask keys in any diagnostic (show at most the last four characters). Never return a key in an API response, server action result, log, error, or client bundle.
 - Redact authorization headers and provider error bodies before logging. Provider errors can echo the key.
-- Validate provider base URLs. By default, reject loopback, link-local, private, and cloud metadata addresses, and revalidate redirects. Allow private addresses only when `ALLOW_PRIVATE_PROVIDER_URLS=true` for intentional local Ollama/LM Studio setups.
+- Validate provider base URLs in the TOML and again at request time. By default, reject loopback, link-local, private, and cloud metadata addresses, and revalidate redirects. Allow private addresses only when `ALLOW_PRIVATE_PROVIDER_URLS=true` for intentional local Ollama/LM Studio setups.
 - Rotating `ENCRYPTION_KEY` requires a re-encryption script. Do not change the key without running it; document the procedure when the script is added.
 
 ### Chat and streaming rules
@@ -265,7 +261,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Load conversation history on the server by conversation ID and authenticated user. Never trust client-supplied history or system prompts.
 - Enforce the configured input and attachment limits before saving a user message. Trim old context deliberately, send the trimming metadata in headers, and tell the user when trimming happens.
 - Only include images from the latest user message in the model context; older images are omitted, or represented as a text placeholder when a message has no text.
-- Reject image attachments for models without vision support and enforce the admin image cap, pending-image cap, and per-user storage cap on upload and chat.
+- Reject image attachments for models without vision support and enforce the configured image cap, pending-image cap, and per-user storage cap on upload and chat.
 - Render model output as markdown with sanitization. Disable raw HTML unless a reviewed sanitizer is in place. Code blocks must be escaped and copyable.
 - Record token usage when the provider returns it. Do not silently estimate usage in v1.
 - Do not log full prompts or completions by default. Log provider, model, latency, status, and error type.
@@ -301,16 +297,17 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 
 ### Local setup
 
-Before starting the database, copy `.env.example` and fill in `AUTH_SECRET`, `ENCRYPTION_KEY`, and `POSTGRES_PASSWORD`. Generate the first two with `openssl rand -base64 32` and the database password with `openssl rand -hex 24`. Use different values for `AUTH_SECRET` and `ENCRYPTION_KEY`. Generate `ENCRYPTION_KEY` only for a new installation; preserve an existing key or provider keys become unreadable. If `POSTGRES_PASSWORD` changes, update `DATABASE_URL` as well and update the `justchat` role password with `ALTER USER` on an existing volume (or recreate the volume and lose its data).
+Before starting the database, copy `.env.example` and `justchat.example.toml`. Fill in `AUTH_SECRET`, `ENCRYPTION_KEY`, `POSTGRES_PASSWORD`, and the provider key named by `api_key_env` in the TOML. Generate the first two with `openssl rand -base64 32` and the database password with `openssl rand -hex 24`. Use different values for `AUTH_SECRET` and `ENCRYPTION_KEY`. Generate `ENCRYPTION_KEY` only for a new installation; preserve an existing key or provider keys become unreadable. If `POSTGRES_PASSWORD` changes, update `DATABASE_URL` as well and update the `justchat` role password with `ALTER USER` on an existing volume (or recreate the volume and lose its data).
 
 ```bash
 corepack enable
 pnpm install
 [ -f .env ] || cp .env.example .env
-# Fill the generated values in .env before continuing.
+cp justchat.example.toml justchat.toml
+# Fill the generated values in .env and the provider key named in justchat.toml.
 docker compose up -d db
 pnpm db:migrate
-pnpm admin:create
+pnpm user:create
 pnpm dev
 ```
 
@@ -318,48 +315,50 @@ For a full container run:
 
 ```bash
 docker compose up -d --build
-docker compose exec -it app node scripts/create-admin.mjs
+docker compose exec -it app node scripts/create-user.mjs
 ```
 
-The app container applies migrations before it starts.
+The app container checks for `justchat.toml`, applies migrations, and then starts.
 
 ### Scripts
 
-| Command                             | Purpose                              |
-| ----------------------------------- | ------------------------------------ |
-| `pnpm dev`                          | Start the Next.js development server |
-| `pnpm build` / `pnpm start`         | Production build and server          |
-| `pnpm lint` / `pnpm lint:fix`       | ESLint                               |
-| `pnpm format` / `pnpm format:check` | Prettier                             |
-| `pnpm typecheck`                    | `tsc --noEmit`                       |
-| `pnpm test` / `pnpm test:watch`     | Vitest                               |
-| `pnpm check`                        | Lint, typecheck, and unit tests      |
-| `pnpm db:generate`                  | Generate a Drizzle migration         |
-| `pnpm db:migrate`                   | Apply migrations                     |
-| `pnpm db:studio`                    | Open Drizzle Studio                  |
-| `pnpm admin:create`                 | Create or promote an admin           |
+| Command                             | Purpose                                |
+| ----------------------------------- | -------------------------------------- |
+| `pnpm dev`                          | Start the Next.js development server   |
+| `pnpm build` / `pnpm start`         | Production build and server            |
+| `pnpm lint` / `pnpm lint:fix`       | ESLint                                 |
+| `pnpm format` / `pnpm format:check` | Prettier                               |
+| `pnpm typecheck`                    | `tsc --noEmit`                         |
+| `pnpm test` / `pnpm test:watch`     | Vitest                                 |
+| `pnpm check`                        | Lint, typecheck, and unit tests        |
+| `pnpm db:generate`                  | Generate a Drizzle migration           |
+| `pnpm db:migrate`                   | Apply migrations                       |
+| `pnpm db:studio`                    | Open Drizzle Studio                    |
+| `pnpm user:create`                  | Create a user or reset an existing one |
 
 Playwright end-to-end tests are planned but not implemented yet.
 
 ### Environment variables
 
-| Variable                               | Required    | Purpose                                                                                  |
-| -------------------------------------- | ----------- | ---------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                         | Yes         | PostgreSQL connection string. Compose overrides the host with the `db` service.          |
-| `AUTH_SECRET`                          | Yes         | Auth.js session signing secret.                                                          |
-| `AUTH_URL`                             | Yes         | Public app URL, for example `http://localhost:3000`.                                     |
-| `AUTH_TRUST_HOST`                      | Self-hosted | Set `true` when running behind a reverse proxy or on a non-Vercel host.                  |
-| `ENCRYPTION_KEY`                       | Yes         | 32-byte base64 key for provider key encryption.                                          |
-| `UPLOAD_DIR`                           | No          | Image storage directory. Defaults to `./data/uploads`; Compose uses `/app/data/uploads`. |
-| `MAX_USER_STORAGE_MB`                  | No          | Per-user storage cap for images and materials. Default `1024` MB.                        |
-| `NEXT_TELEMETRY_DISABLED`              | No          | Set to `1` to keep Next.js telemetry off.                                                |
-| `POSTGRES_PASSWORD`                    | Compose     | Password for the bundled PostgreSQL service.                                             |
-| `APP_PORT`                             | Compose     | Host port for the app. Default `3000`.                                                   |
-| `ALLOW_PRIVATE_PROVIDER_URLS`          | No          | Defaults to `false`. Set `true` only for intentional local providers.                    |
-| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | No          | Post-MVP OAuth.                                                                          |
-| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | No          | Post-MVP OAuth.                                                                          |
+| Variable                               | Required    | Purpose                                                                                     |
+| -------------------------------------- | ----------- | ------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                         | Yes         | PostgreSQL connection string. Compose overrides the host with the `db` service.             |
+| `AUTH_SECRET`                          | Yes         | Auth.js session signing secret.                                                             |
+| `AUTH_URL`                             | Yes         | Public app URL, for example `http://localhost:3000`.                                        |
+| `AUTH_TRUST_HOST`                      | Self-hosted | Set `true` when running behind a reverse proxy or on a non-Vercel host.                     |
+| `ENCRYPTION_KEY`                       | Yes         | 32-byte base64 key for provider key encryption.                                             |
+| `JUSTCHAT_CONFIG`                      | No          | Path to `justchat.toml`. Defaults to `./justchat.toml`.                                     |
+| `OPENAI_API_KEY`                       | Config      | Example provider key; the name must match `api_key_env` in `justchat.toml`.                 |
+| `UPLOAD_DIR`                           | No          | Image and material storage. Defaults to `./data/uploads`; Compose uses `/app/data/uploads`. |
+| `MAX_USER_STORAGE_MB`                  | No          | Per-user storage cap for images and materials. Default `1024` MB.                           |
+| `NEXT_TELEMETRY_DISABLED`              | No          | Set to `1` to keep Next.js telemetry off.                                                   |
+| `POSTGRES_PASSWORD`                    | Compose     | Password for the bundled PostgreSQL service.                                                |
+| `APP_PORT`                             | Compose     | Host port for the app. Default `3000`.                                                      |
+| `ALLOW_PRIVATE_PROVIDER_URLS`          | No          | Defaults to `false`. Set `true` only for intentional local providers.                       |
+| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | No          | Post-MVP OAuth.                                                                             |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | No          | Post-MVP OAuth.                                                                             |
 
-Provider API keys are **not** environment variables. They are added through the admin UI and stored encrypted in PostgreSQL.
+Provider API keys are environment variables named by `api_key_env`. They are encrypted at rest and never written to the TOML file, logs, or the client bundle.
 
 ## 5. Coding conventions
 
@@ -428,7 +427,7 @@ Create branches from an up-to-date `main`:
 ```bash
 git switch main
 git pull --ff-only
-git switch -c feat/admin-providers
+git switch -c feat/config-providers
 ```
 
 Use `feat/`, `fix/`, `docs/`, `refactor/`, `test/`, `chore/`, or `ci/` followed by a short slug. Never push directly to `main`; the initial repository bootstrap commit is the only exception.
@@ -438,10 +437,10 @@ Use `feat/`, `fix/`, `docs/`, `refactor/`, `test/`, `chore/`, or `ci/` followed 
 Use Conventional Commits in the imperative mood:
 
 ```text
-feat(admin): add provider connection form
+feat(config): add provider connection form
 fix(chat): abort stream when the user stops generation
 docs: document CodeRabbit review workflow
-refactor(auth): centralize admin role checks
+refactor(config): centralize provider validation
 test(providers): cover private URL rejection
 chore(deps): update drizzle-kit
 ```
@@ -481,7 +480,7 @@ If a check cannot run, say so in the PR description. Do not mark it as passing w
 
 ```bash
 git add <paths>
-git commit -m "feat(admin): add provider connection form"
+git commit -m "feat(config): add provider connection form"
 git push -u origin HEAD
 gh pr create --draft
 ```
@@ -612,10 +611,11 @@ A PR is ready to merge only when:
 
 ## 10. Security checklist
 
-- Authenticate and authorize on the server for every admin action and every conversation/message access.
+- Authenticate and authorize on the server for every user action and every conversation/message/material access.
 - Check course, material, study-set, card, and quiz-attempt ownership on every read and write.
 - Treat uploaded material as untrusted input and defend against prompt injection inside documents.
 - Validate input with Zod; never trust IDs, roles, model IDs, or URLs from the client.
+- Validate `justchat.toml` with the strict schema and read provider keys only from the named environment variable.
 - Encrypt provider keys at rest and decrypt only server-side.
 - Never serialize secrets to the client or into logs.
 - Guard provider base URLs against SSRF; block private and loopback addresses by default.
@@ -624,9 +624,8 @@ A PR is ready to merge only when:
 - Enforce file size, page count, MIME type, generation, and context limits.
 - Enforce input, attachment, and context limits now; add shared rate limiting before horizontal scaling.
 - Use parameterized queries through Drizzle. Do not interpolate user input into SQL.
-- Keep the last admin account protected from demotion or deletion.
 - Validate redirect and callback URLs to prevent open redirects.
-- Do not log prompts, completions, or provider error bodies by default.
+- Do not log prompts, completions, provider error bodies, or API keys by default.
 - Treat dependencies and lockfile changes as security-relevant.
 - Report vulnerabilities through `SECURITY.md`, never in a public issue.
 
@@ -644,10 +643,10 @@ A PR is ready to merge only when:
 
 ## 12. Testing
 
-- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, and scanned-PDF detection.
+- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, scanned-PDF detection, and TOML configuration validation.
 - **Unit tests (planned with the study layer):** flashcard/quiz schemas, card deduplication, spaced-repetition transitions, math expression parsing and bounds, plot sampling.
-- **Integration tests (planned):** route handlers with a test database. Verify admin access denial, conversation, course, material, and study-set ownership, invite redemption, provider key redaction, and generation caps.
-- **E2E tests (planned):** sign-up/sign-in, first-admin bootstrap, admin adds a provider and model, user starts a chat, uploads material, generates a study set, and reviews cards. Use a mock provider.
+- **Integration tests (planned):** route handlers with a test database. Verify conversation, course, material, and study-set ownership, config sync and disabled-model behavior, invite redemption, provider key redaction, and generation caps.
+- **E2E tests (planned):** first-user bootstrap, TOML provider/model setup, sign-up/sign-in, user starts a chat, uploads material, generates a study set, and reviews cards. Use a mock provider.
 - **Never call a real AI provider from CI.** Inject a mock model or a test provider.
 - Tests must be deterministic. No arbitrary sleeps. Clean or isolate database state per test.
 - Bug fixes include a test that fails without the fix.
@@ -672,18 +671,18 @@ When an agent is asked to change this repository:
 
 The study workspace has its own phase breakdown, acceptance criteria, and PR slices in `docs/study-roadmap.md`.
 
-| Phase                     | Scope                                                                                              |
-| ------------------------- | -------------------------------------------------------------------------------------------------- |
-| 0. Foundation             | Repository, README, AGENTS.md, PR template, CodeRabbit config, security policy, branch protection  |
-| 1. App foundation         | Next.js, Tailwind theme, responsive shell, Docker Compose, CI, unit tests                          |
-| 2. Access and admin       | Auth.js, first-admin CLI, provider/model CRUD, users, settings, invite-only signup                 |
-| 3. Chat                   | Streaming, history, markdown/code rendering, image attachments, context budget, deep/fast thinking |
-| 4. Study shell            | Dashboard, courses, folders, study modes, KaTeX rendering                                          |
-| 5. Grounded core loop     | PDF/text material, extraction, flashcards, quizzes, review, citations                              |
-| 6. Math toolkit           | Safe evaluation, 2D plots, numeric checks, unit conversion                                         |
-| 7. Retrieval and progress | Full-text retrieval, citations, spaced repetition, mastery, study plans                            |
-| 8. Subject packs          | Physics, chemistry, biology, languages                                                             |
-| 9. Hardening and teams    | Rate limits, audit logs, quotas, backups, Playwright, team deployments                             |
+| Phase                       | Scope                                                                                              |
+| --------------------------- | -------------------------------------------------------------------------------------------------- |
+| 0. Foundation               | Repository, README, AGENTS.md, PR template, CodeRabbit config, security policy, branch protection  |
+| 1. App foundation           | Next.js, Tailwind theme, responsive shell, Docker Compose, CI, unit tests                          |
+| 2. Access and configuration | Auth.js, first-user CLI, TOML providers/models/settings, users, invite-only signup                 |
+| 3. Chat                     | Streaming, history, markdown/code rendering, image attachments, context budget, deep/fast thinking |
+| 4. Study shell              | Dashboard, courses, folders, study modes, KaTeX rendering                                          |
+| 5. Grounded core loop       | PDF/text material, extraction, flashcards, quizzes, review, citations                              |
+| 6. Math toolkit             | Safe evaluation, 2D plots, numeric checks, unit conversion                                         |
+| 7. Retrieval and progress   | Full-text retrieval, citations, spaced repetition, mastery, study plans                            |
+| 8. Subject packs            | Physics, chemistry, biology, languages                                                             |
+| 9. Hardening and teams      | Rate limits, audit logs, quotas, backups, Playwright, team deployments                             |
 
 ## 15. Maintaining this file
 

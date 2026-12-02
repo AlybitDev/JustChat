@@ -3,8 +3,9 @@ import "server-only";
 import { and, asc, desc, eq } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
+import { ensureConfigSynced } from "@/lib/config";
 import { getDb } from "@/lib/db";
-import { models, providers, type Model, type Provider, type User } from "@/lib/db/schema";
+import { models, providers, type Model, type Provider } from "@/lib/db/schema";
 import type { ModelOption } from "@/types/chat";
 
 type ModelRow = {
@@ -28,10 +29,12 @@ function toModelOption(row: ModelRow): ModelOption {
   };
 }
 
-export async function listAvailableModels(user: User): Promise<{
+export async function listAvailableModels(): Promise<{
   models: ModelOption[];
   defaultModelId: string | null;
 }> {
+  await ensureConfigSynced();
+
   const db = getDb();
   const rows = await db
     .select({
@@ -44,9 +47,7 @@ export async function listAvailableModels(user: User): Promise<{
     .orderBy(desc(models.isDefault), asc(models.sortOrder), asc(models.displayName));
 
   const options = rows.map(toModelOption);
-  const userDefault = options.find((model) => model.id === user.defaultModelId)?.id;
-  const globalDefault = options.find((model) => model.isDefault)?.id;
-  const defaultModelId = userDefault ?? globalDefault ?? options[0]?.id ?? null;
+  const defaultModelId = options.find((model) => model.isDefault)?.id ?? options[0]?.id ?? null;
 
   return { models: options, defaultModelId };
 }

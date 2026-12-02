@@ -335,11 +335,11 @@ export function ChatView({
     if (files.length === 0) return;
 
     if (!selectedModel?.supportsVision) {
-      toast.error("This model cannot read images. Ask an admin to enable a vision model.");
+      toast.error("This model cannot read images. Update justchat.toml to enable a vision model.");
       return;
     }
     if (settings.maxImagesPerMessage === 0) {
-      toast.error("Image uploads are disabled by the admin.");
+      toast.error("Image uploads are disabled in justchat.toml.");
       return;
     }
 
@@ -396,7 +396,7 @@ export function ChatView({
     if (!regenerate && !content && attachments.length === 0) return;
     if (regenerate && messages.at(-1)?.role !== "assistant") return;
     if (!regenerate && attachments.length > 0 && !selectedModel.supportsVision) {
-      toast.error("This model cannot read images. Ask an admin to enable a vision model.");
+      toast.error("This model cannot read images. Update justchat.toml to enable a vision model.");
       return;
     }
     if (!regenerate && attachments.length > settings.maxImagesPerMessage) {
@@ -657,13 +657,13 @@ export function ChatView({
           {modelUnavailable ? (
             <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
-              This conversation&apos;s model is no longer available. Start a new chat or ask an
-              admin to re-enable it.
+              This conversation&apos;s model is no longer available. Start a new chat or update
+              justchat.toml to re-enable it.
             </div>
           ) : models.length === 0 ? (
             <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
-              No models are available. Ask an admin to add a provider and enable a model.
+              No models are available. Check justchat.toml and restart the app.
             </div>
           ) : null}
 
@@ -723,7 +723,7 @@ export function ChatView({
                   ? STUDY_MODE_META[mode].placeholder
                   : modelUnavailable
                     ? "This conversation's model is unavailable"
-                    : "Add a model in the admin panel to start chatting"
+                    : "Add a model in justchat.toml to start chatting"
               }
               ref={textareaRef}
               rows={1}

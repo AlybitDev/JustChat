@@ -44,12 +44,9 @@ export default async function SignUpPage({ searchParams }: PageProps) {
   const settings = await getSettings();
   if (!settings.invitesEnabled) {
     return (
-      <AuthShell
-        description="The admin has paused new account creation."
-        title="Invites are paused"
-      >
+      <AuthShell description="New account creation is paused." title="Invites are paused">
         <AccessMessage
-          description="Ask an existing member to let the admin know, then try again once invite links are enabled."
+          description="Ask an existing member to enable invites in justchat.toml, then try again."
           title="Signups are temporarily closed"
         />
       </AuthShell>

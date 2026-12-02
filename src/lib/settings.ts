@@ -2,6 +2,7 @@ import "server-only";
 
 import { eq } from "drizzle-orm";
 
+import { ensureConfigSynced } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { appSettings, type AppSettings } from "@/lib/db/schema";
 
@@ -12,6 +13,8 @@ export const DEFAULT_SETTINGS = {
 } as const;
 
 export async function getSettings(): Promise<AppSettings> {
+  await ensureConfigSynced();
+
   const db = getDb();
   const [existing] = await db.select().from(appSettings).where(eq(appSettings.id, 1)).limit(1);
   if (existing) return existing;

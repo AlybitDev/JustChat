@@ -21,8 +21,6 @@ export function toSessionUser(user: User): SessionUser {
     id: user.id,
     name: user.name,
     email: user.email,
-    role: user.role,
-    defaultModelId: user.defaultModelId,
   };
 }
 
@@ -66,12 +64,12 @@ export const loadSidebarData = cache(
   },
 );
 
-export async function loadChatData(user: User): Promise<{
+export async function loadChatData(): Promise<{
   models: ModelOption[];
   defaultModelId: string | null;
   settings: AppSettingsValues;
 }> {
-  const [modelData, settings] = await Promise.all([listAvailableModels(user), getSettings()]);
+  const [modelData, settings] = await Promise.all([listAvailableModels(), getSettings()]);
 
   return {
     models: modelData.models,

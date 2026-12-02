@@ -54,7 +54,6 @@ export async function POST(request: Request) {
           name: input.name,
           email: input.email,
           passwordHash,
-          role: "user",
         })
         .returning({ id: users.id });
 

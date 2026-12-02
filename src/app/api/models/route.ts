@@ -8,8 +8,8 @@ export const runtime = "nodejs";
 
 export async function GET() {
   try {
-    const user = await requireUser();
-    const data = await listAvailableModels(user);
+    await requireUser();
+    const data = await listAvailableModels();
     return NextResponse.json(data);
   } catch (error) {
     return handleRouteError(error);

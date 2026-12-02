@@ -1,0 +1,75 @@
+# JustChat deployment configuration.
+#
+# Copy this file to justchat.toml, then restart the app. The file is the only
+# source of truth for providers, models, and app settings. Existing database
+# rows that are no longer listed here are disabled, not deleted.
+#
+# Never put API keys in this file. Set api_key_env to the name of an
+# environment variable and put the secret in .env or your process manager.
+
+[app]
+invites_enabled = false
+max_context_tokens = 32000
+max_images_per_message = 5
+
+[[providers]]
+name = "OpenAI"
+type = "openai"
+api_key_env = "OPENAI_API_KEY"
+# base_url = "https://api.openai.com/v1"
+enabled = true
+
+[[models]]
+provider = "OpenAI"
+provider_model_id = "gpt-5.1"
+display_name = "GPT-5.1"
+context_window = 400000
+max_output_tokens = 128000
+supports_vision = true
+supports_deep_thinking = true
+fast_thinking_effort = "low"
+deep_thinking_effort = "high"
+default = true
+
+# [[models]]
+# provider = "OpenAI"
+# provider_model_id = "gpt-5.1-mini"
+# display_name = "GPT-5.1 mini"
+# context_window = 400000
+# max_output_tokens = 128000
+# supports_vision = true
+# default = false
+
+# Anthropic example. Uncomment the provider and at least one model together.
+# [[providers]]
+# name = "Anthropic"
+# type = "anthropic"
+# api_key_env = "ANTHROPIC_API_KEY"
+# enabled = true
+#
+# [[models]]
+# provider = "Anthropic"
+# provider_model_id = "claude-sonnet-4-5-20250929"
+# display_name = "Claude Sonnet 4.5"
+# context_window = 200000
+# max_output_tokens = 64000
+# supports_vision = true
+# supports_deep_thinking = true
+# fast_thinking_effort = "low"
+# deep_thinking_effort = "high"
+# default = false
+
+# Local OpenAI-compatible example. No API key is required.
+# [[providers]]
+# name = "Ollama"
+# type = "openai-compatible"
+# base_url = "http://localhost:11434/v1"
+# enabled = true
+#
+# [[models]]
+# provider = "Ollama"
+# provider_model_id = "llama3.3:70b"
+# display_name = "Llama 3.3 70B"
+# context_window = 131072
+# max_output_tokens = 8192
+# default = false

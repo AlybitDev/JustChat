@@ -25,66 +25,11 @@ export const providerTypeSchema = z.enum([
 
 export const thinkingEffortSchema = z.enum(["minimal", "low", "medium", "high", "max"]);
 
-const providerFields = {
-  name: z.string().trim().min(1, "Enter a provider name").max(80),
-  type: providerTypeSchema,
-  baseUrl: z.string().trim().max(500),
-  apiKey: z.string().max(500),
-  enabled: z.boolean(),
-};
-
-export const createProviderSchema = z.object({
-  ...providerFields,
-  baseUrl: providerFields.baseUrl.optional().default(""),
-  apiKey: providerFields.apiKey.optional().default(""),
-  enabled: providerFields.enabled.optional().default(true),
-});
-
-export const updateProviderSchema = z.object(providerFields).partial();
-
-export const providerTestSchema = z.object({
-  id: z.string().uuid(),
-});
-
-const modelFields = {
-  providerId: z.string().uuid(),
-  providerModelId: z.string().trim().min(1, "Enter the provider model ID").max(200),
-  displayName: z.string().trim().min(1, "Enter a display name").max(120),
-  contextWindow: z.coerce.number().int().min(2048).max(2_000_000),
-  maxOutputTokens: z.coerce.number().int().min(128).max(200_000),
-  supportsVision: z.boolean(),
-  supportsDeepThinking: z.boolean(),
-  fastThinkingEffort: thinkingEffortSchema,
-  deepThinkingEffort: thinkingEffortSchema,
-  enabled: z.boolean(),
-  isDefault: z.boolean(),
-  sortOrder: z.coerce.number().int().min(0).max(10000),
-};
-
-export const createModelSchema = z.object({
-  ...modelFields,
-  supportsVision: modelFields.supportsVision.optional().default(false),
-  supportsDeepThinking: modelFields.supportsDeepThinking.optional().default(false),
-  fastThinkingEffort: modelFields.fastThinkingEffort.optional().default("low"),
-  deepThinkingEffort: modelFields.deepThinkingEffort.optional().default("high"),
-  enabled: modelFields.enabled.optional().default(true),
-  isDefault: modelFields.isDefault.optional().default(false),
-  sortOrder: modelFields.sortOrder.optional().default(0),
-});
-
-export const updateModelSchema = z.object(modelFields).partial();
-
 export const MODEL_CONTEXT_RESERVE = 1280;
 
 export function hasModelContextRoom(contextWindow: number, maxOutputTokens: number) {
   return contextWindow >= maxOutputTokens + MODEL_CONTEXT_RESERVE;
 }
-
-export const settingsSchema = z.object({
-  invitesEnabled: z.boolean(),
-  maxContextTokens: z.coerce.number().int().min(1024).max(1_000_000),
-  maxImagesPerMessage: z.coerce.number().int().min(0).max(20),
-});
 
 export const chatSchema = z.object({
   conversationId: z.string().uuid().optional().nullable(),
@@ -216,30 +161,15 @@ export const conversationMessagesResponseSchema = z.object({
   messages: z.array(chatMessageResponseSchema),
 });
 
-export const userUpdateSchema = z
-  .object({
-    role: z.enum(["admin", "user"]).optional(),
-    defaultModelId: z.string().uuid().nullable().optional(),
-  })
-  .refine((value) => value.role !== undefined || value.defaultModelId !== undefined, {
-    message: "Nothing to update",
-  });
-
 export const inviteCreateSchema = z.object({
   expiresInDays: z.coerce.number().int().min(1).max(30).optional().default(7),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
-export type CreateProviderInput = z.infer<typeof createProviderSchema>;
-export type UpdateProviderInput = z.infer<typeof updateProviderSchema>;
-export type CreateModelInput = z.infer<typeof createModelSchema>;
-export type UpdateModelInput = z.infer<typeof updateModelSchema>;
-export type SettingsInput = z.infer<typeof settingsSchema>;
 export type ChatInput = z.infer<typeof chatSchema>;
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
 export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
 export type CreateFolderInput = z.infer<typeof createFolderSchema>;
 export type UpdateFolderInput = z.infer<typeof updateFolderSchema>;
 export type UpdateConversationInput = z.infer<typeof updateConversationSchema>;
-export type UserUpdateInput = z.infer<typeof userUpdateSchema>;

@@ -2,27 +2,29 @@
 
 **An open-source, self-hosted AI study workspace in development.**
 
-JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, and KaTeX math rendering. Your deployment admin connects the AI providers, curates the model catalogue, and decides what each person can use. Users sign in, study with the model the admin assigned, and keep their history. API keys never leave the server.
+JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, and private course materials. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
 
 The next milestone is grounding those chats in the learner's own PDFs and notes, then generating flashcards and quizzes and reviewing them on a schedule.
 
-> **Status:** Chat foundation and study shell implemented. Grounded material and active-recall loop in development. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation, study shell, and material upload implemented. Grounded material tools and active-recall loop in development. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
-- **Admin-managed providers.** Add OpenAI, Anthropic, Google, OpenRouter, Ollama, or any OpenAI-compatible endpoint.
-- **Curated models.** Enable only the models you want, set a global default, and override it per user.
-- **Admin-defined thinking.** Set deep-thinking availability and fast/deep reasoning effort per model.
-- **Invite-only by default.** Public signup is off. When the admin enables invites, members can create single-use links.
+- **Configuration as code.** One `justchat.toml` file defines providers, models, the default model, context limits, and invite policy.
+- **Bring your own provider.** OpenAI, Anthropic, Google, OpenRouter, Ollama, or any OpenAI-compatible endpoint.
+- **Secrets stay secret.** Provider keys come from environment variables, never the config file, and are encrypted at rest.
+- **Per-model thinking.** Set deep-thinking availability and fast/deep reasoning effort per model.
+- **Invite-only by default.** Public signup is off. Set `invites_enabled = true` in the config file to let members create single-use links.
 - **Context and image limits.** Cap the context used by every chat and set the maximum images per message.
 - **Study shell.** Organize chats by course and switch between tutor, explain, quiz, and summary modes.
+- **Course materials.** Upload PDFs and UTF-8 text; extracted pages are stored privately for grounded study.
 - **Math-ready chat.** Render inline and display LaTeX with KaTeX.
-- **Self-hosted.** PostgreSQL, local image storage, Docker Compose, and no required cloud services.
+- **Self-hosted.** PostgreSQL, local file storage, Docker Compose, and no required cloud services.
 - **Open source.** AGPL-3.0 licensed, no telemetry by default.
 
 ## Direction
 
-The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, and KaTeX math rendering. The next steps are:
+The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, and private PDF/text materials. The next steps are:
 
 - **Grounded material.** Upload PDFs and notes, then cite them in tutor answers through course-scoped tools.
 - **Active recall.** Generate validated flashcards and quizzes, then review them on a schedule.
@@ -59,39 +61,46 @@ Math rendering and a study chat:
 
 ![Study chat showing rendered eigenvalues and eigenvectors](docs/screenshots/chat.png)
 
-![Admin model catalogue with curated models](docs/screenshots/admin-models.png)
-
 The screenshots use demo data. No real provider keys or conversations are shown.
 
 ## Features
 
-| Area      | What it does                                                                                                |
-| --------- | ----------------------------------------------------------------------------------------------------------- |
-| Providers | Admin CRUD, encrypted API keys, per-provider connection test, enable/disable                                |
-| Models    | Curated catalogue, context window, vision support, deep-thinking support, fast/deep effort, default model   |
-| Users     | Admin and user roles, per-user default model, last-admin protection                                         |
-| Access    | Credentials auth, first-admin CLI, invite-only signup, user-created single-use invite links                 |
-| Chat      | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, admin-assigned model |
-| Study     | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                       |
-| Materials | Private PDF/text upload, page-aware extraction, scanned-PDF rejection, 25 MB / 300 page caps                |
-| Folders   | Separate course folders and chat folders; each item can only move to a folder of its own type               |
-| Images    | Image attachments with an admin-set cap (5 by default) and vision checks                                    |
-| Context   | Admin-set token budget per chat, estimated context meter, automatic trimming                                |
-| Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                        |
-| Ops       | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                      |
+| Area      | What it does                                                                                           |
+| --------- | ------------------------------------------------------------------------------------------------------ |
+| Providers | TOML-configured OpenAI, Anthropic, Google, OpenRouter, Ollama, or OpenAI-compatible endpoints          |
+| Models    | TOML catalogue with context window, vision support, deep-thinking support, fast/deep effort, default   |
+| Users     | Credentials accounts created with `pnpm user:create` or invite links; no roles or per-user model picks |
+| Access    | Credentials auth, invite-only signup, member-created single-use invite links                           |
+| Chat      | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, config model    |
+| Study     | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                  |
+| Materials | Private PDF/text upload, page-aware extraction, scanned-PDF rejection, 25 MB / 300 page caps           |
+| Folders   | Separate course folders and chat folders; each item can only move to a folder of its own type          |
+| Images    | Image attachments with a configured cap (5 by default) and vision checks                               |
+| Context   | Configured token budget per chat, estimated context meter, automatic trimming                          |
+| Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                   |
+| Ops       | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                 |
 
-### Admin settings
+### Configuration
 
-The admin panel controls:
+`justchat.toml` defines providers, models, and app settings. API keys are supplied through environment variables named by `api_key_env` and encrypted at rest:
 
-- Provider credentials, base URLs, and enabled state
-- The model catalogue and capabilities
-- The global default model and each user’s default model
-- Whether members can create invite links
-- The maximum context tokens used per chat
-- The maximum images per message (default `5`)
-- Fast-thinking effort and deep-thinking effort per model
-- User roles
+```toml
+[[providers]]
+name = "OpenAI"
+type = "openai"
+api_key_env = "OPENAI_API_KEY"
+
+[[models]]
+provider = "OpenAI"
+provider_model_id = "gpt-5.1"
+display_name = "GPT-5.1"
+context_window = 400000
+max_output_tokens = 128000
+supports_vision = true
+default = true
+```
+
+See [docs/configuration.md](docs/configuration.md) for every option, the sync behavior, and upgrade notes.
 
 ## Stack
 
@@ -117,6 +126,13 @@ openssl rand -base64 32   # ENCRYPTION_KEY
 openssl rand -hex 24      # POSTGRES_PASSWORD
 ```
 
+Create the deployment configuration and add your provider key to `.env`:
+
+```bash
+cp justchat.example.toml justchat.toml
+# Edit justchat.toml and .env. OPENAI_API_KEY is used by the example config.
+```
+
 Generate `ENCRYPTION_KEY` for a new installation only. If you already have provider keys encrypted with an existing key, keep that key; replacing it makes those keys unreadable until you run a rotation procedure.
 
 If you change `POSTGRES_PASSWORD`, also update the password in your local `DATABASE_URL`. Docker Compose builds its own database URL from `POSTGRES_PASSWORD`.
@@ -137,29 +153,29 @@ Then start the stack:
 
 ```bash
 docker compose up -d --build
-docker compose exec -it app node scripts/create-admin.mjs
+docker compose exec -it app node scripts/create-user.mjs
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and sign in with the admin you just created.
+Open [http://localhost:3000](http://localhost:3000) and sign in with the account you just created.
 
-For a public deployment, set `AUTH_URL` to the real HTTPS URL and change `POSTGRES_PASSWORD`. The container refuses to start if `AUTH_SECRET` or `ENCRYPTION_KEY` is missing, or if `POSTGRES_PASSWORD` is still the default.
+For a public deployment, set `AUTH_URL` to the real HTTPS URL and change `POSTGRES_PASSWORD`. The container refuses to start if `AUTH_SECRET` or `ENCRYPTION_KEY` is missing, if `justchat.toml` is missing, or if `POSTGRES_PASSWORD` is still the default.
 
-The app container runs database migrations on startup. PostgreSQL data and uploaded images are kept in named Docker volumes.
+The app container runs database migrations on startup. PostgreSQL data and uploaded files are kept in named Docker volumes.
 
-### First admin
+### First account
 
 ```bash
-docker compose exec -it app node scripts/create-admin.mjs
+docker compose exec -it app node scripts/create-user.mjs
 ```
 
-The command prompts for a name, email, and password. It refuses to create a second admin unless you pass `--force`.
+The command prompts for a name, email, and password. Running it again for an existing email resets that account's password.
 
 ### Invite-only access
 
-Public account creation is always off. After signing in as the admin:
+Public account creation is always off. To allow invites:
 
-1. Open **Admin → Settings**.
-2. Enable **Invite links**.
+1. Set `invites_enabled = true` under `[app]` in `justchat.toml`.
+2. Restart the app.
 3. Any signed-in member can use **Invite people** in the sidebar to create a single-use link.
 4. The invitee opens the link and creates an account.
 
@@ -175,10 +191,11 @@ Generate `AUTH_SECRET`, `ENCRYPTION_KEY`, and `POSTGRES_PASSWORD` in `.env` befo
 corepack enable
 pnpm install
 [ -f .env ] || cp .env.example .env
-# Fill the generated values in .env before continuing.
+cp justchat.example.toml justchat.toml
+# Fill the generated values in .env and the provider key named by justchat.toml.
 docker compose up -d db
 pnpm db:migrate
-pnpm admin:create
+pnpm user:create
 pnpm dev
 ```
 
@@ -200,6 +217,8 @@ pnpm build
 | `AUTH_URL`                             | Yes         | Public app URL, for example `http://localhost:3000`.                           |
 | `AUTH_TRUST_HOST`                      | Self-hosted | Set `true` behind a reverse proxy or on a non-Vercel host.                     |
 | `ENCRYPTION_KEY`                       | Yes         | 32-byte base64 key for encrypting provider API keys.                           |
+| `JUSTCHAT_CONFIG`                      | No          | Path to `justchat.toml`. Defaults to `./justchat.toml`.                        |
+| `OPENAI_API_KEY`                       | Config      | Example provider key; the name must match `api_key_env` in `justchat.toml`.    |
 | `ALLOW_PRIVATE_PROVIDER_URLS`          | No          | Allow private/loopback provider URLs for local Ollama. Default `false`.        |
 | `UPLOAD_DIR`                           | No          | Upload storage for images and materials. Default `./data/uploads`.             |
 | `MAX_USER_STORAGE_MB`                  | No          | Per-user storage cap for images and materials. Default `1024` MB.              |
@@ -209,24 +228,26 @@ pnpm build
 | `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | No          | Reserved for post-MVP OAuth.                                                   |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | No          | Reserved for post-MVP OAuth.                                                   |
 
-Provider API keys are added in the admin panel and stored encrypted. They are never environment variables.
+Provider API keys are supplied through environment variables named by `api_key_env` in `justchat.toml`. They are stored encrypted and never returned to the client. See [docs/configuration.md](docs/configuration.md) for the full reference.
 
 ## Project structure
 
 ```text
 src/
-  app/                    Next.js routes, API handlers, auth pages, admin pages
-  components/             UI primitives, chat shell, study UI, admin forms
+  app/                    Next.js routes, API handlers, auth pages, error page
+  components/             UI primitives, chat shell, study UI
   lib/
     ai/                   model resolution, context trimming, reasoning options, study prompts
+    config/               TOML schema, validation, and database sync
     db/                   Drizzle schema and client
-    providers/            provider factories and connection tests
+    providers/            provider factories and safe fetch
     auth/                 Auth.js config and authorization helpers
-    study/                course and folder ownership, queries, and study mode metadata
+    study/                course, folder, and material ownership; PDF/text extraction
     markdown/             display math normalization
     subjects/             subject tool packs (planned)
-scripts/                  migrations, first-admin bootstrap
+scripts/                  migrations, first-user bootstrap
 drizzle/                  generated SQL migrations
+justchat.example.toml     provider, model, and app configuration template
 docker-compose.yml        app + PostgreSQL
 Dockerfile                production image (Next.js server + migrations)
 ```
@@ -253,16 +274,14 @@ The study workspace has its own phase breakdown in [docs/study-roadmap.md](docs/
 - [x] Screenshots in the README
 - [ ] Demo recording
 
-### Phase 2 — Access and admin control plane
+### Phase 2 — Access and configuration
 
 - [x] Auth.js credentials sign-in, Argon2id hashing, JWT sessions
-- [x] First-admin CLI bootstrap
-- [x] Admin provider CRUD, encrypted keys, connection tests
-- [x] Admin model catalogue, default model, capabilities, thinking effort
-- [x] Admin user roles and per-user default model
-- [x] Admin settings for invites, context limit, and image limit
+- [x] First-user CLI bootstrap
+- [x] `justchat.toml` provider, model, and app settings
+- [x] Provider keys from environment variables, encrypted at rest
 - [x] Invite-only signup with single-use member-created links
-- [ ] Audit log for admin actions
+- [ ] Audit log for configuration changes
 
 ### Phase 3 — Chat experience
 
@@ -270,7 +289,7 @@ The study workspace has its own phase breakdown in [docs/study-roadmap.md](docs/
 - [x] Conversation list, rename, delete, and auto-title
 - [x] Markdown, code blocks, copy button, stop and regenerate
 - [x] Server-enforced model assignment (no user-facing picker)
-- [x] Image uploads with admin-set maximum (default 5)
+- [x] Image uploads with configured maximum (default 5)
 - [x] Per-chat context meter and automatic history trimming
 - [x] Deep-thinking toggle and per-model fast/deep reasoning effort
 - [ ] Message editing and branching
@@ -285,10 +304,11 @@ Shipped:
 - [x] Separate course and chat folders
 - [x] KaTeX inline and display math
 - [x] Sidebar grouped by folders, courses, and chats
+- [x] Private PDF/text material upload and page-aware extraction
 
 Next, in [docs/study-roadmap.md](docs/study-roadmap.md):
 
-- [ ] Grounded PDF/text material and citations
+- [ ] Course-scoped material tools and citations
 - [ ] Generated flashcards, quizzes, and review scheduling
 - [ ] Deterministic math plots and numeric checks
 - [ ] Full-text retrieval and study plans

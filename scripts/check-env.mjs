@@ -1,8 +1,28 @@
+import { statSync } from "node:fs";
+import path from "node:path";
+
 const required = ["DATABASE_URL", "AUTH_SECRET", "ENCRYPTION_KEY"];
 const missing = required.filter((key) => !process.env[key]);
 
 if (missing.length > 0) {
   console.error(`Missing required environment variables: ${missing.join(", ")}`);
+  process.exit(1);
+}
+
+const configPath = path.resolve(
+  process.env.JUSTCHAT_CONFIG || path.join(process.cwd(), "justchat.toml"),
+);
+let configIsFile = false;
+try {
+  configIsFile = statSync(configPath).isFile();
+} catch {
+  // Report the same actionable message for a missing file or directory.
+}
+
+if (!configIsFile) {
+  console.error(
+    `Missing deployment configuration at ${configPath}. Copy justchat.example.toml to justchat.toml and try again.`,
+  );
   process.exit(1);
 }
 

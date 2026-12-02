@@ -6,6 +6,7 @@ data
 .env
 .env.*
 !.env.example
+justchat.toml
 pnpm-debug.log*
 *.log
 Dockerfile

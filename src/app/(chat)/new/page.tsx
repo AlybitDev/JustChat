@@ -29,7 +29,7 @@ export default async function NewChatPage({ searchParams }: PageProps) {
   }
 
   const mode = parseStudyMode(singleValue(params.mode));
-  const data = await loadChatData(user);
+  const data = await loadChatData();
 
   return (
     <ChatView
