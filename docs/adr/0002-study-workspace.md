@@ -64,8 +64,8 @@ Keep the JustChat name for now. A rename is a separate product and repository de
 
 Ship in this order:
 
-1. Study shell: courses, dashboard, study modes, KaTeX rendering.
-2. Grounded core loop: PDF/text material, extraction, generated flashcards and quizzes, review.
+1. Study shell: courses, folders, dashboard, study modes, KaTeX rendering.
+2. Grounded core loop: PDF/text material, course-scoped search/read tools, generated flashcards and quizzes, review.
 3. Math toolkit: safe evaluation, 2D plots, step-by-step helpers, numeric checks.
 4. Retrieval and citations for larger material libraries.
 5. Spaced repetition, progress, and study plans.

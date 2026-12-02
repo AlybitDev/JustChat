@@ -22,9 +22,9 @@ The next milestone is grounding those chats in the learner's own PDFs and notes,
 
 ## Direction
 
-The study shell is in place: courses, a dashboard, course-scoped chats, four study modes, and KaTeX math rendering. The next steps are:
+The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, and KaTeX math rendering. The next steps are:
 
-- **Grounded material.** Upload PDFs and notes, then cite them in tutor answers.
+- **Grounded material.** Upload PDFs and notes, then cite them in tutor answers through course-scoped tools.
 - **Active recall.** Generate validated flashcards and quizzes, then review them on a schedule.
 - **Math tools.** Deterministic function graphs, numeric checks, and unit conversion, with verified results separated from model reasoning.
 - **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
@@ -46,6 +46,10 @@ The result should feel like a quiet place to study, not an admin dashboard.
 The study dashboard in the dark theme:
 
 ![Study dashboard with courses and recent chats](docs/screenshots/dashboard.png)
+
+Folder workspace grouping a course and a standalone chat:
+
+![Folder workspace with a course and a chat](docs/screenshots/folders.png)
 
 | New chat with study modes                                              | Course workspace                                                       |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -69,6 +73,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Access    | Credentials auth, first-admin CLI, invite-only signup, user-created single-use invite links                 |
 | Chat      | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, admin-assigned model |
 | Study     | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                       |
+| Folders   | Group courses and standalone chats into one-level folders, with move actions                                |
 | Images    | Image attachments with an admin-set cap (5 by default) and vision checks                                    |
 | Context   | Admin-set token budget per chat, estimated context meter, automatic trimming                                |
 | Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                        |
@@ -216,7 +221,7 @@ src/
     db/                   Drizzle schema and client
     providers/            provider factories and connection tests
     auth/                 Auth.js config and authorization helpers
-    study/                course ownership, queries, and study mode metadata
+    study/                course and folder ownership, queries, and study mode metadata
     markdown/             display math normalization
     subjects/             subject tool packs (planned)
 scripts/                  migrations, first-admin bootstrap
@@ -276,8 +281,9 @@ Shipped:
 
 - [x] Courses and a study dashboard
 - [x] Course-scoped chats and four study modes
+- [x] Folders for courses and standalone chats
 - [x] KaTeX inline and display math
-- [x] Sidebar grouped by courses and chats
+- [x] Sidebar grouped by folders, courses, and chats
 
 Next, in [docs/study-roadmap.md](docs/study-roadmap.md):
 

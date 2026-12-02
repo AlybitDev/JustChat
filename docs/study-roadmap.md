@@ -53,6 +53,35 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 3. [x] `feat(study): add the study dashboard and course pages`
 4. [x] `feat(study): add conversation study modes`
 
+## Phase 1.5 — Folders and organization
+
+**Status:** Shipped.
+
+**Goal:** group related courses and standalone chats without adding nesting.
+
+### Deliverables
+
+- [x] `folders` table and nullable `folder_id` on courses and conversations.
+- [x] One-level folders, owned by a user.
+- [x] Sidebar Folders section and a folder page listing courses and standalone chats.
+- [x] Create, rename, and delete folders. Deleting a folder leaves its items unfiled.
+- [x] Move courses and standalone chats between folders from their action menus.
+- [x] Course chats inherit the course folder and cannot be moved separately.
+- [x] Deleting a course keeps its chats in the course folder as standalone chats.
+
+### Acceptance criteria
+
+- [x] Folder IDs are validated against the authenticated user before assignment.
+- [x] A second user receives 404 for another user's folder page and folder API.
+- [x] Moving a course moves its chats visually; moving a standalone chat is independent.
+- [x] Deleting a folder keeps its courses and chats.
+- [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass.
+
+### PR slices
+
+1. [x] `feat(folders): add folders and move actions`
+2. [x] `feat(folders): add the folder page and sidebar grouping`
+
 ## Phase 2 — Grounded core loop
 
 **Goal:** upload material, generate a study set, and review it.
@@ -60,6 +89,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 ### Deliverables
 
 - `materials` table, private PDF/text storage, and page-aware extraction.
+- Course-scoped tool calls to list materials, search excerpts, and read a page.
 - Upload limits for file type, size, and page count; reject scanned PDFs with no text layer.
 - `study_sets`, `cards`, `card_reviews`, `quiz_attempts`, and `usage_events` tables.
 - Generation route using `generateObject` with Zod schemas for flashcards and quizzes.
@@ -71,6 +101,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 ### Acceptance criteria
 
 - A learner can upload a PDF under the cap, generate a 20-card set, and review it.
+- The tutor can list the course's materials, search excerpts, and read a page, with citations.
 - Oversized files, unsupported types, and scanned PDFs fail with safe messages.
 - Malformed model output is rejected and never saved.
 - Material, study-set, card, and attempt ownership is enforced server-side.
@@ -80,10 +111,11 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 ### PR slices
 
 1. `feat(materials): add private PDF/text upload and extraction`
-2. `feat(study): add flashcard generation, persistence, and usage accounting`
-3. `feat(study): add the flashcard review UI`
-4. `feat(study): add quiz generation and attempts`
-5. `feat(study): cite material pages in tutor answers`
+2. `feat(study): add course material search and page tools`
+3. `feat(study): add flashcard generation, persistence, and usage accounting`
+4. `feat(study): add the flashcard review UI`
+5. `feat(study): add quiz generation and attempts`
+6. `feat(study): cite material pages in tutor answers`
 
 ## Phase 3 — Math toolkit
 
