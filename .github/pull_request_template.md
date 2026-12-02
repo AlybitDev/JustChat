@@ -17,6 +17,7 @@ Closes #
 ## Checklist
 
 - [ ] I read [AGENTS.md](../AGENTS.md) and followed the conventions.
+- [ ] I have read and agree to the [CLA](https://github.com/AlybitDev/JustChat/blob/main/CLA.md).
 - [ ] The change is focused; unrelated refactors are in a separate PR.
 - [ ] Tests were added or updated.
 - [ ] `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass, or the repository's current equivalents pass.

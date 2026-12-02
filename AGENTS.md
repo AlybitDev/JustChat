@@ -16,6 +16,7 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 | Merge method         | Squash and merge                                                            |
 | Automated reviewer   | CodeRabbit                                                                  |
 | Merge authority      | A human maintainer merges; no auto-merge or automatic approvals             |
+| License              | AGPL-3.0-only; external contributions require the CLA in `CLA.md`           |
 | Never                | Push to `main`, commit secrets, disable checks to make CI pass              |
 
 ## 1. Project overview
@@ -26,7 +27,7 @@ JustChat is an open-source, self-hostable AI study workspace in development. The
 
 1. **Admin-controlled AI access.** Providers, API keys, and the model catalogue are managed by admins. Users never see or provide API keys.
 2. **Self-host first.** Everything must run from this repository with PostgreSQL and Docker Compose. Hosted deployment is optional, not required.
-3. **Open source, no lock-in.** MIT licensed. No telemetry by default. Support hosted APIs and local OpenAI-compatible servers.
+3. **Open source, no lock-in.** AGPL-3.0 licensed. No telemetry by default. Support hosted APIs and local OpenAI-compatible servers.
 4. **Streaming-first UX.** Responses stream, can be stopped, and survive page reloads through server-side persistence.
 5. **Secure by default.** Provider keys are encrypted at rest, authorization is enforced on the server, and model output is treated as untrusted input.
 6. **Small, reviewable changes.** One logical change per PR. Boring, explicit code beats clever abstractions.
@@ -387,6 +388,13 @@ Provider API keys are **not** environment variables. They are added through the 
 - Explain new dependencies in the PR description. Commit the lockfile.
 - Do not upgrade unrelated dependencies in a feature PR.
 
+### Licensing
+
+- The project is licensed under AGPL-3.0-only. Keep `LICENSE`, `NOTICE`, `package.json`, and the README license section in sync.
+- External contributors must agree to `CLA.md` before their first PR is merged. The PR template checkbox is the current signature record; do not merge without it.
+- Do not copy code from a project whose license is incompatible with AGPL-3.0.
+- Do not change the license, CLA, or trademark policy without an ADR and maintainer approval.
+
 ## 6. Git conventions
 
 ### Branches
@@ -423,6 +431,7 @@ Keep commits logically separate. Do not commit generated build output, `.env` fi
 - Confirm the change is wanted. Open an issue for features, schema changes, auth changes, or anything with more than one reasonable design.
 - Read the relevant code and this file before editing. Check `git status`; never overwrite someone else's work.
 - For a multi-file change, state a short plan before implementing.
+- External contributors must agree to the [CLA](./CLA.md) before review. The maintainer keeps the PR checkbox as the signature record until automation is configured.
 
 ### 2. Implement
 

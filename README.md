@@ -16,7 +16,7 @@ The next milestone is a study workspace that turns a learner's own notes and PDF
 - **Invite-only by default.** Public signup is off. When the admin enables invites, members can create single-use links.
 - **Context and image limits.** Cap the context used by every chat and set the maximum images per message.
 - **Self-hosted.** PostgreSQL, local image storage, Docker Compose, and no required cloud services.
-- **Open source.** MIT licensed, no telemetry by default.
+- **Open source.** AGPL-3.0 licensed, no telemetry by default.
 
 ## Direction
 
@@ -221,7 +221,7 @@ The study workspace has its own phase breakdown in [docs/study-roadmap.md](docs/
 
 ### Phase 0 — Foundation
 
-- [x] Public repository, MIT license, README
+- [x] Public repository, AGPL-3.0 license, README
 - [x] `AGENTS.md` with architecture, conventions, PR flow, and CodeRabbit guide
 - [x] CodeRabbit configuration and branch protection
 - [x] PR → CodeRabbit → fixes → squash merge workflow
@@ -293,4 +293,8 @@ Never commit secrets, real API keys, or `.env` files. Report vulnerabilities pri
 
 ## License
 
-[MIT](./LICENSE)
+JustChat is licensed under the [GNU Affero General Public License v3.0 only](./LICENSE).
+
+If you modify JustChat and make it available to users over a network, the AGPL requires you to offer those users the corresponding source under the same license. The software is provided without warranty.
+
+The JustChat name and logo are not covered by the software license; see [TRADEMARKS.md](./TRADEMARKS.md). External contributions require agreement to the [CLA](./CLA.md).
