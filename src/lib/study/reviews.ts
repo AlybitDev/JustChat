@@ -98,6 +98,9 @@ export async function recordCardReview(
   const db = getDb();
 
   return db.transaction(async (tx) => {
+    // Do not let a long-running lock holder pin a shared connection forever.
+    await tx.execute(sql`set local lock_timeout = '5s'`);
+
     // Lock the card row so concurrent reviews of the same card schedule
     // sequentially, including when the card has no prior review.
     const [card] = await tx

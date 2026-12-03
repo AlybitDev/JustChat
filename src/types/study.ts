@@ -71,4 +71,5 @@ export type StudyCard = {
 
 export type StudySetDetail = StudySetSummary & {
   cards: StudyCard[];
+  reviewsAvailable: boolean;
 };

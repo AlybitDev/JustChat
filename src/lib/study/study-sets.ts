@@ -88,14 +88,27 @@ export async function getStudySetDetail(
     .limit(1);
   if (!set) return null;
 
-  const [cardRows, reviews] = await Promise.all([
-    db.select().from(cards).where(eq(cards.studySetId, set.id)).orderBy(asc(cards.position)),
-    listLatestCardReviews(userId, set.id),
-  ]);
+  const cardRows = await db
+    .select()
+    .from(cards)
+    .where(eq(cards.studySetId, set.id))
+    .orderBy(asc(cards.position));
+
+  let reviews = new Map<string, StudyCardReview>();
+  let reviewsAvailable = true;
+  try {
+    reviews = await listLatestCardReviews(userId, set.id);
+  } catch (error) {
+    // Review metadata is optional for reading the card list. Keep the page
+    // usable and hide due state rather than showing every card as new.
+    reviewsAvailable = false;
+    console.error("[reviews]", error instanceof Error ? error.name : "unknown");
+  }
 
   return {
     ...toStudySetSummary(set),
     cards: cardRows.map((card) => toStudyCard(card, reviews.get(card.id) ?? null)),
+    reviewsAvailable,
   };
 }
 

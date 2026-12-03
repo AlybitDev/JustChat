@@ -64,13 +64,23 @@ export default async function StudySetPage({ params }: PageProps) {
           </p>
         </header>
 
-        <FlashcardReview
-          cards={studySet.cards}
-          courseId={course.id}
-          materialFilename={studySet.materialFilename}
-          now={now.toISOString()}
-          studySetId={studySet.id}
-        />
+        {studySet.reviewsAvailable ? (
+          <FlashcardReview
+            cards={studySet.cards}
+            courseId={course.id}
+            materialFilename={studySet.materialFilename}
+            now={now.toISOString()}
+            studySetId={studySet.id}
+          />
+        ) : (
+          <div
+            className="mt-8 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-400"
+            role="status"
+          >
+            Review history is temporarily unavailable, so due dates are hidden. Reload the page to
+            try again.
+          </div>
+        )}
 
         <section aria-labelledby="all-cards-heading" className="mt-9">
           <div className="mb-4 flex items-center justify-between gap-3">
@@ -116,17 +126,19 @@ export default async function StudySetPage({ params }: PageProps) {
                         {studySet.materialFilename}
                         {card.sourcePageNumber ? `, p. ${card.sourcePageNumber}` : ""}
                       </span>
-                      {card.review ? (
-                        due ? (
-                          <Badge variant="warning">Due now</Badge>
+                      {studySet.reviewsAvailable ? (
+                        card.review ? (
+                          due ? (
+                            <Badge variant="warning">Due now</Badge>
+                          ) : (
+                            <Badge variant="secondary">
+                              Next review <RelativeTime value={card.review.dueAt} />
+                            </Badge>
+                          )
                         ) : (
-                          <Badge variant="secondary">
-                            Next review <RelativeTime value={card.review.dueAt} />
-                          </Badge>
+                          <Badge variant="secondary">New</Badge>
                         )
-                      ) : (
-                        <Badge variant="secondary">New</Badge>
-                      )}
+                      ) : null}
                     </div>
                   </li>
                 );

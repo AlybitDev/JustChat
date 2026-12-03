@@ -136,6 +136,7 @@ export function FlashcardReview({
     const selected = mode === "due" ? dueCards : cards;
     if (selected.length === 0) return;
 
+    reviewAttemptRef.current = null;
     setError(null);
     setPendingRating(null);
     setSession({
@@ -147,6 +148,7 @@ export function FlashcardReview({
   }
 
   function endSession() {
+    reviewAttemptRef.current = null;
     setSession(null);
     setError(null);
     setPendingRating(null);
