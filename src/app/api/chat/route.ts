@@ -28,11 +28,7 @@ import {
 import { getDb } from "@/lib/db";
 import { isForeignKeyViolation } from "@/lib/db/errors";
 import { attachments, messages, type MessagePart } from "@/lib/db/schema";
-import {
-  MAX_PLOTS_PER_MESSAGE,
-  PLOT_TOOL_CONTEXT_RESERVE_TOKENS,
-  type PlotSpec,
-} from "@/lib/math/plot-spec";
+import { getPlotToolBudget, MAX_PLOTS_PER_MESSAGE, type PlotSpec } from "@/lib/math/plot-spec";
 import { createPlotTools, PLOT_TOOL_MAX_STEPS } from "@/lib/math/plot-tools";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
@@ -106,7 +102,6 @@ export async function POST(request: Request) {
     }
 
     const resolved = await resolveModel(assignedModelId);
-    const plotToolsEnabled = resolved.model.supportsTools;
 
     if (input.thinkingMode === "deep" && !resolved.model.supportsDeepThinking) {
       throw new ApiError(400, "Deep thinking is not enabled for this model");
@@ -127,6 +122,9 @@ export async function POST(request: Request) {
       modelContextWindow: effectiveModel.contextWindow,
       maxOutputTokens: effectiveModel.maxOutputTokens,
     });
+    const plotBudget = getPlotToolBudget(baseContextLimit);
+    const plotToolsEnabled = resolved.model.supportsTools && plotBudget.enabled;
+    const plotReserveTokens = plotToolsEnabled ? plotBudget.reserveTokens : 0;
     const materialToolsAvailable =
       Boolean(courseId) && settings.materialToolsEnabled && resolved.model.supportsTools;
     const hasMaterials =
@@ -136,7 +134,6 @@ export async function POST(request: Request) {
     const useMaterialTools = materialBudget !== null;
     const contextReserveTokens = materialBudget?.reserveTokens ?? 0;
     const materialResultChars = materialBudget?.maxResultChars ?? 0;
-    const plotReserveTokens = plotToolsEnabled ? PLOT_TOOL_CONTEXT_RESERVE_TOKENS : 0;
     const preliminaryContextLimit = Math.max(
       1024,
       baseContextLimit - contextReserveTokens - plotReserveTokens,

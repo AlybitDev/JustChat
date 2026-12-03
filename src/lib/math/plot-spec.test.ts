@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   createPlotSpec,
+  getPlotToolBudget,
   MAX_PLOTS_PER_MESSAGE,
   MAX_PLOT_SAMPLES,
   messagePlotsSchema,
   MIN_PLOT_SAMPLES,
   PLOT_SPEC_VERSION,
+  PLOT_TOOL_CONTEXT_RESERVE_TOKENS,
+  PLOT_TOOL_HISTORY_FLOOR_TOKENS,
+  PLOT_TOOL_MIN_CONTEXT_TOKENS,
   PlotSpecError,
   plotFunctionInputSchema,
   plotSpecSchema,
@@ -196,5 +200,53 @@ describe("createPlotSpec", () => {
     expect(() =>
       createPlotSpec({ kind: "cartesian", expression: "x", title: "a".repeat(81) }),
     ).toThrow(/at most 80 characters/);
+  });
+
+  it("rejects titles PostgreSQL cannot store", () => {
+    expect(() =>
+      createPlotSpec({ kind: "cartesian", expression: "x", title: "bad\u0000title" }),
+    ).toThrow(/unsupported character/);
+    expect(() => createPlotSpec({ kind: "cartesian", expression: "x", title: "\ud800" })).toThrow(
+      /unsupported character/,
+    );
+    expect(
+      plotSpecSchema.safeParse({
+        version: PLOT_SPEC_VERSION,
+        kind: "cartesian",
+        title: "\udc00",
+        expression: "x",
+        range: { min: -1, max: 1 },
+        samples: 16,
+      }),
+    ).toMatchObject({ success: false });
+  });
+
+  it("accepts ordinary Unicode and valid surrogate pairs in a title", () => {
+    expect(createPlotSpec({ kind: "cartesian", expression: "x", title: "Parabola 😀" }).title).toBe(
+      "Parabola 😀",
+    );
+  });
+});
+
+describe("getPlotToolBudget", () => {
+  it("disables plots when the context has no useful headroom", () => {
+    expect(getPlotToolBudget(PLOT_TOOL_MIN_CONTEXT_TOKENS - 1)).toEqual({
+      enabled: false,
+      reserveTokens: 0,
+    });
+  });
+
+  it("keeps the history floor on a small window", () => {
+    expect(getPlotToolBudget(PLOT_TOOL_MIN_CONTEXT_TOKENS)).toEqual({
+      enabled: true,
+      reserveTokens: PLOT_TOOL_MIN_CONTEXT_TOKENS - PLOT_TOOL_HISTORY_FLOOR_TOKENS,
+    });
+  });
+
+  it("caps the reserve on a large window", () => {
+    expect(getPlotToolBudget(100_000)).toEqual({
+      enabled: true,
+      reserveTokens: PLOT_TOOL_CONTEXT_RESERVE_TOKENS,
+    });
   });
 });

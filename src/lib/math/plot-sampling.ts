@@ -53,13 +53,7 @@ function collectSegments(
   let previousPoint: PlotPoint | null = null;
 
   for (const parameter of parameterValues(min, max, samples)) {
-    let point: PlotPoint | null = null;
-    try {
-      const candidate = evaluate(parameter);
-      if (isUsablePoint(candidate)) point = candidate;
-    } catch (error) {
-      if (!(error instanceof ExpressionError)) throw error;
-    }
+    const point = samplePoint(parameter, evaluate);
 
     if (!point) {
       if (current.length > 0) {
@@ -93,9 +87,10 @@ function collectSegments(
 }
 
 /**
- * Reject a segment when the midpoint of two samples is nowhere near their
- * average. This catches poles such as 1/x and tan without treating ordinary
- * curvature as a gap. Sample count limits keep the extra evaluations bounded.
+ * Reject a segment when refinement cannot explain the midpoint deviation as
+ * ordinary curvature. A smooth function's midpoint error shrinks by roughly
+ * four when the interval is halved; a pole does not converge. Sample count
+ * limits keep the bounded refinement cheap.
  */
 function midpointDiscontinuous(
   fromParameter: number,
@@ -104,21 +99,61 @@ function midpointDiscontinuous(
   to: PlotPoint,
   evaluate: SampleFunction,
 ): boolean {
-  let midpoint: PlotPoint | null = null;
+  return refineDiscontinuity(fromParameter, toParameter, from, to, evaluate, 0);
+}
+
+function samplePoint(parameter: number, evaluate: SampleFunction): PlotPoint | null {
   try {
-    const candidate = evaluate((fromParameter + toParameter) / 2);
-    if (isUsablePoint(candidate)) midpoint = candidate;
+    const candidate = evaluate(parameter);
+    return isUsablePoint(candidate) ? candidate : null;
   } catch (error) {
     if (!(error instanceof ExpressionError)) throw error;
+    return null;
   }
+}
 
+function midpointDeviation(from: PlotPoint, to: PlotPoint, midpoint: PlotPoint): number {
+  return Math.hypot(midpoint.x - (from.x + to.x) / 2, midpoint.y - (from.y + to.y) / 2);
+}
+
+function refineDiscontinuity(
+  fromParameter: number,
+  toParameter: number,
+  from: PlotPoint,
+  to: PlotPoint,
+  evaluate: SampleFunction,
+  depth: number,
+): boolean {
+  const midpointParameter = (fromParameter + toParameter) / 2;
+  const midpoint = samplePoint(midpointParameter, evaluate);
   if (!midpoint) return true;
 
   const gap = Math.hypot(to.x - from.x, to.y - from.y);
   if (gap === 0) return false;
 
-  const deviation = Math.hypot(midpoint.x - (from.x + to.x) / 2, midpoint.y - (from.y + to.y) / 2);
-  return deviation > Math.max(1, gap * 0.5);
+  const coarseDeviation = midpointDeviation(from, to, midpoint);
+  if (coarseDeviation <= Math.max(1, gap * 0.5)) return false;
+  if (depth >= 2) return true;
+
+  const leftParameter = (fromParameter + midpointParameter) / 2;
+  const rightParameter = (midpointParameter + toParameter) / 2;
+  const left = samplePoint(leftParameter, evaluate);
+  const right = samplePoint(rightParameter, evaluate);
+  if (!left || !right) return true;
+
+  const fineDeviation = Math.max(
+    midpointDeviation(from, midpoint, left),
+    midpointDeviation(midpoint, to, right),
+  );
+
+  // Curvature converges quickly under refinement. If it does not, treat the
+  // interval as a pole rather than connecting across it.
+  if (fineDeviation <= coarseDeviation * 0.75) return false;
+
+  return (
+    refineDiscontinuity(fromParameter, midpointParameter, from, midpoint, evaluate, depth + 1) ||
+    refineDiscontinuity(midpointParameter, toParameter, midpoint, to, evaluate, depth + 1)
+  );
 }
 
 function compile(source: string, variable: string) {

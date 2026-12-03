@@ -56,7 +56,7 @@ When generation is enabled, the configured default model receives one material's
 
 When material tools are enabled, a course chat can send material filenames, excerpts, and page text to the configured model provider. Leave `material_tools_enabled = false` to prevent new lookups. Assistant messages that already quote material remain in chat history and are still sent as context, so disabling retrieval does not scrub earlier answers.
 
-Function plots do not read material, so they require only `supports_tools = true`. Plot specifications are validated on the server, stored on the assistant message, and re-rendered in the browser from the expressions and range. The plot tool does not add an app-level setting and does not send uploaded files to the provider.
+Function plots do not read material, so they require only `supports_tools = true` and enough context headroom for the plot reserve. Plot specifications are validated on the server, stored on the assistant message, and re-rendered in the browser from the expressions and range. The plot tool does not add an app-level setting and does not send uploaded files to the provider.
 
 ## Providers
 

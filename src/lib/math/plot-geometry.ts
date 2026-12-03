@@ -220,10 +220,12 @@ export function buildPlotGeometry(
           .map((segment) => segmentPath(segment, viewport, width, height, padding))
           .filter((path): path is string => Boolean(path));
 
-  const markers =
+  // A domain that is only defined at isolated samples still gets visible dots.
+  const markerPoints =
     spec.kind === "scatter"
-      ? sample.points.map((point) => project(point, viewport, width, height, padding))
-      : [];
+      ? sample.points
+      : sample.segments.filter((segment) => segment.length === 1).flat();
+  const markers = markerPoints.map((point) => project(point, viewport, width, height, padding));
 
   const xAxisY =
     viewport.yMin <= 0 && viewport.yMax >= 0

@@ -50,6 +50,20 @@ describe("samplePlot", () => {
     expect(sample.segments).toHaveLength(2);
   });
 
+  it("does not split a steep but continuous parabola at its vertex", () => {
+    const plot = createPlotSpec({
+      kind: "cartesian",
+      expression: "1000*x^2",
+      rangeMin: -1,
+      rangeMax: 1,
+      samples: 16,
+    });
+    const sample = samplePlot(plot);
+
+    expect(sample.points).toHaveLength(16);
+    expect(sample.segments).toHaveLength(1);
+  });
+
   it("keeps a partial domain as one segment", () => {
     const plot = createPlotSpec({
       kind: "cartesian",

@@ -18,10 +18,70 @@ export const MAX_PLOT_RANGE_ABS = 1_000_000;
 /** Context budget reserved for plot tool calls, specs, and prompt overhead. */
 export const PLOT_TOOL_CONTEXT_RESERVE_TOKENS = 2_500;
 
+/** Do not enable plots below this base context; there is no useful headroom. */
+export const PLOT_TOOL_MIN_CONTEXT_TOKENS = 4_000;
+
+/** Keep this much room for the current turn before reserving plot space. */
+export const PLOT_TOOL_HISTORY_FLOOR_TOKENS = 2_048;
+
+/**
+ * Enable plots only when the model window can spare a useful result budget.
+ * Small windows keep their previous admission path instead of losing headroom.
+ */
+export function getPlotToolBudget(baseContextLimit: number): {
+  enabled: boolean;
+  reserveTokens: number;
+} {
+  if (!Number.isFinite(baseContextLimit) || baseContextLimit < PLOT_TOOL_MIN_CONTEXT_TOKENS) {
+    return { enabled: false, reserveTokens: 0 };
+  }
+
+  return {
+    enabled: true,
+    reserveTokens: Math.min(
+      PLOT_TOOL_CONTEXT_RESERVE_TOKENS,
+      Math.max(0, baseContextLimit - PLOT_TOOL_HISTORY_FLOOR_TOKENS),
+    ),
+  };
+}
+
+const UNSTORABLE_TEXT_MESSAGE = "Plot title contains an unsupported character.";
+
+function hasStorableUnicode(value: string): boolean {
+  if (value.includes("\u0000")) return false;
+
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
+      index += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+const plotTitleTextSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_PLOT_TITLE_LENGTH)
+  .refine(hasStorableUnicode, UNSTORABLE_TEXT_MESSAGE);
+
+const optionalPlotTitleSchema = z
+  .string()
+  .trim()
+  .max(MAX_PLOT_TITLE_LENGTH)
+  .refine(hasStorableUnicode, UNSTORABLE_TEXT_MESSAGE)
+  .optional();
+
 const DEFAULT_CARTESIAN_RANGE = { min: -10, max: 10 } as const;
 const DEFAULT_PARAMETRIC_RANGE = { min: 0, max: 2 * Math.PI } as const;
 
-const plotTitleSchema = z.string().trim().min(1).max(MAX_PLOT_TITLE_LENGTH);
+const plotTitleSchema = plotTitleTextSchema;
 
 const plotRangeSchema = z
   .object({
@@ -94,12 +154,7 @@ export const plotFunctionInputSchema = z.object({
     .describe(
       "cartesian: y=f(x); parametric: x(t), y(t); polar: r(theta); scatter: sampled x(t), y(t) points",
     ),
-  title: z
-    .string()
-    .trim()
-    .max(MAX_PLOT_TITLE_LENGTH)
-    .optional()
-    .describe("Short title shown above the plot"),
+  title: optionalPlotTitleSchema.describe("Short title shown above the plot"),
   expression: z
     .string()
     .trim()
@@ -205,6 +260,9 @@ function resolveTitle(input: PlotFunctionInput): string | null {
   if (!title) return null;
   if (title.length > MAX_PLOT_TITLE_LENGTH) {
     throw new PlotSpecError(`Plot titles can use at most ${MAX_PLOT_TITLE_LENGTH} characters.`);
+  }
+  if (!hasStorableUnicode(title)) {
+    throw new PlotSpecError(UNSTORABLE_TEXT_MESSAGE);
   }
   return title;
 }

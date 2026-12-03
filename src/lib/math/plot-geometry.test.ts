@@ -117,4 +117,21 @@ describe("buildPlotGeometry", () => {
 
     expect(geometry.paths).toHaveLength(2);
   });
+
+  it("renders isolated finite points as markers", () => {
+    const plot = createPlotSpec({
+      kind: "cartesian",
+      expression: "sqrt(-(x^2-1)^2)",
+      rangeMin: -1,
+      rangeMax: 1,
+      samples: 17,
+    });
+    const sample = samplePlot(plot);
+    const geometry = buildPlotGeometry(plot, sample);
+
+    expect(sample.points).toHaveLength(2);
+    expect(sample.segments).toHaveLength(2);
+    expect(geometry.paths).toHaveLength(0);
+    expect(geometry.markers).toHaveLength(2);
+  });
 });

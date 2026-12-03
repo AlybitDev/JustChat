@@ -37,7 +37,7 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
-import { PLOT_TOOL_CONTEXT_RESERVE_TOKENS } from "@/lib/math/plot-spec";
+import { getPlotToolBudget } from "@/lib/math/plot-spec";
 import { hasMaterialCitationLabel } from "@/lib/study/citations";
 import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
 import { STUDY_MODE_META, type StudyMode } from "@/lib/study/modes";
@@ -159,7 +159,7 @@ function MessageItem({
           </div>
         ) : null}
         {!message.text && isStreaming ? <TypingDots /> : null}
-        {!message.text && !isStreaming ? (
+        {!message.text && !isStreaming && message.plots.length === 0 ? (
           <p className="text-muted-foreground text-sm">No response was saved.</p>
         ) : null}
         {isStreaming && message.text ? (
@@ -271,7 +271,10 @@ export function ChatView({
     courseId && settings.materialToolsEnabled && selectedModel?.supportsTools
       ? getMaterialToolResultBudget(baseContextLimit)
       : null;
-  const plotReserveTokens = selectedModel?.supportsTools ? PLOT_TOOL_CONTEXT_RESERVE_TOKENS : 0;
+  const plotBudget = selectedModel?.supportsTools
+    ? getPlotToolBudget(baseContextLimit)
+    : { enabled: false, reserveTokens: 0 };
+  const plotReserveTokens = plotBudget.reserveTokens;
   const contextLimit = Math.max(
     1024,
     baseContextLimit - (materialBudget?.reserveTokens ?? 0) - plotReserveTokens,
@@ -396,12 +399,20 @@ export function ChatView({
     });
   }
 
-  async function syncConversationMessages(id: string) {
+  async function syncConversationMessages(id: string, expectedAssistantId?: string) {
     try {
       const response = await fetch(`/api/conversations/${id}`);
       if (!response.ok) return;
       const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
       if (!parsed.success) return;
+      if (
+        expectedAssistantId &&
+        !parsed.data.messages.some((message) => message.id === expectedAssistantId)
+      ) {
+        // Saving can fail after the streamed answer is visible. Keep that local
+        // answer instead of replacing it with history that predates it.
+        return;
+      }
       setMessages(parsed.data.messages);
     } catch {
       // Keep the optimistic view if the sync request fails.
@@ -641,7 +652,10 @@ export function ChatView({
             (responsePlotsEnabled || (Boolean(courseId) && hasMaterialCitationLabel(fullText)))))
       ) {
         setIsSyncing(true);
-        await syncConversationMessages(finalConversationId);
+        await syncConversationMessages(
+          finalConversationId,
+          regenerate ? undefined : finalAssistantId,
+        );
         setIsSyncing(false);
       }
     }
