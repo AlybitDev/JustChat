@@ -30,6 +30,11 @@ import { isForeignKeyViolation } from "@/lib/db/errors";
 import { attachments, messages, type MessagePart } from "@/lib/db/schema";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
+import {
+  collectMaterialCitations,
+  materialCitationKey,
+  type RetrievedMaterialCitation,
+} from "@/lib/study/citations";
 import { getCourse, touchCourse } from "@/lib/study/courses";
 import { getMaterialToolResultBudget, MATERIAL_TOOL_MAX_STEPS } from "@/lib/study/material-limits";
 import { courseHasMaterials } from "@/lib/study/materials";
@@ -38,6 +43,7 @@ import {
   trimMaterialToolStepMessages,
 } from "@/lib/study/material-tools";
 import { DEFAULT_STUDY_MODE, type StudyMode } from "@/lib/study/modes";
+import type { MessageCitation } from "@/types/chat";
 import {
   chatSchema,
   MAX_STORED_TEXT_LENGTH,
@@ -132,6 +138,7 @@ export async function POST(request: Request) {
     let latestUserMessageId: string;
     let conversationId: string;
     let previousAssistantId: string | null = null;
+    let previousAssistantCitations: MessageCitation[] = [];
 
     if (input.regenerate) {
       if (!conversation) throw new ApiError(400, "Open a conversation before regenerating");
@@ -156,6 +163,7 @@ export async function POST(request: Request) {
       }
 
       previousAssistantId = last.message.id;
+      previousAssistantCitations = last.message.citations;
       conversationId = conversation.id;
       latestUserMessageId = lastUser.message.id;
     } else {
@@ -288,6 +296,32 @@ export async function POST(request: Request) {
     const rows = (await loadMessages(conversationId)).filter(
       (row) => !previousAssistantId || row.message.id !== previousAssistantId,
     );
+    // A follow-up may legitimately reuse a page that an earlier answer already
+    // cited. Treat those verified pages as retrieved for this conversation, but
+    // never trust unverified citations. Ambiguous labels stay ambiguous for the
+    // rest of the conversation because the label cannot identify the material.
+    const earlierCitations: RetrievedMaterialCitation[] = [];
+    const earlierAmbiguousKeys = new Set<string>();
+    const provenanceCitations = [
+      ...rows.flatMap(({ message }) => (message.role === "assistant" ? message.citations : [])),
+      // The answer being regenerated is excluded from context and will be
+      // deleted on success, but its provenance still belongs to this turn.
+      ...previousAssistantCitations,
+    ];
+    for (const citation of provenanceCitations) {
+      if (citation.ambiguous) {
+        earlierAmbiguousKeys.add(materialCitationKey(citation.filename, citation.pageNumber));
+      }
+      if (citation.status === "verified" && citation.materialId) {
+        earlierCitations.push({
+          materialId: citation.materialId,
+          filename: citation.filename,
+          pageNumber: citation.pageNumber,
+          label: citation.label,
+        });
+      }
+    }
+    const retrievedCitations = new Map<string, RetrievedMaterialCitation>();
     const context = await buildChatContext({
       rows,
       latestUserMessageId,
@@ -310,7 +344,15 @@ export async function POST(request: Request) {
       useMaterialTools && courseId
         ? createCourseMaterialTools(
             { userId: user.id, courseId },
-            { maxResultChars: materialResultChars },
+            {
+              maxResultChars: materialResultChars,
+              onPageRetrieved: (citation) => {
+                retrievedCitations.set(
+                  `${citation.materialId}\u0000${citation.pageNumber}`,
+                  citation,
+                );
+              },
+            },
           )
         : null;
     const result = streamText({
@@ -354,6 +396,15 @@ export async function POST(request: Request) {
         ? `${fullText.slice(0, MAX_STORED_TEXT_LENGTH - 60)}\n\n[Response truncated at the storage limit.]`
         : fullText;
       const storedStatus = truncated ? "stopped" : finalStatus;
+      // Keep citations in course chats even if material tools are disabled now;
+      // earlier verified citations still identify retrieved pages.
+      const citations = courseId
+        ? collectMaterialCitations(
+            storedText,
+            [...earlierCitations, ...retrievedCitations.values()],
+            earlierAmbiguousKeys,
+          )
+        : [];
 
       await addMessage({
         id: assistantMessageId,
@@ -361,6 +412,7 @@ export async function POST(request: Request) {
         role: "assistant",
         parts: [{ type: "text", text: storedText }],
         text: storedText,
+        citations,
         modelId: resolved.model.id,
         modelLabel: resolved.model.displayName,
         thinkingMode: input.thinkingMode,

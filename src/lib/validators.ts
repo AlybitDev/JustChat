@@ -1,8 +1,11 @@
 import { z } from "zod";
 
+import { messageCitationSchema, messageCitationsSchema } from "@/lib/study/citation-contract";
 import { MAX_CARDS_PER_SET_LIMIT, MAX_QUIZ_CHOICES } from "@/lib/study/generation-limits";
 import { STUDY_MODES } from "@/lib/study/modes";
 import { CARD_RATINGS, FOLDER_SCOPES, STUDY_SET_KINDS } from "@/types/study";
+
+export { messageCitationSchema, messageCitationsSchema };
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address"),
@@ -184,6 +187,7 @@ export const chatMessageResponseSchema = z.object({
   role: z.enum(["user", "assistant"]),
   parts: messagePartsSchema,
   text: z.string().max(MAX_STORED_TEXT_LENGTH),
+  citations: messageCitationsSchema.default([]),
   modelLabel: z.string().max(120).nullable(),
   thinkingMode: z.enum(["fast", "deep"]),
   status: z.enum(["streaming", "complete", "stopped", "error"]),

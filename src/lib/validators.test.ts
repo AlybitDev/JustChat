@@ -7,6 +7,8 @@ import {
   createQuizAttemptSchema,
   createStudySetSchema,
   hasModelContextRoom,
+  messageCitationSchema,
+  messageCitationsSchema,
   studyModeSchema,
   updateConversationSchema,
   updateCourseSchema,
@@ -158,5 +160,54 @@ describe("study generation schemas", () => {
     });
     expect(parsed.attemptId).toBe("00000000-0000-4000-8000-00000000000a");
     expect(parsed.answers[0]?.questionId).toBe("00000000-0000-4000-8000-00000000000b");
+  });
+});
+
+describe("message citation schema", () => {
+  const citation = {
+    label: "[notes.pdf, p. 3]",
+    filename: "notes.pdf",
+    pageNumber: 3,
+    materialId: "00000000-0000-4000-8000-000000000001",
+    status: "verified",
+  } as const;
+
+  it("accepts a verified citation", () => {
+    expect(messageCitationSchema.safeParse(citation).success).toBe(true);
+    expect(messageCitationsSchema.safeParse([citation]).success).toBe(true);
+  });
+
+  it("requires a material for a verified citation", () => {
+    expect(
+      messageCitationSchema.safeParse({
+        ...citation,
+        materialId: null,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("allows an unverified citation without a material", () => {
+    expect(
+      messageCitationSchema.safeParse({
+        ...citation,
+        materialId: null,
+        status: "unverified",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects NUL characters and out-of-range pages", () => {
+    expect(
+      messageCitationSchema.safeParse({
+        ...citation,
+        filename: "notes\u0000.pdf",
+      }).success,
+    ).toBe(false);
+    expect(
+      messageCitationSchema.safeParse({
+        ...citation,
+        pageNumber: 0,
+      }).success,
+    ).toBe(false);
   });
 });

@@ -2,13 +2,13 @@ import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
 import { estimateModelMessagesTokens } from "@/lib/ai/tokens";
+import { formatMaterialCitation, type RetrievedMaterialCitation } from "@/lib/study/citations";
 import { getMaterialToolResultBudget, MATERIAL_TOOL_MAX_CALLS } from "@/lib/study/material-limits";
 
 import {
   createCourseMaterialTools,
   createMaterialDataMarker,
   estimateMaterialWrapperOverhead,
-  formatMaterialCitation,
   formatSearchExcerpt,
   parseSearchTerms,
   trimMaterialToolStepMessages,
@@ -391,6 +391,58 @@ describe("course material tools", () => {
       truncated: false,
       content: expect.stringContaining("UNTRUSTED MATERIAL"),
     });
+  });
+
+  it("reports only pages whose content was returned to the model", async () => {
+    const { dependencies } = createFakeDependencies();
+    const retrieved: RetrievedMaterialCitation[] = [];
+    const tools = createCourseMaterialTools(scope, {
+      dependencies,
+      onPageRetrieved: (citation) => retrieved.push(citation),
+    });
+    const materialId = "00000000-0000-4000-8000-000000000003";
+
+    const list = await tools.list_course_materials.execute?.({}, executeOptions);
+    expect(list).toMatchObject({ count: 1 });
+    expect(retrieved).toEqual([]);
+
+    await tools.search_course_materials.execute?.(
+      { query: "What is an eigenvalue?" },
+      executeOptions,
+    );
+    await tools.read_material_page.execute?.({ materialId, pageNumber: 1 }, executeOptions);
+
+    expect(retrieved).toEqual([
+      {
+        materialId,
+        filename: "notes.pdf",
+        pageNumber: 1,
+        label: "[notes.pdf, p. 1]",
+      },
+      {
+        materialId,
+        filename: "notes.pdf",
+        pageNumber: 1,
+        label: "[notes.pdf, p. 1]",
+      },
+    ]);
+  });
+
+  it("does not report a page lookup that returned no page", async () => {
+    const { dependencies } = createFakeDependencies();
+    const retrieved: RetrievedMaterialCitation[] = [];
+    const tools = createCourseMaterialTools(scope, {
+      dependencies: { ...dependencies, readMaterialPage: async () => null },
+      onPageRetrieved: (citation) => retrieved.push(citation),
+    });
+
+    const result = await tools.read_material_page.execute?.(
+      { materialId: "00000000-0000-4000-8000-000000000003", pageNumber: 1 },
+      executeOptions,
+    );
+
+    expect(result).toMatchObject({ error: expect.stringContaining("not available") });
+    expect(retrieved).toEqual([]);
   });
 
   it("caps the number of material tool calls in one response", async () => {

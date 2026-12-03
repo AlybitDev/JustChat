@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { STUDY_MODES } from "@/lib/study/modes";
+import type { MessageCitation } from "@/types/chat";
 import {
   CARD_RATINGS,
   FOLDER_SCOPES,
@@ -390,6 +391,10 @@ export const messages = pgTable(
     role: messageRoleEnum("role").notNull(),
     parts: jsonb("parts")
       .$type<MessagePart[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    citations: jsonb("citations")
+      .$type<MessageCitation[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
     text: text("text").notNull().default(""),

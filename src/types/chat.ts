@@ -1,4 +1,7 @@
 import type { StudyMode } from "@/lib/study/modes";
+import type { MessageCitation } from "@/lib/study/citation-contract";
+
+export type { MessageCitation, MessageCitationStatus } from "@/lib/study/citation-contract";
 
 export const THINKING_EFFORTS = ["minimal", "low", "medium", "high", "max"] as const;
 export type ThinkingEffort = (typeof THINKING_EFFORTS)[number];
@@ -31,6 +34,7 @@ export type ChatMessage = {
   role: "user" | "assistant";
   parts: ChatPart[];
   text: string;
+  citations: MessageCitation[];
   modelLabel: string | null;
   thinkingMode: ThinkingMode;
   status: "streaming" | "complete" | "stopped" | "error";
