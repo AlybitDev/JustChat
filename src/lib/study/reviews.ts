@@ -1,7 +1,8 @@
 import "server-only";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
+import { ApiError } from "@/lib/api";
 import { getDb } from "@/lib/db";
 import { cardReviews, cards, studySets, type CardReview } from "@/lib/db/schema";
 import { scheduleReview } from "@/lib/study/scheduler";
@@ -26,9 +27,8 @@ export async function listLatestCardReviews(
   studySetId: string,
 ): Promise<Map<string, StudyCardReview>> {
   const db = getDb();
-  const rows = await db
-    .selectDistinctOn([cardReviews.cardId], {
-      cardId: cardReviews.cardId,
+  const latestReview = db
+    .select({
       rating: cardReviews.rating,
       reviewedAt: cardReviews.reviewedAt,
       dueAt: cardReviews.dueAt,
@@ -36,29 +36,46 @@ export async function listLatestCardReviews(
       ease: cardReviews.ease,
     })
     .from(cardReviews)
-    .innerJoin(cards, eq(cardReviews.cardId, cards.id))
-    .innerJoin(studySets, eq(cards.studySetId, studySets.id))
-    .where(
-      and(
-        eq(cardReviews.userId, userId),
-        eq(cards.studySetId, studySetId),
-        eq(studySets.userId, userId),
-      ),
-    )
-    .orderBy(cardReviews.cardId, desc(cardReviews.reviewedAt));
+    .where(and(eq(cardReviews.cardId, cards.id), eq(cardReviews.userId, userId)))
+    .orderBy(desc(cardReviews.reviewedAt), desc(cardReviews.id))
+    .limit(1)
+    .as("latest_review");
 
-  return new Map(
-    rows.map((row) => [
-      row.cardId,
-      {
-        rating: row.rating,
-        reviewedAt: row.reviewedAt.toISOString(),
-        dueAt: row.dueAt.toISOString(),
-        intervalDays: row.intervalDays,
-        ease: row.ease,
-      },
-    ]),
-  );
+  const rows = await db
+    .select({
+      cardId: cards.id,
+      rating: latestReview.rating,
+      reviewedAt: latestReview.reviewedAt,
+      dueAt: latestReview.dueAt,
+      intervalDays: latestReview.intervalDays,
+      ease: latestReview.ease,
+    })
+    .from(cards)
+    .innerJoin(studySets, eq(cards.studySetId, studySets.id))
+    .leftJoinLateral(latestReview, sql`true`)
+    .where(and(eq(cards.studySetId, studySetId), eq(studySets.userId, userId)));
+
+  const reviews = new Map<string, StudyCardReview>();
+  for (const row of rows) {
+    if (
+      row.reviewedAt === null ||
+      row.dueAt === null ||
+      row.intervalDays === null ||
+      row.ease === null ||
+      row.rating === null
+    ) {
+      continue;
+    }
+
+    reviews.set(row.cardId, {
+      rating: row.rating,
+      reviewedAt: row.reviewedAt.toISOString(),
+      dueAt: row.dueAt.toISOString(),
+      intervalDays: row.intervalDays,
+      ease: row.ease,
+    });
+  }
+  return reviews;
 }
 
 export type RecordCardReviewInput = {
@@ -66,6 +83,7 @@ export type RecordCardReviewInput = {
   courseId: string;
   studySetId: string;
   cardId: string;
+  reviewId: string;
   rating: CardRating;
   now?: Date;
 };
@@ -98,16 +116,24 @@ export async function recordCardReview(
       .for("update", { of: cards });
     if (!card) return null;
 
-    // Capture the clock after the lock so the newest reviewedAt always
-    // matches the last serialized transition.
-    const now = input.now ?? new Date();
-
     const [latest] = await tx
-      .select({ intervalDays: cardReviews.intervalDays, ease: cardReviews.ease })
+      .select({
+        intervalDays: cardReviews.intervalDays,
+        ease: cardReviews.ease,
+        reviewedAt: cardReviews.reviewedAt,
+      })
       .from(cardReviews)
       .where(and(eq(cardReviews.cardId, input.cardId), eq(cardReviews.userId, input.userId)))
-      .orderBy(desc(cardReviews.reviewedAt))
+      .orderBy(desc(cardReviews.reviewedAt), desc(cardReviews.id))
       .limit(1);
+
+    // Capture the clock after the lock and keep reviewedAt strictly increasing
+    // per card, even if the system clock moves backward or two writes tie.
+    const wallClock = input.now ?? new Date();
+    const now =
+      latest && latest.reviewedAt.getTime() >= wallClock.getTime()
+        ? new Date(latest.reviewedAt.getTime() + 1)
+        : wallClock;
 
     const schedule = scheduleReview(
       latest ? { intervalDays: latest.intervalDays, ease: latest.ease } : null,
@@ -118,6 +144,7 @@ export async function recordCardReview(
     const [review] = await tx
       .insert(cardReviews)
       .values({
+        id: input.reviewId,
         cardId: input.cardId,
         userId: input.userId,
         rating: input.rating,
@@ -126,9 +153,26 @@ export async function recordCardReview(
         intervalDays: schedule.intervalDays,
         ease: schedule.ease,
       })
+      .onConflictDoNothing({ target: cardReviews.id })
       .returning();
-    if (!review) throw new Error("Could not save the review");
 
-    return toStudyCardReview(review);
+    if (review) return toStudyCardReview(review);
+
+    // A retry may follow a committed save whose response was lost. Return the
+    // original row only when the operation ID matches the same card and user.
+    const [existing] = await tx
+      .select()
+      .from(cardReviews)
+      .where(
+        and(
+          eq(cardReviews.id, input.reviewId),
+          eq(cardReviews.cardId, input.cardId),
+          eq(cardReviews.userId, input.userId),
+        ),
+      )
+      .limit(1);
+    if (!existing) throw new ApiError(409, "This review could not be saved. Try again.");
+
+    return toStudyCardReview(existing);
   });
 }

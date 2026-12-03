@@ -31,6 +31,7 @@ export async function POST(request: Request, context: RouteContext) {
       courseId: course.id,
       studySetId: setId.data,
       cardId: input.cardId,
+      reviewId: input.reviewId,
       rating: input.rating,
     });
     if (!review) throw new ApiError(404, "Card not found");

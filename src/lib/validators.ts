@@ -123,6 +123,7 @@ export const createFlashcardSetSchema = z.object({
 });
 
 export const recordCardReviewSchema = z.object({
+  reviewId: z.string().uuid("Review ID is missing"),
   cardId: z.string().uuid("Choose a card"),
   rating: z.enum(CARD_RATINGS),
 });

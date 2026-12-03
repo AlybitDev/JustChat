@@ -79,6 +79,11 @@ export function FlashcardReview({
   const [error, setError] = useState<string | null>(null);
   const revealRef = useRef<HTMLButtonElement>(null);
   const inFlightRef = useRef(false);
+  const reviewAttemptRef = useRef<{
+    cardId: string;
+    rating: CardRating;
+    reviewId: string;
+  } | null>(null);
 
   // Prefer a local save only when it is at least as new as the refreshed server
   // review, so a slow refresh cannot replace the rating this tab just saved.
@@ -106,15 +111,19 @@ export function FlashcardReview({
   const sessionRevealed = session?.revealed;
 
   useEffect(() => {
-    const deadlines: number[] = [];
+    const current = Date.now();
+    let nextDeadline: number | null = null;
     for (const review of reviewByCard.values()) {
       if (!review) continue;
       const due = Date.parse(review.dueAt);
-      if (Number.isFinite(due) && due > clockMs) deadlines.push(due);
+      if (!Number.isFinite(due) || due <= clockMs) continue;
+      if (nextDeadline === null || due < nextDeadline) nextDeadline = due;
     }
-    if (deadlines.length === 0) return;
+    if (nextDeadline === null) return;
 
-    const delay = Math.min(Math.max(0, Math.min(...deadlines) - clockMs + 1_000), 2_147_483_647);
+    // Measure from the wall clock, not the render snapshot. A page that was
+    // hidden or a review saved after mount may already be due.
+    const delay = Math.min(Math.max(0, nextDeadline - current + 1_000), 2_147_483_647);
     const timer = window.setTimeout(() => setClockMs(Date.now()), delay);
     return () => window.clearTimeout(timer);
   }, [reviewByCard, clockMs]);
@@ -150,6 +159,12 @@ export function FlashcardReview({
     const card = cardById.get(session.cardIds[session.index] ?? "");
     if (!card) return;
 
+    let attempt = reviewAttemptRef.current;
+    if (!attempt || attempt.cardId !== card.id || attempt.rating !== rating) {
+      attempt = { cardId: card.id, rating, reviewId: crypto.randomUUID() };
+      reviewAttemptRef.current = attempt;
+    }
+
     inFlightRef.current = true;
     setPendingRating(rating);
     setError(null);
@@ -158,7 +173,7 @@ export function FlashcardReview({
       const response = await fetch(`/api/courses/${courseId}/study-sets/${studySetId}/reviews`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cardId: card.id, rating }),
+        body: JSON.stringify({ reviewId: attempt.reviewId, cardId: card.id, rating }),
       });
       const payload = (await response.json().catch(() => null)) as ReviewResponse | null;
       if (!response.ok || !payload?.review) {
@@ -167,6 +182,7 @@ export function FlashcardReview({
 
       const savedReview = payload.review;
       const isLastCard = session.index >= session.cardIds.length - 1;
+      reviewAttemptRef.current = null;
 
       setLocalReviews((current) => ({ ...current, [card.id]: savedReview }));
       setSession((current) => {
