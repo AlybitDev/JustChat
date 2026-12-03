@@ -78,49 +78,57 @@ export async function recordCardReview(
   input: RecordCardReviewInput,
 ): Promise<StudyCardReview | null> {
   const db = getDb();
-  const now = input.now ?? new Date();
 
-  const [card] = await db
-    .select({ id: cards.id })
-    .from(cards)
-    .innerJoin(studySets, eq(cards.studySetId, studySets.id))
-    .where(
-      and(
-        eq(cards.id, input.cardId),
-        eq(cards.studySetId, input.studySetId),
-        eq(studySets.courseId, input.courseId),
-        eq(studySets.userId, input.userId),
-      ),
-    )
-    .limit(1);
-  if (!card) return null;
+  return db.transaction(async (tx) => {
+    // Lock the card row so concurrent reviews of the same card schedule
+    // sequentially, including when the card has no prior review.
+    const [card] = await tx
+      .select({ id: cards.id })
+      .from(cards)
+      .innerJoin(studySets, eq(cards.studySetId, studySets.id))
+      .where(
+        and(
+          eq(cards.id, input.cardId),
+          eq(cards.studySetId, input.studySetId),
+          eq(studySets.courseId, input.courseId),
+          eq(studySets.userId, input.userId),
+        ),
+      )
+      .limit(1)
+      .for("update", { of: cards });
+    if (!card) return null;
 
-  const [latest] = await db
-    .select({ intervalDays: cardReviews.intervalDays, ease: cardReviews.ease })
-    .from(cardReviews)
-    .where(and(eq(cardReviews.cardId, input.cardId), eq(cardReviews.userId, input.userId)))
-    .orderBy(desc(cardReviews.reviewedAt))
-    .limit(1);
+    // Capture the clock after the lock so the newest reviewedAt always
+    // matches the last serialized transition.
+    const now = input.now ?? new Date();
 
-  const schedule = scheduleReview(
-    latest ? { intervalDays: latest.intervalDays, ease: latest.ease } : null,
-    input.rating,
-    now,
-  );
+    const [latest] = await tx
+      .select({ intervalDays: cardReviews.intervalDays, ease: cardReviews.ease })
+      .from(cardReviews)
+      .where(and(eq(cardReviews.cardId, input.cardId), eq(cardReviews.userId, input.userId)))
+      .orderBy(desc(cardReviews.reviewedAt))
+      .limit(1);
 
-  const [review] = await db
-    .insert(cardReviews)
-    .values({
-      cardId: input.cardId,
-      userId: input.userId,
-      rating: input.rating,
-      reviewedAt: now,
-      dueAt: schedule.dueAt,
-      intervalDays: schedule.intervalDays,
-      ease: schedule.ease,
-    })
-    .returning();
-  if (!review) throw new Error("Could not save the review");
+    const schedule = scheduleReview(
+      latest ? { intervalDays: latest.intervalDays, ease: latest.ease } : null,
+      input.rating,
+      now,
+    );
 
-  return toStudyCardReview(review);
+    const [review] = await tx
+      .insert(cardReviews)
+      .values({
+        cardId: input.cardId,
+        userId: input.userId,
+        rating: input.rating,
+        reviewedAt: now,
+        dueAt: schedule.dueAt,
+        intervalDays: schedule.intervalDays,
+        ease: schedule.ease,
+      })
+      .returning();
+    if (!review) throw new Error("Could not save the review");
+
+    return toStudyCardReview(review);
+  });
 }

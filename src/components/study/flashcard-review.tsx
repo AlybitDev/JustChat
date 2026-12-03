@@ -71,21 +71,53 @@ export function FlashcardReview({
   now: string;
 }) {
   const router = useRouter();
-  const nowDate = useMemo(() => new Date(now), [now]);
   const cardById = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
-  const [reviews, setReviews] = useState<Record<string, StudyCardReview | null>>(() =>
-    Object.fromEntries(cards.map((card) => [card.id, card.review])),
-  );
+  const [localReviews, setLocalReviews] = useState<Record<string, StudyCardReview>>({});
+  const [clockMs, setClockMs] = useState(() => new Date(now).getTime());
   const [session, setSession] = useState<Session | null>(null);
   const [pendingRating, setPendingRating] = useState<CardRating | null>(null);
   const [error, setError] = useState<string | null>(null);
   const revealRef = useRef<HTMLButtonElement>(null);
   const inFlightRef = useRef(false);
 
-  const dueCards = cards.filter((card) => isCardDue(reviews[card.id]?.dueAt ?? null, nowDate));
+  // Prefer a local save only when it is at least as new as the refreshed server
+  // review, so a slow refresh cannot replace the rating this tab just saved.
+  const reviewByCard = useMemo(() => {
+    const effective = new Map<string, StudyCardReview | null>();
+    for (const card of cards) {
+      const local = localReviews[card.id];
+      const server = card.review;
+      effective.set(
+        card.id,
+        local && (!server || Date.parse(local.reviewedAt) >= Date.parse(server.reviewedAt))
+          ? local
+          : server,
+      );
+    }
+    return effective;
+  }, [cards, localReviews]);
+
+  const nowDate = useMemo(() => new Date(clockMs), [clockMs]);
+  const dueCards = cards.filter((card) =>
+    isCardDue(reviewByCard.get(card.id)?.dueAt ?? null, nowDate),
+  );
   const dueCount = dueCards.length;
   const sessionIndex = session?.index;
   const sessionRevealed = session?.revealed;
+
+  useEffect(() => {
+    const deadlines: number[] = [];
+    for (const review of reviewByCard.values()) {
+      if (!review) continue;
+      const due = Date.parse(review.dueAt);
+      if (Number.isFinite(due) && due > clockMs) deadlines.push(due);
+    }
+    if (deadlines.length === 0) return;
+
+    const delay = Math.min(Math.max(0, Math.min(...deadlines) - clockMs + 1_000), 2_147_483_647);
+    const timer = window.setTimeout(() => setClockMs(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [reviewByCard, clockMs]);
 
   useEffect(() => {
     if (session && !sessionRevealed) revealRef.current?.focus();
@@ -136,7 +168,7 @@ export function FlashcardReview({
       const savedReview = payload.review;
       const isLastCard = session.index >= session.cardIds.length - 1;
 
-      setReviews((current) => ({ ...current, [card.id]: savedReview }));
+      setLocalReviews((current) => ({ ...current, [card.id]: savedReview }));
       setSession((current) => {
         if (!current || current.cardIds[current.index] !== card.id) return current;
         return {
