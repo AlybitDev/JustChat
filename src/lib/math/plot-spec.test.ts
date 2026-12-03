@@ -249,4 +249,15 @@ describe("getPlotToolBudget", () => {
       reserveTokens: PLOT_TOOL_CONTEXT_RESERVE_TOKENS,
     });
   });
+
+  it("yields to an existing material reserve and keeps the history floor", () => {
+    expect(getPlotToolBudget(PLOT_TOOL_MIN_CONTEXT_TOKENS, 2_000)).toEqual({
+      enabled: false,
+      reserveTokens: 0,
+    });
+    expect(getPlotToolBudget(8_000, 2_000)).toEqual({
+      enabled: true,
+      reserveTokens: PLOT_TOOL_CONTEXT_RESERVE_TOKENS,
+    });
+  });
 });

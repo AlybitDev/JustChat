@@ -256,6 +256,7 @@ export function ChatView({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const attachmentsTouchedRef = useRef(false);
+  const unsavedAssistantIdsRef = useRef<Set<string>>(new Set());
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const modelUnavailable =
@@ -272,9 +273,9 @@ export function ChatView({
       ? getMaterialToolResultBudget(baseContextLimit)
       : null;
   const plotBudget = selectedModel?.supportsTools
-    ? getPlotToolBudget(baseContextLimit)
+    ? getPlotToolBudget(baseContextLimit, materialBudget?.reserveTokens ?? 0)
     : { enabled: false, reserveTokens: 0 };
-  const plotReserveTokens = plotBudget.reserveTokens;
+  const plotReserveTokens = plotBudget.enabled ? plotBudget.reserveTokens : 0;
   const contextLimit = Math.max(
     1024,
     baseContextLimit - (materialBudget?.reserveTokens ?? 0) - plotReserveTokens,
@@ -411,9 +412,31 @@ export function ChatView({
       ) {
         // Saving can fail after the streamed answer is visible. Keep that local
         // answer instead of replacing it with history that predates it.
+        unsavedAssistantIdsRef.current.add(expectedAssistantId);
         return;
       }
-      setMessages(parsed.data.messages);
+
+      const serverMessages = parsed.data.messages;
+      setMessages((current) => {
+        const serverIds = new Set(serverMessages.map((message) => message.id));
+        for (const id of unsavedAssistantIdsRef.current) {
+          if (serverIds.has(id)) unsavedAssistantIdsRef.current.delete(id);
+        }
+
+        const localOnly = current.filter(
+          (message) => unsavedAssistantIdsRef.current.has(message.id) && !serverIds.has(message.id),
+        );
+        if (localOnly.length === 0) return serverMessages;
+
+        // Keep locally visible replies that the server never saved until a
+        // reload, rather than silently dropping them on a later sync.
+        return [...serverMessages, ...localOnly].sort((left, right) => {
+          const timeDifference = Date.parse(left.createdAt) - Date.parse(right.createdAt);
+          return Number.isFinite(timeDifference) && timeDifference !== 0
+            ? timeDifference
+            : left.id.localeCompare(right.id);
+        });
+      });
     } catch {
       // Keep the optimistic view if the sync request fails.
     }

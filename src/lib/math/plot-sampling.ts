@@ -116,6 +116,22 @@ function midpointDeviation(from: PlotPoint, to: PlotPoint, midpoint: PlotPoint):
   return Math.hypot(midpoint.x - (from.x + to.x) / 2, midpoint.y - (from.y + to.y) / 2);
 }
 
+function crossesWithSpike(from: number, midpoint: number, to: number): boolean {
+  if (from === 0 || to === 0 || Math.sign(from) === Math.sign(to)) return false;
+
+  const endpointScale = Math.max(Math.abs(from), Math.abs(to));
+  return Math.abs(midpoint) > Math.max(1, endpointScale * 2);
+}
+
+/**
+ * A pole between two samples often keeps the endpoint values modest while the
+ * midpoint spikes far beyond both. Catch that before a shrinking deviation can
+ * look like smooth curvature.
+ */
+function hasPoleSpike(from: PlotPoint, midpoint: PlotPoint, to: PlotPoint): boolean {
+  return crossesWithSpike(from.x, midpoint.x, to.x) || crossesWithSpike(from.y, midpoint.y, to.y);
+}
+
 function refineDiscontinuity(
   fromParameter: number,
   toParameter: number,
@@ -133,6 +149,7 @@ function refineDiscontinuity(
 
   const coarseDeviation = midpointDeviation(from, to, midpoint);
   if (coarseDeviation <= Math.max(1, gap * 0.5)) return false;
+  if (hasPoleSpike(from, midpoint, to)) return true;
   if (depth >= 2) return true;
 
   const leftParameter = (fromParameter + midpointParameter) / 2;

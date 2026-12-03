@@ -122,9 +122,6 @@ export async function POST(request: Request) {
       modelContextWindow: effectiveModel.contextWindow,
       maxOutputTokens: effectiveModel.maxOutputTokens,
     });
-    const plotBudget = getPlotToolBudget(baseContextLimit);
-    const plotToolsEnabled = resolved.model.supportsTools && plotBudget.enabled;
-    const plotReserveTokens = plotToolsEnabled ? plotBudget.reserveTokens : 0;
     const materialToolsAvailable =
       Boolean(courseId) && settings.materialToolsEnabled && resolved.model.supportsTools;
     const hasMaterials =
@@ -134,6 +131,11 @@ export async function POST(request: Request) {
     const useMaterialTools = materialBudget !== null;
     const contextReserveTokens = materialBudget?.reserveTokens ?? 0;
     const materialResultChars = materialBudget?.maxResultChars ?? 0;
+    // Material tools keep priority: plots only reserve what remains above the
+    // history floor. If there is no room, plots are not enabled for this turn.
+    const plotBudget = getPlotToolBudget(baseContextLimit, contextReserveTokens);
+    const plotToolsEnabled = resolved.model.supportsTools && plotBudget.enabled;
+    const plotReserveTokens = plotToolsEnabled ? plotBudget.reserveTokens : 0;
     const preliminaryContextLimit = Math.max(
       1024,
       baseContextLimit - contextReserveTokens - plotReserveTokens,

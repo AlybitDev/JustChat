@@ -28,7 +28,10 @@ export const PLOT_TOOL_HISTORY_FLOOR_TOKENS = 2_048;
  * Enable plots only when the model window can spare a useful result budget.
  * Small windows keep their previous admission path instead of losing headroom.
  */
-export function getPlotToolBudget(baseContextLimit: number): {
+export function getPlotToolBudget(
+  baseContextLimit: number,
+  otherReserveTokens = 0,
+): {
   enabled: boolean;
   reserveTokens: number;
 } {
@@ -36,12 +39,15 @@ export function getPlotToolBudget(baseContextLimit: number): {
     return { enabled: false, reserveTokens: 0 };
   }
 
+  const historyHeadroom =
+    baseContextLimit - Math.max(0, otherReserveTokens) - PLOT_TOOL_HISTORY_FLOOR_TOKENS;
+  if (historyHeadroom <= 0) {
+    return { enabled: false, reserveTokens: 0 };
+  }
+
   return {
     enabled: true,
-    reserveTokens: Math.min(
-      PLOT_TOOL_CONTEXT_RESERVE_TOKENS,
-      Math.max(0, baseContextLimit - PLOT_TOOL_HISTORY_FLOOR_TOKENS),
-    ),
+    reserveTokens: Math.min(PLOT_TOOL_CONTEXT_RESERVE_TOKENS, historyHeadroom),
   };
 }
 

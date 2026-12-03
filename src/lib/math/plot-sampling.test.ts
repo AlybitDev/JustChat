@@ -64,6 +64,20 @@ describe("samplePlot", () => {
     expect(sample.segments).toHaveLength(1);
   });
 
+  it("detects a pole that is not centered between samples", () => {
+    const plot = createPlotSpec({
+      kind: "cartesian",
+      expression: "1/(x-0.005)",
+      rangeMin: -1,
+      rangeMax: 1,
+      samples: 16,
+    });
+    const sample = samplePlot(plot);
+
+    expect(sample.points).toHaveLength(16);
+    expect(sample.segments).toHaveLength(2);
+  });
+
   it("keeps a partial domain as one segment", () => {
     const plot = createPlotSpec({
       kind: "cartesian",

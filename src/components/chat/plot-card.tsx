@@ -1,7 +1,7 @@
 "use client";
 
 import { LineChart, Maximize2 } from "lucide-react";
-import { useId, useMemo } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -192,19 +192,46 @@ function PlotChart({ plot, geometry }: { plot: PlotSpec; geometry: PlotGeometry 
  * the original model response.
  */
 export function PlotCard({ plot }: { plot: PlotSpec }) {
-  const chart = useMemo<ChartState>(() => {
+  const containerRef = useRef<HTMLElement>(null);
+  const [shouldRender, setShouldRender] = useState(false);
+
+  useEffect(() => {
+    if (shouldRender) return;
+
+    const node = containerRef.current;
+    if (!node) return;
+    if (typeof IntersectionObserver === "undefined") {
+      const timer = window.setTimeout(() => setShouldRender(true), 0);
+      return () => window.clearTimeout(timer);
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldRender(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "400px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [shouldRender]);
+
+  const chart = useMemo<ChartState | null>(() => {
+    if (!shouldRender) return null;
     try {
       return { ok: true, geometry: buildPlotGeometry(plot, samplePlot(plot)) };
     } catch {
       return { ok: false, geometry: null };
     }
-  }, [plot]);
+  }, [plot, shouldRender]);
 
   const title = plotTitle(plot);
   const summary = plotSummary(plot);
 
   return (
-    <figure className="border-border bg-card overflow-hidden rounded-xl border">
+    <figure className="border-border bg-card overflow-hidden rounded-xl border" ref={containerRef}>
       <figcaption className="flex items-start justify-between gap-3 px-4 py-3">
         <div className="min-w-0">
           <p className="flex items-center gap-2 text-sm font-medium">
@@ -229,24 +256,33 @@ export function PlotCard({ plot }: { plot: PlotSpec }) {
               <DialogTitle className="break-words">{title}</DialogTitle>
               <DialogDescription>{summary}</DialogDescription>
             </DialogHeader>
-            {chart.ok ? (
+            {chart?.ok ? (
               <PlotChart geometry={chart.geometry} plot={plot} />
-            ) : (
+            ) : chart ? (
               <p className="text-muted-foreground py-10 text-center text-sm">
                 This plot could not be rendered.
               </p>
+            ) : (
+              <p className="text-muted-foreground py-10 text-center text-sm">Rendering plot…</p>
             )}
           </DialogContent>
         </Dialog>
       </figcaption>
 
       <div className="border-border/60 border-t p-2 sm:p-3">
-        {chart.ok ? (
+        {chart?.ok ? (
           <PlotChart geometry={chart.geometry} plot={plot} />
-        ) : (
+        ) : chart ? (
           <p className="text-muted-foreground px-2 py-8 text-center text-sm">
             This plot could not be rendered.
           </p>
+        ) : (
+          <div
+            aria-hidden
+            className="text-muted-foreground flex aspect-[8/5] items-center justify-center text-xs"
+          >
+            Plot
+          </div>
         )}
       </div>
     </figure>
