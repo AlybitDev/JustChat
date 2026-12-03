@@ -135,7 +135,13 @@ If you omit an existing provider or model, it is disabled rather than deleted. C
 
 Builds before the material tools change do not understand `app.material_tools_enabled` or `models.supports_tools`. Builds before flashcard generation do not understand `app.generation_enabled`, `app.max_cards_per_set`, `app.max_generations_per_user_per_day`, or `app.max_generations_per_day`. Remove those keys from `justchat.toml` before starting an older build, because the older strict parser rejects unknown keys.
 
-Builds before quiz generation treat quiz sets as empty flashcard sets in the course list. After running migration `0008`, do not delete those sets from an older build: deletion cascades to the quiz questions and attempts. Roll forward instead, or back up the database before rolling back.
+Builds before quiz generation list quiz sets as flashcard sets. The older list shows the quiz's question count as “cards” and does not label the set's kind, so identify quiz sets before deleting anything. After running migration `0008`, query the database directly:
+
+```sql
+select id, title, card_count from study_sets where kind = 'quiz';
+```
+
+Do not delete a quiz set from an older build: deletion cascades to its questions and attempts. Roll forward instead, or back up the database before rolling back.
 
 ## Docker Compose
 
