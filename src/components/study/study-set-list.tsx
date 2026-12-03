@@ -7,7 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { formatRelativeTime } from "@/lib/utils";
+import { RelativeTime } from "@/components/ui/relative-time";
 import type { StudySetSummary } from "@/types/study";
 
 export function StudySetList({
@@ -54,7 +54,7 @@ export function StudySetList({
             <span className="block truncate text-sm font-medium">{studySet.title}</span>
             <span className="text-muted-foreground block truncate text-xs">
               {studySet.cardCount} {studySet.cardCount === 1 ? "card" : "cards"} ·{" "}
-              {formatRelativeTime(studySet.createdAt)}
+              <RelativeTime value={studySet.createdAt} />
             </span>
           </Link>
           <Button

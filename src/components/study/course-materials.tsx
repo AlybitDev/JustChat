@@ -6,8 +6,9 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { RelativeTime } from "@/components/ui/relative-time";
 import { MAX_MATERIAL_BYTES, MAX_MATERIAL_PAGES } from "@/lib/study/material-limits";
-import { formatFileSize, formatRelativeTime } from "@/lib/utils";
+import { formatFileSize } from "@/lib/utils";
 import type { MaterialSummary } from "@/types/study";
 
 export function CourseMaterials({
@@ -150,7 +151,7 @@ export function CourseMaterials({
                 <span className="text-muted-foreground block truncate text-xs">
                   {material.pageCount} {material.pageCount === 1 ? "page" : "pages"} ·{" "}
                   {formatFileSize(material.sizeBytes)} · Added{" "}
-                  {formatRelativeTime(material.createdAt)}
+                  <RelativeTime value={material.createdAt} />
                 </span>
               </span>
               <Button

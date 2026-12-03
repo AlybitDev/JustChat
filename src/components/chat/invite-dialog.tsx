@@ -14,7 +14,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { formatDateTime, formatRelativeTime } from "@/lib/utils";
+import { RelativeTime } from "@/components/ui/relative-time";
+import { formatDateTime } from "@/lib/utils";
 import type { CreatedInvite, InviteInfo } from "@/types/chat";
 
 export function InviteDialog({
@@ -187,7 +188,7 @@ export function InviteDialog({
                       {invite.status}
                     </Badge>
                     <span className="text-muted-foreground truncate text-xs">
-                      Created {formatRelativeTime(invite.createdAt)}
+                      Created <RelativeTime value={invite.createdAt} />
                     </span>
                   </div>
                   <p className="text-muted-foreground mt-1 truncate text-xs">
