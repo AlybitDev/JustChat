@@ -17,7 +17,8 @@ import {
 } from "@/lib/db/schema";
 import { MAX_STUDY_SETS_PER_COURSE } from "@/lib/study/generation-limits";
 import type { PreparedCard } from "@/lib/study/flashcards";
-import type { StudyCard, StudySetDetail, StudySetSummary } from "@/types/study";
+import { listLatestCardReviews } from "@/lib/study/reviews";
+import type { StudyCard, StudyCardReview, StudySetDetail, StudySetSummary } from "@/types/study";
 
 export function toStudySetSummary(set: StudySet): StudySetSummary {
   return {
@@ -32,7 +33,7 @@ export function toStudySetSummary(set: StudySet): StudySetSummary {
   };
 }
 
-function toStudyCard(card: Card): StudyCard {
+function toStudyCard(card: Card, review: StudyCardReview | null): StudyCard {
   return {
     id: card.id,
     position: card.position,
@@ -40,6 +41,7 @@ function toStudyCard(card: Card): StudyCard {
     back: card.back,
     topic: card.topic,
     sourcePageNumber: card.sourcePageNumber,
+    review,
   };
 }
 
@@ -86,13 +88,33 @@ export async function getStudySetDetail(
     .limit(1);
   if (!set) return null;
 
-  const cardRows = await db
-    .select()
-    .from(cards)
-    .where(eq(cards.studySetId, set.id))
-    .orderBy(asc(cards.position));
+  const [cardRows, reviewOutcome] = await Promise.all([
+    db.select().from(cards).where(eq(cards.studySetId, set.id)).orderBy(asc(cards.position)),
+    listLatestCardReviews(userId, set.id).then(
+      (reviews) => ({ ok: true as const, reviews }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+  ]);
 
-  return { ...toStudySetSummary(set), cards: cardRows.map(toStudyCard) };
+  let reviews = new Map<string, StudyCardReview>();
+  let reviewsAvailable = true;
+  if (reviewOutcome.ok) {
+    reviews = reviewOutcome.reviews;
+  } else {
+    // Review metadata is optional for reading the card list. Keep the page
+    // usable and hide due state rather than showing every card as new.
+    reviewsAvailable = false;
+    console.error(
+      "[reviews]",
+      reviewOutcome.error instanceof Error ? reviewOutcome.error.name : "unknown",
+    );
+  }
+
+  return {
+    ...toStudySetSummary(set),
+    cards: cardRows.map((card) => toStudyCard(card, reviews.get(card.id) ?? null)),
+    reviewsAvailable,
+  };
 }
 
 export type GenerationMaterial = {

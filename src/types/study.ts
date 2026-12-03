@@ -2,6 +2,10 @@ export const FOLDER_SCOPES = ["course", "chat"] as const;
 
 export type FolderScope = (typeof FOLDER_SCOPES)[number];
 
+export const CARD_RATINGS = ["again", "hard", "good", "easy"] as const;
+
+export type CardRating = (typeof CARD_RATINGS)[number];
+
 export type FolderSummary = {
   id: string;
   name: string;
@@ -47,6 +51,14 @@ export type StudySetSummary = {
   createdAt: string;
 };
 
+export type StudyCardReview = {
+  rating: CardRating;
+  reviewedAt: string;
+  dueAt: string;
+  intervalDays: number;
+  ease: number;
+};
+
 export type StudyCard = {
   id: string;
   position: number;
@@ -54,8 +66,10 @@ export type StudyCard = {
   back: string;
   topic: string | null;
   sourcePageNumber: number | null;
+  review: StudyCardReview | null;
 };
 
 export type StudySetDetail = StudySetSummary & {
   cards: StudyCard[];
+  reviewsAvailable: boolean;
 };

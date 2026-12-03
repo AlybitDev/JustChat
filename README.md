@@ -2,11 +2,11 @@
 
 **An open-source, self-hosted AI study workspace in development.**
 
-JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, course-scoped tools that list, search, and read those materials with page citations, and grounded flashcard generation. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
+JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, course-scoped tools that list, search, and read those materials with page citations, grounded flashcard generation, and spaced flashcard review. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
 
-The next milestone is reviewing generated flashcards on a schedule, then quizzes.
+The next milestone is quiz generation with saved attempts, then citations in tutor answers.
 
-> **Status:** Chat foundation, study shell, material upload, course-material tools, and grounded flashcard generation implemented. Review scheduling is the next milestone. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation, study shell, material upload, course-material tools, grounded flashcard generation, and per-set flashcard review implemented. Quizzes are the next milestone. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -19,20 +19,21 @@ The next milestone is reviewing generated flashcards on a schedule, then quizzes
 - **Study shell.** Organize chats by course and switch between tutor, explain, quiz, and summary modes.
 - **Course materials.** Upload PDFs and UTF-8 text; chats in a course can list, search, and read extracted pages with citations.
 - **Grounded flashcards.** Generate validated cards from one material with page citations and daily caps.
+- **Spaced review.** Reveal each card, rate it again/hard/good/easy, and see what is due next.
 - **Math-ready chat.** Render inline and display LaTeX with KaTeX.
 - **Self-hosted.** PostgreSQL, local file storage, Docker Compose, and no required cloud services.
 - **Open source.** AGPL-3.0 licensed, no telemetry by default.
 
 ## Direction
 
-The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, course-scoped material tools with page citations, and grounded flashcard generation. The next steps are:
+The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, course-scoped material tools with page citations, grounded flashcard generation, and spaced flashcard review. The next steps are:
 
-- **Review loop.** Rate generated cards, schedule due dates, and track what needs work.
 - **Quizzes.** Generate validated quiz sets and save attempts.
+- **Review progress.** A course-wide due queue, streaks, and weak-topic surfacing.
 - **Math tools.** Deterministic function graphs, numeric checks, and unit conversion, with verified results separated from model reasoning.
 - **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
 
-Review scheduling, quizzes, and plot features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
+Quizzes, course-wide review progress, citation verification, and plot features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
 
 ## Design
 
@@ -76,6 +77,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Study      | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                  |
 | Materials  | Private PDF/text upload, page-aware extraction, course-scoped list/search/read tools, page citations   |
 | Flashcards | Grounded card generation from one material, page citations, deduplication, daily caps                  |
+| Review     | Reveal/rate cards, per-set due counts, and SM-2-style intervals from a pure scheduler                  |
 | Folders    | Separate course folders and chat folders; each item can only move to a folder of its own type          |
 | Images     | Image attachments with a configured cap (5 by default) and vision checks                               |
 | Context    | Configured token budget per chat, estimated context meter, automatic trimming                          |
@@ -314,10 +316,11 @@ Shipped:
 - [x] Private PDF/text material upload and page-aware extraction
 - [x] Course-scoped material tools with page citations and prompt-injection defenses
 - [x] Grounded flashcard generation with validation, deduplication, and usage caps
+- [x] Flashcard review with again/hard/good/easy ratings and due dates
 
 Next, in [docs/study-roadmap.md](docs/study-roadmap.md):
 
-- [ ] Review scheduling with again/hard/good/easy ratings
+- [ ] A course-wide due queue and review progress
 - [ ] Generated quizzes and saved attempts
 - [ ] Deterministic math plots and numeric checks
 - [ ] Full-text retrieval and study plans
