@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { StudyMode } from "@/lib/study/modes";
-import { wrapUntrustedMaterialText } from "@/lib/study/material-tools";
+import { formatMaterialCitation, wrapUntrustedMaterialText } from "@/lib/study/material-tools";
 
 const BASE_PROMPT = [
   "You are JustChat, a thoughtful study assistant.",
@@ -73,7 +73,7 @@ export function buildFlashcardPrompt(input: FlashcardPromptInput, marker: string
 
   const pages = input.pages
     .map((page) => {
-      const citation = `[${input.materialFilename}, p. ${page.pageNumber}]`;
+      const citation = formatMaterialCitation(input.materialFilename, page.pageNumber);
       return wrapUntrustedMaterialText({ content: page.content, marker, citation });
     })
     .join("\n\n");
