@@ -1,4 +1,11 @@
-import { generateObject, NoObjectGeneratedError } from "ai";
+import {
+  APICallError,
+  generateObject,
+  JSONParseError,
+  NoObjectGeneratedError,
+  RetryError,
+  TypeValidationError,
+} from "ai";
 import { NextResponse } from "next/server";
 
 import { buildReasoningProviderOptions } from "@/lib/ai/reasoning";
@@ -45,6 +52,24 @@ async function requireCourse(userId: string, rawId: string) {
   const course = await getCourse(userId, parsedId.data);
   if (!course) throw new ApiError(404, "Course not found");
   return course;
+}
+
+/** Provider output that parsed but did not satisfy the card schema. */
+function isInvalidGenerationError(error: unknown): boolean {
+  if (
+    NoObjectGeneratedError.isInstance(error) ||
+    TypeValidationError.isInstance(error) ||
+    JSONParseError.isInstance(error)
+  ) {
+    return true;
+  }
+
+  return RetryError.isInstance(error) && isInvalidGenerationError(error.lastError);
+}
+
+function isProviderFailure(error: unknown): boolean {
+  if (APICallError.isInstance(error)) return true;
+  return RetryError.isInstance(error) && isProviderFailure(error.lastError);
 }
 
 export async function GET(_request: Request, context: RouteContext) {
@@ -173,8 +198,16 @@ export async function POST(request: Request, context: RouteContext) {
       };
     } catch (error) {
       await failGeneration(usageEventId);
-      if (error instanceof NoObjectGeneratedError) {
+      console.error(
+        "[generation]",
+        error instanceof Error ? error.name : "unknown",
+        RetryError.isInstance(error) ? error.lastError : "",
+      );
+      if (isInvalidGenerationError(error)) {
         throw new ApiError(502, "The model did not return valid flashcards. Try again.");
+      }
+      if (isProviderFailure(error)) {
+        throw new ApiError(502, "The model provider could not generate flashcards. Try again.");
       }
       throw error;
     }
