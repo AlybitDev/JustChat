@@ -1,11 +1,11 @@
-import { ArrowLeft, BookOpen, Layers, MessageSquare, Plus } from "lucide-react";
+import { ArrowLeft, BookOpen, Layers, ListChecks, MessageSquare, Plus } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ConversationItem } from "@/components/chat/conversation-item";
 import { CourseActions } from "@/components/study/course-actions";
 import { CourseMaterials } from "@/components/study/course-materials";
-import { FlashcardGenerateDialog } from "@/components/study/flashcard-generate-dialog";
+import { StudySetGenerateDialog } from "@/components/study/study-set-generate-dialog";
 import { StudySetList } from "@/components/study/study-set-list";
 import { Button } from "@/components/ui/button";
 import { requireUserPage } from "@/lib/auth/session";
@@ -42,6 +42,8 @@ export default async function CoursePage({ params }: PageProps) {
       countGenerationsSince(user.id, startOfUtcDay()),
     ]);
   const summary = toCourseSummary(course);
+  const flashcards = studySets.filter((studySet) => studySet.kind === "flashcard");
+  const quizzes = studySets.filter((studySet) => studySet.kind === "quiz");
   const remainingGenerations = Math.max(0, settings.maxGenerationsPerUserPerDay - generationsUsed);
 
   return (
@@ -116,10 +118,11 @@ export default async function CoursePage({ params }: PageProps) {
             </div>
 
             {settings.generationEnabled ? (
-              <FlashcardGenerateDialog
+              <StudySetGenerateDialog
                 courseId={course.id}
+                kind="flashcard"
                 materials={materials}
-                maxCards={settings.maxCardsPerSet}
+                maxItems={settings.maxCardsPerSet}
                 remaining={remainingGenerations}
               />
             ) : (
@@ -129,8 +132,8 @@ export default async function CoursePage({ params }: PageProps) {
             )}
           </div>
 
-          {studySets.length > 0 ? (
-            <StudySetList courseId={course.id} studySets={studySets} />
+          {flashcards.length > 0 ? (
+            <StudySetList courseId={course.id} studySets={flashcards} />
           ) : (
             <div className="border-border bg-card rounded-2xl border border-dashed p-8 text-center">
               <Layers className="text-muted-foreground mx-auto mb-3 size-6" />
@@ -139,6 +142,48 @@ export default async function CoursePage({ params }: PageProps) {
                 {materials.length > 0
                   ? "Generate a set from one of the materials above, then read through it."
                   : "Upload a material above, then generate a set from it."}
+              </p>
+            </div>
+          )}
+        </section>
+
+        <section aria-labelledby="quizzes-heading" className="mt-9">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-lg font-medium" id="quizzes-heading">
+                <ListChecks className="text-muted-foreground size-4" />
+                Quizzes
+              </h2>
+              <p className="text-muted-foreground mt-1 text-sm">
+                Generate multiple-choice questions from one material, with page citations.
+              </p>
+            </div>
+
+            {settings.generationEnabled ? (
+              <StudySetGenerateDialog
+                courseId={course.id}
+                kind="quiz"
+                materials={materials}
+                maxItems={settings.maxCardsPerSet}
+                remaining={remainingGenerations}
+              />
+            ) : (
+              <span className="text-muted-foreground text-xs">
+                Enable generation_enabled in justchat.toml
+              </span>
+            )}
+          </div>
+
+          {quizzes.length > 0 ? (
+            <StudySetList courseId={course.id} studySets={quizzes} />
+          ) : (
+            <div className="border-border bg-card rounded-2xl border border-dashed p-8 text-center">
+              <ListChecks className="text-muted-foreground mx-auto mb-3 size-6" />
+              <h3 className="font-medium">No quizzes yet</h3>
+              <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-sm leading-relaxed">
+                {materials.length > 0
+                  ? "Generate a quiz from one of the materials above, then test yourself."
+                  : "Upload a material above, then generate a quiz from it."}
               </p>
             </div>
           )}

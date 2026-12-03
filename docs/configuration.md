@@ -41,18 +41,18 @@ max_generations_per_user_per_day = 20
 max_generations_per_day = 200
 ```
 
-| Key                                | Default | Meaning                                                     |
-| ---------------------------------- | ------- | ----------------------------------------------------------- |
-| `invites_enabled`                  | `false` | Allow signed-in members to create single-use invite links.  |
-| `max_context_tokens`               | `32000` | Context budget per chat before model-window limits apply.   |
-| `max_images_per_message`           | `5`     | Maximum images attached to one message. Use `0` to disable. |
-| `material_tools_enabled`           | `false` | Opt in to course-chat material retrieval via tools.         |
-| `generation_enabled`               | `false` | Opt in to flashcard generation from course material.        |
-| `max_cards_per_set`                | `20`    | Maximum cards generated in one set (1–50).                  |
-| `max_generations_per_user_per_day` | `20`    | Flashcard generations allowed per user per UTC day.         |
-| `max_generations_per_day`          | `200`   | Flashcard generations allowed deployment-wide per UTC day.  |
+| Key                                | Default | Meaning                                                       |
+| ---------------------------------- | ------- | ------------------------------------------------------------- |
+| `invites_enabled`                  | `false` | Allow signed-in members to create single-use invite links.    |
+| `max_context_tokens`               | `32000` | Context budget per chat before model-window limits apply.     |
+| `max_images_per_message`           | `5`     | Maximum images attached to one message. Use `0` to disable.   |
+| `material_tools_enabled`           | `false` | Opt in to course-chat material retrieval via tools.           |
+| `generation_enabled`               | `false` | Opt in to flashcard and quiz generation from course material. |
+| `max_cards_per_set`                | `20`    | Maximum cards or questions generated in one set (1–50).       |
+| `max_generations_per_user_per_day` | `20`    | Study generations allowed per user per UTC day.               |
+| `max_generations_per_day`          | `200`   | Study generations allowed deployment-wide per UTC day.        |
 
-When generation is enabled, the configured default model receives one material's extracted pages and returns validated cards. Failed model calls still count against the daily caps so a broken provider cannot loop for free. The per-user cap cannot exceed the deployment cap. Generation stops with a safe message when either cap is reached; both reset at 00:00 UTC. A crash after a reservation leaves a `pending` event that still counts; there is no cleanup worker yet.
+When generation is enabled, the configured default model receives one material's extracted pages and returns validated flashcards or quiz questions. Failed model calls still count against the daily caps so a broken provider cannot loop for free. The per-user cap cannot exceed the deployment cap. Generation stops with a safe message when either cap is reached; both reset at 00:00 UTC. A crash after a reservation leaves a `pending` event that still counts; there is no cleanup worker yet.
 
 When material tools are enabled, a course chat can send material filenames, excerpts, and page text to the configured model provider. Leave `material_tools_enabled = false` to prevent new lookups. Assistant messages that already quote material remain in chat history and are still sent as context, so disabling retrieval does not scrub earlier answers.
 
@@ -134,6 +134,14 @@ If you omit an existing provider or model, it is disabled rather than deleted. C
 ## Rolling back
 
 Builds before the material tools change do not understand `app.material_tools_enabled` or `models.supports_tools`. Builds before flashcard generation do not understand `app.generation_enabled`, `app.max_cards_per_set`, `app.max_generations_per_user_per_day`, or `app.max_generations_per_day`. Remove those keys from `justchat.toml` before starting an older build, because the older strict parser rejects unknown keys.
+
+Builds before quiz generation list quiz sets as flashcard sets. The older list shows the quiz's question count as “cards” and does not label the set's kind, so identify quiz sets before deleting anything. After running migration `0008`, query the database directly:
+
+```sql
+select id, title, card_count from study_sets where kind = 'quiz';
+```
+
+Do not delete a quiz set from an older build: deletion cascades to its questions and attempts. Roll forward instead, or back up the database before rolling back.
 
 ## Docker Compose
 

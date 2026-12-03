@@ -87,7 +87,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** upload material, generate a study set, and review it.
 
-**Status:** In progress. Material upload, page-aware extraction, course-scoped material tools, flashcard generation, and per-set flashcard review shipped.
+**Status:** In progress. Material upload, page-aware extraction, course-scoped material tools, flashcard generation, per-set flashcard review, and quiz generation shipped.
 
 ### Deliverables
 
@@ -95,9 +95,9 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Course-scoped tool calls to list materials, search excerpts, and read a page.
 - [x] Upload limits for file type, size, and page count; reject scanned PDFs with no text layer.
 - [x] `study_sets`, `cards`, `card_reviews`, and `usage_events` tables.
-- [ ] `quiz_attempts` table.
+- [x] `quiz_questions` and `quiz_attempts` tables.
 - [x] Generation route using `generateObject` with Zod schemas for flashcards.
-- [ ] Quiz generation with a Zod schema and saved attempts.
+- [x] Quiz generation with a Zod schema, server-side grading, and saved attempts.
 - [x] Card deduplication and per-set, per-user, per-day, and per-deployment caps.
 - [x] Review UI with reveal, again/hard/good/easy ratings, and a due count.
 - [x] Citation rendering on generated cards.
@@ -112,9 +112,9 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Material, study-set, and card ownership is enforced server-side.
 - [x] A learner can review a set, rate each card, and see the due count change.
 - [x] Generation caps (per set, per user, per day, and per deployment) are enforced before the provider call.
-- [x] Tests cover extraction, schemas, deduplication, context selection, cap limits, and scheduler transitions.
+- [x] Tests cover extraction, schemas, deduplication, context selection, cap limits, scheduler transitions, and quiz grading.
 - [x] A rating can only be saved for a card in the authenticated user's own set and course.
-- [ ] Quiz paths stay covered once their UI lands.
+- [x] A quiz attempt is graded and scoped to the authenticated user's own quiz and course.
 
 ### PR slices
 
@@ -122,7 +122,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 2. [x] `feat(study): add course material search and page tools`
 3. [x] `feat(study): add flashcard generation, persistence, and usage accounting`
 4. [x] `feat(study): add the flashcard review UI`
-5. [ ] `feat(study): add quiz generation and attempts`
+5. [x] `feat(study): add quiz generation and attempts`
 6. [ ] `feat(study): cite material pages in tutor answers`
 
 ## Phase 3 — Math toolkit
@@ -198,15 +198,16 @@ Each pack exposes tools through the shared interface in `src/lib/subjects/`. Do 
 
 ## Data model plan
 
-| Table           | Purpose                   | Key rules                                                         |
-| --------------- | ------------------------- | ----------------------------------------------------------------- |
-| `courses`       | Study containers          | Owner `user_id`; name; description; timestamps                    |
-| `materials`     | Uploaded source documents | Owner; course FK; private storage key; extracted text; status     |
-| `study_sets`    | Generated flashcard/quiz  | Course FK; material FK; kind; model snapshot; created by          |
-| `cards`         | Flashcard content         | Study-set FK; front; back; topic; stable order                    |
-| `card_reviews`  | Review history            | Card FK; user FK; rating; reviewed-at; due-at; interval; ease     |
-| `quiz_attempts` | Quiz results              | Study-set FK; user FK; score; answers JSONB validated with Zod    |
-| `usage_events`  | Generation accounting     | User; kind; model; input/output tokens; estimated cost; timestamp |
+| Table            | Purpose                   | Key rules                                                         |
+| ---------------- | ------------------------- | ----------------------------------------------------------------- |
+| `courses`        | Study containers          | Owner `user_id`; name; description; timestamps                    |
+| `materials`      | Uploaded source documents | Owner; course FK; private storage key; extracted text; status     |
+| `study_sets`     | Generated flashcard/quiz  | Course FK; material FK; kind; model snapshot; created by          |
+| `cards`          | Flashcard content         | Study-set FK; front; back; topic; stable order                    |
+| `card_reviews`   | Review history            | Card FK; user FK; rating; reviewed-at; due-at; interval; ease     |
+| `quiz_questions` | Quiz content              | Study-set FK; prompt; choices; correct index; stable order        |
+| `quiz_attempts`  | Quiz results              | Study-set FK; user FK; score; total; answers JSONB with Zod       |
+| `usage_events`   | Generation accounting     | User; kind; model; input/output tokens; estimated cost; timestamp |
 
 All study tables are additive. Keep `conversations.course_id` nullable so existing chats remain valid. Do not store generated cards inside `messages.parts`; they need their own review state.
 

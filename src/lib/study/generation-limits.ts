@@ -12,12 +12,18 @@ export const DEFAULT_MAX_GENERATIONS_PER_USER_PER_DAY = 20;
 /** Default flashcard generations allowed across the deployment per UTC day. */
 export const DEFAULT_MAX_GENERATIONS_PER_DAY = 200;
 
-/** Maximum stored flashcard study sets per course. */
+/** Maximum stored study sets, including quizzes, per course. */
 export const MAX_STUDY_SETS_PER_COURSE = 100;
 
 export const MAX_CARD_FRONT_CHARS = 600;
 export const MAX_CARD_BACK_CHARS = 4_000;
 export const MAX_CARD_TOPIC_CHARS = 80;
+
+export const MIN_QUIZ_CHOICES = 2;
+export const MAX_QUIZ_CHOICES = 6;
+export const MAX_QUIZ_PROMPT_CHARS = 600;
+export const MAX_QUIZ_CHOICE_CHARS = 300;
+export const MAX_QUIZ_EXPLANATION_CHARS = 2_000;
 
 /** Room kept for instructions and the JSON schema in the generation prompt. */
 export const GENERATION_PROMPT_OVERHEAD_TOKENS = 768;

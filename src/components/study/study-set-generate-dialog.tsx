@@ -1,6 +1,6 @@
 "use client";
 
-import { Layers, Sparkles } from "lucide-react";
+import { Layers, ListChecks, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -18,23 +18,26 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import type { MaterialSummary, StudySetSummary } from "@/types/study";
+import type { MaterialSummary, StudySetKind, StudySetSummary } from "@/types/study";
 
-export function FlashcardGenerateDialog({
+export function StudySetGenerateDialog({
   courseId,
   materials,
-  maxCards,
+  maxItems,
   remaining,
+  kind,
 }: {
   courseId: string;
   materials: MaterialSummary[];
-  maxCards: number;
+  maxItems: number;
   remaining: number;
+  kind: StudySetKind;
 }) {
   const router = useRouter();
+  const isQuiz = kind === "quiz";
   const [open, setOpen] = useState(false);
   const [selectedMaterialId, setSelectedMaterialId] = useState("");
-  const [count, setCount] = useState(Math.min(10, maxCards));
+  const [count, setCount] = useState(Math.min(isQuiz ? 5 : 10, maxItems));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,6 +48,8 @@ export function FlashcardGenerateDialog({
   const noMaterials = materials.length === 0;
   const exhausted = remaining <= 0;
   const disabled = noMaterials || exhausted || busy;
+  const itemNoun = isQuiz ? "questions" : "cards";
+  const label = isQuiz ? "quiz" : "flashcard set";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,23 +61,28 @@ export function FlashcardGenerateDialog({
       const response = await fetch(`/api/courses/${courseId}/study-sets`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ materialId, count }),
+        body: JSON.stringify({ materialId, count, kind }),
       });
       const payload = (await response.json().catch(() => null)) as {
         studySet?: StudySetSummary;
         error?: string;
       } | null;
       if (!response.ok || !payload?.studySet) {
-        throw new Error(payload?.error ?? "Could not generate flashcards");
+        throw new Error(payload?.error ?? `Could not generate the ${label}`);
+      }
+      if (payload.studySet.kind !== kind) {
+        throw new Error(
+          `The server created a different study set. Refresh the page and try again.`,
+        );
       }
 
       setOpen(false);
-      toast.success("Flashcards generated");
+      toast.success(isQuiz ? "Quiz generated" : "Flashcards generated");
       router.push(`/courses/${courseId}/study-sets/${payload.studySet.id}`);
       router.refresh();
     } catch (generateError) {
       setError(
-        generateError instanceof Error ? generateError.message : "Could not generate flashcards",
+        generateError instanceof Error ? generateError.message : `Could not generate the ${label}`,
       );
     } finally {
       setBusy(false);
@@ -83,24 +93,25 @@ export function FlashcardGenerateDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button disabled={disabled} size="sm" variant="outline">
-          <Sparkles className="size-4" />
-          Generate flashcards
+          {isQuiz ? <ListChecks className="size-4" /> : <Sparkles className="size-4" />}
+          {isQuiz ? "Generate quiz" : "Generate flashcards"}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Generate flashcards</DialogTitle>
+          <DialogTitle>{isQuiz ? "Generate quiz" : "Generate flashcards"}</DialogTitle>
           <DialogDescription>
-            Cards are built from one uploaded material and cite the page they came from. The answer
-            is hidden until you reveal it on the set page.
+            {isQuiz
+              ? "Questions are built from one uploaded material and cite the page they came from. Answers stay hidden until you submit the quiz."
+              : "Cards are built from one uploaded material and cite the page they came from. The answer is hidden until you reveal it on the set page."}
           </DialogDescription>
         </DialogHeader>
 
         <form className="space-y-4" onSubmit={submit}>
           <div className="space-y-2">
-            <Label htmlFor="flashcard-material">Material</Label>
+            <Label htmlFor={`study-set-material-${kind}`}>Material</Label>
             <NativeSelect
-              id="flashcard-material"
+              id={`study-set-material-${kind}`}
               onChange={(event) => setSelectedMaterialId(event.target.value)}
               value={materialId}
             >
@@ -114,24 +125,26 @@ export function FlashcardGenerateDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="flashcard-count">Number of cards</Label>
+            <Label htmlFor={`study-set-count-${kind}`}>
+              Number of {isQuiz ? "questions" : "cards"}
+            </Label>
             <Input
-              id="flashcard-count"
-              max={maxCards}
+              id={`study-set-count-${kind}`}
+              max={maxItems}
               min={1}
               onChange={(event) => setCount(Number(event.target.value))}
               type="number"
               value={count}
             />
             <p className="text-muted-foreground text-xs">
-              Up to {maxCards} per set. {remaining} generation
+              Up to {maxItems} {itemNoun} per {isQuiz ? "quiz" : "set"}. {remaining} generation
               {remaining === 1 ? "" : "s"} left today.
             </p>
           </div>
 
           {noMaterials ? (
             <p className="text-muted-foreground flex items-center gap-2 text-sm">
-              <Layers className="size-4" />
+              {isQuiz ? <ListChecks className="size-4" /> : <Layers className="size-4" />}
               Upload a PDF or text material first.
             </p>
           ) : null}

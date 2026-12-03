@@ -1,7 +1,8 @@
 import { z } from "zod";
 
+import { MAX_CARDS_PER_SET_LIMIT, MAX_QUIZ_CHOICES } from "@/lib/study/generation-limits";
 import { STUDY_MODES } from "@/lib/study/modes";
-import { CARD_RATINGS, FOLDER_SCOPES } from "@/types/study";
+import { CARD_RATINGS, FOLDER_SCOPES, STUDY_SET_KINDS } from "@/types/study";
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address"),
@@ -117,8 +118,9 @@ export const updateConversationSchema = z
 export const uuidParamSchema = z.string().uuid();
 export const MAX_STORED_TEXT_LENGTH = 1_000_000;
 
-export const createFlashcardSetSchema = z.object({
+export const createStudySetSchema = z.object({
   materialId: z.string().uuid("Choose a material"),
+  kind: z.enum(STUDY_SET_KINDS).optional().default("flashcard"),
   count: z.coerce.number().int().min(1).max(50).optional().default(10),
 });
 
@@ -126,6 +128,29 @@ export const recordCardReviewSchema = z.object({
   reviewId: z.string().uuid("Review ID is missing"),
   cardId: z.string().uuid("Choose a card"),
   rating: z.enum(CARD_RATINGS),
+});
+
+export const createQuizAttemptSchema = z.object({
+  attemptId: z
+    .string()
+    .uuid("Attempt ID is missing")
+    .transform((value) => value.toLowerCase()),
+  answers: z
+    .array(
+      z.object({
+        questionId: z
+          .string()
+          .uuid("Choose a question")
+          .transform((value) => value.toLowerCase()),
+        selectedIndex: z
+          .number()
+          .int()
+          .min(0)
+          .max(MAX_QUIZ_CHOICES - 1),
+      }),
+    )
+    .min(1)
+    .max(MAX_CARDS_PER_SET_LIMIT),
 });
 
 export const messagePartSchema = z.discriminatedUnion("type", [
@@ -184,5 +209,6 @@ export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
 export type CreateFolderInput = z.infer<typeof createFolderSchema>;
 export type UpdateFolderInput = z.infer<typeof updateFolderSchema>;
 export type UpdateConversationInput = z.infer<typeof updateConversationSchema>;
-export type CreateFlashcardSetInput = z.infer<typeof createFlashcardSetSchema>;
+export type CreateStudySetInput = z.infer<typeof createStudySetSchema>;
 export type RecordCardReviewInput = z.infer<typeof recordCardReviewSchema>;
+export type CreateQuizAttemptInput = z.infer<typeof createQuizAttemptSchema>;

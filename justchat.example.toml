@@ -13,9 +13,9 @@ max_context_tokens = 32000
 max_images_per_message = 5
 # Opt in to course-chat material retrieval. Default is false.
 material_tools_enabled = true
-# Opt in to flashcard generation from course material. Default is false.
+# Opt in to flashcard and quiz generation from course material. Default is false.
 generation_enabled = true
-# Caps for flashcard generation. The per-user cap cannot exceed the deployment cap.
+# Caps for study generation. The per-user cap cannot exceed the deployment cap.
 max_cards_per_set = 20
 max_generations_per_user_per_day = 20
 max_generations_per_day = 200

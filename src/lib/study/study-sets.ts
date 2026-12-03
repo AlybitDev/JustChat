@@ -9,16 +9,27 @@ import {
   courses,
   materialPages,
   materials,
+  quizAttempts,
+  quizQuestions,
   studySets,
   usageEvents,
   type Card,
   type Material,
+  type QuizQuestionRow,
   type StudySet,
 } from "@/lib/db/schema";
 import { MAX_STUDY_SETS_PER_COURSE } from "@/lib/study/generation-limits";
 import type { PreparedCard } from "@/lib/study/flashcards";
+import type { PreparedQuestion } from "@/lib/study/quizzes";
 import { listLatestCardReviews } from "@/lib/study/reviews";
-import type { StudyCard, StudyCardReview, StudySetDetail, StudySetSummary } from "@/types/study";
+import type {
+  QuizAttemptSummary,
+  QuizQuestion,
+  StudyCard,
+  StudyCardReview,
+  StudySetDetail,
+  StudySetSummary,
+} from "@/types/study";
 
 export function toStudySetSummary(set: StudySet): StudySetSummary {
   return {
@@ -42,6 +53,31 @@ function toStudyCard(card: Card, review: StudyCardReview | null): StudyCard {
     topic: card.topic,
     sourcePageNumber: card.sourcePageNumber,
     review,
+  };
+}
+
+function toQuizQuestion(question: QuizQuestionRow): QuizQuestion {
+  return {
+    id: question.id,
+    position: question.position,
+    prompt: question.prompt,
+    choices: question.choices,
+    topic: question.topic,
+    sourcePageNumber: question.sourcePageNumber,
+  };
+}
+
+function toQuizAttemptSummary(attempt: {
+  id: string;
+  score: number;
+  total: number;
+  createdAt: Date;
+}): QuizAttemptSummary {
+  return {
+    id: attempt.id,
+    score: attempt.score,
+    total: attempt.total,
+    createdAt: attempt.createdAt.toISOString(),
   };
 }
 
@@ -88,6 +124,35 @@ export async function getStudySetDetail(
     .limit(1);
   if (!set) return null;
 
+  if (set.kind === "quiz") {
+    const [questionRows, attemptRows] = await Promise.all([
+      db
+        .select()
+        .from(quizQuestions)
+        .where(eq(quizQuestions.studySetId, set.id))
+        .orderBy(asc(quizQuestions.position)),
+      db
+        .select({
+          id: quizAttempts.id,
+          score: quizAttempts.score,
+          total: quizAttempts.total,
+          createdAt: quizAttempts.createdAt,
+        })
+        .from(quizAttempts)
+        .where(and(eq(quizAttempts.studySetId, set.id), eq(quizAttempts.userId, userId)))
+        .orderBy(desc(quizAttempts.createdAt))
+        .limit(10),
+    ]);
+
+    return {
+      ...toStudySetSummary(set),
+      cards: [],
+      quizQuestions: questionRows.map(toQuizQuestion),
+      attempts: attemptRows.map(toQuizAttemptSummary),
+      reviewsAvailable: true,
+    };
+  }
+
   const [cardRows, reviewOutcome] = await Promise.all([
     db.select().from(cards).where(eq(cards.studySetId, set.id)).orderBy(asc(cards.position)),
     listLatestCardReviews(userId, set.id).then(
@@ -114,6 +179,8 @@ export async function getStudySetDetail(
     ...toStudySetSummary(set),
     cards: cardRows.map((card) => toStudyCard(card, reviews.get(card.id) ?? null)),
     reviewsAvailable,
+    quizQuestions: [],
+    attempts: [],
   };
 }
 
@@ -155,20 +222,27 @@ export async function getGenerationMaterial(
   return { material, pages };
 }
 
-export async function createStudySet(input: {
-  userId: string;
-  courseId: string;
-  materialId: string;
-  materialFilename: string;
-  title: string;
-  modelId: string;
-  modelLabel: string;
-  cards: PreparedCard[];
-  usageEventId: string;
-  inputTokens: number | null;
-  outputTokens: number | null;
-}): Promise<StudySet> {
+type StudySetItems =
+  { kind: "flashcard"; cards: PreparedCard[] } | { kind: "quiz"; questions: PreparedQuestion[] };
+
+export async function createStudySet(
+  input: {
+    userId: string;
+    courseId: string;
+    materialId: string;
+    materialFilename: string;
+    title: string;
+    modelId: string;
+    modelLabel: string;
+    usageEventId: string;
+    inputTokens: number | null;
+    outputTokens: number | null;
+  } & StudySetItems,
+): Promise<StudySet> {
   const db = getDb();
+  const cardsToInsert = input.kind === "flashcard" ? input.cards : null;
+  const questionsToInsert = input.kind === "quiz" ? input.questions : null;
+  const itemCount = cardsToInsert?.length ?? questionsToInsert?.length ?? 0;
 
   return db.transaction(async (tx) => {
     await tx
@@ -196,25 +270,40 @@ export async function createStudySet(input: {
         courseId: input.courseId,
         materialId: input.materialId,
         materialFilename: input.materialFilename,
-        kind: "flashcard",
+        kind: input.kind,
         title: input.title,
-        cardCount: input.cards.length,
+        cardCount: itemCount,
         modelId: input.modelId,
         modelLabel: input.modelLabel,
       })
       .returning();
     if (!set) throw new Error("Could not create the study set");
 
-    await tx.insert(cards).values(
-      input.cards.map((card, index) => ({
-        studySetId: set.id,
-        position: index,
-        front: card.front,
-        back: card.back,
-        topic: card.topic,
-        sourcePageNumber: card.sourcePageNumber,
-      })),
-    );
+    if (cardsToInsert) {
+      await tx.insert(cards).values(
+        cardsToInsert.map((card, index) => ({
+          studySetId: set.id,
+          position: index,
+          front: card.front,
+          back: card.back,
+          topic: card.topic,
+          sourcePageNumber: card.sourcePageNumber,
+        })),
+      );
+    } else if (questionsToInsert) {
+      await tx.insert(quizQuestions).values(
+        questionsToInsert.map((question, index) => ({
+          studySetId: set.id,
+          position: index,
+          prompt: question.prompt,
+          choices: question.choices,
+          correctIndex: question.correctIndex,
+          explanation: question.explanation,
+          topic: question.topic,
+          sourcePageNumber: question.sourcePageNumber,
+        })),
+      );
+    }
 
     await tx
       .update(courses)

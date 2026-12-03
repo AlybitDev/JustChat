@@ -10,13 +10,22 @@ import { NextResponse } from "next/server";
 
 import { buildReasoningProviderOptions } from "@/lib/ai/reasoning";
 import { listAvailableModels } from "@/lib/ai/models";
-import { buildFlashcardPrompt, FLASHCARD_SYSTEM_PROMPT } from "@/lib/ai/prompts";
+import {
+  buildFlashcardPrompt,
+  buildQuizPrompt,
+  FLASHCARD_SYSTEM_PROMPT,
+  QUIZ_SYSTEM_PROMPT,
+} from "@/lib/ai/prompts";
 import { resolveModel } from "@/lib/ai/resolve-model";
 import { getContextLimit } from "@/lib/ai/tokens";
 import { ApiError, handleRouteError, parseJsonBody } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
 import { getCourse } from "@/lib/study/courses";
-import { generatedCardsSchema, prepareGeneratedCards } from "@/lib/study/flashcards";
+import {
+  generatedCardsSchema,
+  prepareGeneratedCards,
+  type PreparedCard,
+} from "@/lib/study/flashcards";
 import { selectMaterialPagesForGeneration } from "@/lib/study/generation-context";
 import {
   getGenerationMaterialCharBudget,
@@ -28,6 +37,11 @@ import {
   formatMaterialCitation,
 } from "@/lib/study/material-tools";
 import {
+  generatedQuizSchema,
+  prepareGeneratedQuestions,
+  type PreparedQuestion,
+} from "@/lib/study/quizzes";
+import {
   countCourseStudySets,
   createStudySet,
   getGenerationMaterial,
@@ -36,7 +50,8 @@ import {
 } from "@/lib/study/study-sets";
 import { failGeneration, reserveGeneration } from "@/lib/study/usage";
 import { getSettings } from "@/lib/settings";
-import { createFlashcardSetSchema, uuidParamSchema } from "@/lib/validators";
+import { createStudySetSchema, uuidParamSchema } from "@/lib/validators";
+import type { StudySetKind } from "@/types/study";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -44,6 +59,22 @@ export const maxDuration = 300;
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
+
+type GeneratedStudySet =
+  | {
+      kind: "flashcard";
+      cards: PreparedCard[];
+      duplicatesRemoved: number;
+      inputTokens: number | null;
+      outputTokens: number | null;
+    }
+  | {
+      kind: "quiz";
+      questions: PreparedQuestion[];
+      duplicatesRemoved: number;
+      inputTokens: number | null;
+      outputTokens: number | null;
+    };
 
 async function requireCourse(userId: string, rawId: string) {
   const parsedId = uuidParamSchema.safeParse(rawId);
@@ -54,7 +85,7 @@ async function requireCourse(userId: string, rawId: string) {
   return course;
 }
 
-/** Provider output that parsed but did not satisfy the card schema. */
+/** Provider output that parsed but did not satisfy the generation schema. */
 function isInvalidGenerationError(error: unknown): boolean {
   if (
     NoObjectGeneratedError.isInstance(error) ||
@@ -82,6 +113,10 @@ function generationErrorLogFields(error: unknown): { name: string; status: numbe
   };
 }
 
+function generationNoun(kind: StudySetKind) {
+  return kind === "quiz" ? "quiz questions" : "flashcards";
+}
+
 export async function GET(_request: Request, context: RouteContext) {
   try {
     const user = await requireUser();
@@ -105,11 +140,13 @@ export async function POST(request: Request, context: RouteContext) {
     if (!settings.generationEnabled) {
       throw new ApiError(
         400,
-        "Flashcard generation is disabled. Set generation_enabled = true in justchat.toml and restart.",
+        "Study generation is disabled. Set generation_enabled = true in justchat.toml and restart.",
       );
     }
 
-    const input = await parseJsonBody(request, createFlashcardSetSchema);
+    const input = await parseJsonBody(request, createStudySetSchema);
+    const kind = input.kind;
+    const noun = generationNoun(kind);
     const count = Math.min(input.count, settings.maxCardsPerSet);
 
     const source = await getGenerationMaterial(user.id, course.id, input.materialId);
@@ -150,17 +187,19 @@ export async function POST(request: Request, context: RouteContext) {
       );
     }
 
-    const prompt = buildFlashcardPrompt(
-      {
-        courseName: course.name,
-        materialFilename: source.material.filename,
-        pageCount: source.material.pageCount,
-        count,
-        pages: selected.pages,
-        truncated: selected.truncated,
-      },
-      marker,
-    );
+    const promptInput = {
+      courseName: course.name,
+      materialFilename: source.material.filename,
+      pageCount: source.material.pageCount,
+      count,
+      pages: selected.pages,
+      truncated: selected.truncated,
+    };
+    const prompt =
+      kind === "quiz"
+        ? buildQuizPrompt(promptInput, marker)
+        : buildFlashcardPrompt(promptInput, marker);
+    const system = kind === "quiz" ? QUIZ_SYSTEM_PROMPT : FLASHCARD_SYSTEM_PROMPT;
     const providerOptions = buildReasoningProviderOptions({
       providerType: resolved.provider.type,
       thinkingMode: "fast",
@@ -174,72 +213,124 @@ export async function POST(request: Request, context: RouteContext) {
       userId: user.id,
       courseId: course.id,
       modelId: resolved.model.id,
+      kind: kind === "quiz" ? "quiz_generation" : "flashcard_generation",
       perUserPerDay: settings.maxGenerationsPerUserPerDay,
       perDeploymentPerDay: settings.maxGenerationsPerDay,
     });
 
-    let generated;
+    let generated: GeneratedStudySet;
     try {
-      const result = await generateObject({
-        model: resolved.languageModel,
-        schema: generatedCardsSchema,
-        schemaName: "flashcards",
-        schemaDescription: "A set of grounded flashcards for one course material.",
-        system: FLASHCARD_SYSTEM_PROMPT,
-        prompt,
-        maxOutputTokens: resolved.model.maxOutputTokens,
-        providerOptions: providerOptions as never,
-        abortSignal: request.signal,
-      });
+      if (kind === "quiz") {
+        const result = await generateObject({
+          model: resolved.languageModel,
+          schema: generatedQuizSchema,
+          schemaName: "quiz",
+          schemaDescription: "A set of grounded multiple-choice questions for one course material.",
+          system,
+          prompt,
+          maxOutputTokens: resolved.model.maxOutputTokens,
+          providerOptions: providerOptions as never,
+          abortSignal: request.signal,
+        });
 
-      const prepared = prepareGeneratedCards(result.object.cards, {
-        limit: count,
-        pageCount: source.material.pageCount,
-      });
-      if (prepared.cards.length === 0) {
-        throw new ApiError(502, "The model returned no usable flashcards. Try again.");
+        const prepared = prepareGeneratedQuestions(result.object.questions, {
+          limit: count,
+          pageNumbers: new Set(selected.pages.map((page) => page.pageNumber)),
+        });
+        if (prepared.questions.length === 0) {
+          throw new ApiError(502, "The model returned no usable quiz questions. Try again.");
+        }
+
+        generated = {
+          kind: "quiz",
+          questions: prepared.questions,
+          duplicatesRemoved: prepared.duplicates,
+          inputTokens: result.usage.inputTokens ?? null,
+          outputTokens: result.usage.outputTokens ?? null,
+        };
+      } else {
+        const result = await generateObject({
+          model: resolved.languageModel,
+          schema: generatedCardsSchema,
+          schemaName: "flashcards",
+          schemaDescription: "A set of grounded flashcards for one course material.",
+          system,
+          prompt,
+          maxOutputTokens: resolved.model.maxOutputTokens,
+          providerOptions: providerOptions as never,
+          abortSignal: request.signal,
+        });
+
+        const prepared = prepareGeneratedCards(result.object.cards, {
+          limit: count,
+          pageCount: source.material.pageCount,
+        });
+        if (prepared.cards.length === 0) {
+          throw new ApiError(502, "The model returned no usable flashcards. Try again.");
+        }
+
+        generated = {
+          kind: "flashcard",
+          cards: prepared.cards,
+          duplicatesRemoved: prepared.duplicates,
+          inputTokens: result.usage.inputTokens ?? null,
+          outputTokens: result.usage.outputTokens ?? null,
+        };
       }
-
-      generated = {
-        cards: prepared.cards,
-        inputTokens: result.usage.inputTokens ?? null,
-        outputTokens: result.usage.outputTokens ?? null,
-        prepared,
-      };
     } catch (error) {
       await failGeneration(usageEventId);
       const logFields = generationErrorLogFields(error);
       console.error("[generation]", logFields.name, logFields.status ?? "");
       if (isInvalidGenerationError(error)) {
-        throw new ApiError(502, "The model did not return valid flashcards. Try again.");
+        throw new ApiError(502, `The model did not return valid ${noun}. Try again.`);
       }
       if (isProviderFailure(error)) {
-        throw new ApiError(502, "The model provider could not generate flashcards. Try again.");
+        throw new ApiError(502, `The model provider could not generate ${noun}. Try again.`);
       }
       throw error;
     }
 
-    const title = `${source.material.filename} · flashcards`.slice(0, 120);
+    const title = `${source.material.filename} · ${kind === "quiz" ? "quiz" : "flashcards"}`.slice(
+      0,
+      120,
+    );
 
     try {
-      const studySet = await createStudySet({
-        userId: user.id,
-        courseId: course.id,
-        materialId: source.material.id,
-        materialFilename: source.material.filename,
-        title,
-        modelId: resolved.model.id,
-        modelLabel: resolved.model.displayName,
-        cards: generated.cards,
-        usageEventId,
-        inputTokens: generated.inputTokens,
-        outputTokens: generated.outputTokens,
-      });
+      const studySet =
+        generated.kind === "quiz"
+          ? await createStudySet({
+              userId: user.id,
+              courseId: course.id,
+              materialId: source.material.id,
+              materialFilename: source.material.filename,
+              title,
+              modelId: resolved.model.id,
+              modelLabel: resolved.model.displayName,
+              kind: "quiz",
+              questions: generated.questions,
+              usageEventId,
+              inputTokens: generated.inputTokens,
+              outputTokens: generated.outputTokens,
+            })
+          : await createStudySet({
+              userId: user.id,
+              courseId: course.id,
+              materialId: source.material.id,
+              materialFilename: source.material.filename,
+              title,
+              modelId: resolved.model.id,
+              modelLabel: resolved.model.displayName,
+              kind: "flashcard",
+              cards: generated.cards,
+              usageEventId,
+              inputTokens: generated.inputTokens,
+              outputTokens: generated.outputTokens,
+            });
 
       return NextResponse.json(
         {
           studySet: toStudySetSummary(studySet),
-          duplicatesRemoved: generated.prepared.duplicates,
+          duplicatesRemoved: generated.duplicatesRemoved,
         },
         { status: 201 },
       );

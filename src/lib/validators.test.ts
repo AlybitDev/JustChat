@@ -4,6 +4,8 @@ import {
   chatSchema,
   createCourseSchema,
   createFolderSchema,
+  createQuizAttemptSchema,
+  createStudySetSchema,
   hasModelContextRoom,
   studyModeSchema,
   updateConversationSchema,
@@ -116,5 +118,45 @@ describe("chat schema", () => {
       expect(studyModeSchema.parse(mode)).toBe(mode);
     }
     expect(studyModeSchema.safeParse("lecture").success).toBe(false);
+  });
+});
+
+describe("study generation schemas", () => {
+  const materialId = "00000000-0000-4000-8000-000000000001";
+
+  it("defaults to flashcards and accepts a quiz", () => {
+    expect(createStudySetSchema.parse({ materialId }).kind).toBe("flashcard");
+    expect(createStudySetSchema.parse({ materialId, kind: "quiz" }).kind).toBe("quiz");
+    expect(createStudySetSchema.safeParse({ materialId, kind: "deck" }).success).toBe(false);
+  });
+
+  it("caps a quiz choice index at the supported maximum", () => {
+    const attemptId = "00000000-0000-4000-8000-000000000003";
+    const questionId = "00000000-0000-4000-8000-000000000002";
+
+    expect(
+      createQuizAttemptSchema.safeParse({
+        attemptId,
+        answers: [{ questionId, selectedIndex: 5 }],
+      }).success,
+    ).toBe(true);
+    expect(
+      createQuizAttemptSchema.safeParse({
+        attemptId,
+        answers: [{ questionId, selectedIndex: 6 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      createQuizAttemptSchema.safeParse({
+        answers: [{ questionId, selectedIndex: 0 }],
+      }).success,
+    ).toBe(false);
+
+    const parsed = createQuizAttemptSchema.parse({
+      attemptId: "00000000-0000-4000-8000-00000000000A",
+      answers: [{ questionId: "00000000-0000-4000-8000-00000000000B", selectedIndex: 0 }],
+    });
+    expect(parsed.attemptId).toBe("00000000-0000-4000-8000-00000000000a");
+    expect(parsed.answers[0]?.questionId).toBe("00000000-0000-4000-8000-00000000000b");
   });
 });

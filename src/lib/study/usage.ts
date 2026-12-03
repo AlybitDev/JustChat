@@ -22,6 +22,7 @@ export async function reserveGeneration(input: {
   userId: string;
   courseId: string;
   modelId: string;
+  kind: "flashcard_generation" | "quiz_generation";
   perUserPerDay: number;
   perDeploymentPerDay: number;
 }): Promise<string> {
@@ -67,7 +68,7 @@ export async function reserveGeneration(input: {
         userId: input.userId,
         courseId: input.courseId,
         modelId: input.modelId,
-        kind: "flashcard_generation",
+        kind: input.kind,
         status: "pending",
       })
       .returning({ id: usageEvents.id });

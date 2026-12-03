@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildFlashcardPrompt, buildSystemPrompt } from "./prompts";
+import { buildFlashcardPrompt, buildQuizPrompt, buildSystemPrompt } from "./prompts";
 
 describe("buildSystemPrompt", () => {
   it("includes the shared study rules for every mode", () => {
@@ -59,5 +59,26 @@ describe("buildFlashcardPrompt", () => {
 
     expect(prompt).toContain(`[${"a".repeat(160)}, p. 1]`);
     expect(prompt).not.toContain(`[${longName}, p. 1]`);
+  });
+});
+
+describe("buildQuizPrompt", () => {
+  it("asks for grounded questions with citations", () => {
+    const prompt = buildQuizPrompt(
+      {
+        courseName: "Course",
+        materialFilename: "notes.pdf",
+        pageCount: 3,
+        count: 5,
+        pages: [{ pageNumber: 2, content: "The answer is four." }],
+        truncated: false,
+      },
+      "marker",
+    );
+
+    expect(prompt).toContain("Create exactly 5 multiple-choice questions");
+    expect(prompt).toContain("correctAnswer");
+    expect(prompt).toContain("[notes.pdf, p. 2]");
+    expect(prompt).toContain("marker");
   });
 });
