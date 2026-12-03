@@ -235,7 +235,7 @@ export async function POST(request: Request, context: RouteContext) {
 
         const prepared = prepareGeneratedQuestions(result.object.questions, {
           limit: count,
-          pageCount: source.material.pageCount,
+          pageNumbers: new Set(selected.pages.map((page) => page.pageNumber)),
         });
         if (prepared.questions.length === 0) {
           throw new ApiError(502, "The model returned no usable quiz questions. Try again.");

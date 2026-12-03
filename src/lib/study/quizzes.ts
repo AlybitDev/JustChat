@@ -11,15 +11,25 @@ import {
 } from "@/lib/study/generation-limits";
 import type { QuizAttemptAnswer, QuizQuestionResult } from "@/types/study";
 
+const noNulCharacter = (value: string) => !value.includes("\u0000");
+
+const generatedText = (max: number) =>
+  z.string().trim().min(1).max(max).refine(noNulCharacter, "Contains an invalid character");
+
 export const generatedQuizQuestionSchema = z.object({
-  prompt: z.string().trim().min(1).max(MAX_QUIZ_PROMPT_CHARS),
+  prompt: generatedText(MAX_QUIZ_PROMPT_CHARS),
   choices: z
-    .array(z.string().trim().min(1).max(MAX_QUIZ_CHOICE_CHARS))
+    .array(generatedText(MAX_QUIZ_CHOICE_CHARS))
     .min(MIN_QUIZ_CHOICES)
     .max(MAX_QUIZ_CHOICES),
-  correctAnswer: z.string().trim().min(1).max(MAX_QUIZ_CHOICE_CHARS),
-  explanation: z.string().trim().min(1).max(MAX_QUIZ_EXPLANATION_CHARS),
-  topic: z.string().trim().max(MAX_CARD_TOPIC_CHARS).nullish(),
+  correctAnswer: generatedText(MAX_QUIZ_CHOICE_CHARS),
+  explanation: generatedText(MAX_QUIZ_EXPLANATION_CHARS),
+  topic: z
+    .string()
+    .trim()
+    .max(MAX_CARD_TOPIC_CHARS)
+    .refine(noNulCharacter, "Contains an invalid character")
+    .nullish(),
   sourcePageNumber: z.coerce.number().int().nullish(),
 });
 
@@ -54,7 +64,7 @@ function normalizeComparisonKey(value: string) {
  */
 export function prepareGeneratedQuestions(
   questions: GeneratedQuizQuestion[],
-  options: { limit: number; pageCount: number },
+  options: { limit: number; pageNumbers: ReadonlySet<number> },
 ): { questions: PreparedQuestion[]; duplicates: number; dropped: number } {
   const limit = Math.max(0, Math.min(options.limit, MAX_CARDS_PER_SET_LIMIT));
   const seenQuestions = new Set<string>();
@@ -70,13 +80,13 @@ export function prepareGeneratedQuestions(
       continue;
     }
 
+    // Choices may differ only by case ("M" and "m"), so compare them exactly.
     const seenChoices = new Set<string>();
     const choices: string[] = [];
     for (const rawChoice of question.choices) {
       const choice = rawChoice.trim().slice(0, MAX_QUIZ_CHOICE_CHARS);
-      const key = normalizeComparisonKey(choice);
-      if (!key || seenChoices.has(key)) continue;
-      seenChoices.add(key);
+      if (!choice || seenChoices.has(choice)) continue;
+      seenChoices.add(choice);
       choices.push(choice);
     }
     if (choices.length < MIN_QUIZ_CHOICES) {
@@ -84,10 +94,16 @@ export function prepareGeneratedQuestions(
       continue;
     }
 
-    const correctKey = normalizeComparisonKey(question.correctAnswer);
-    const correctIndex = choices.findIndex(
-      (choice) => normalizeComparisonKey(choice) === correctKey,
-    );
+    const correctAnswer = question.correctAnswer.trim().slice(0, MAX_QUIZ_CHOICE_CHARS);
+    let correctIndex = choices.indexOf(correctAnswer);
+    if (correctIndex < 0) {
+      // Fall back to a normalized match only when it identifies one choice.
+      const correctKey = normalizeComparisonKey(correctAnswer);
+      const matches = choices.flatMap((choice, index) =>
+        normalizeComparisonKey(choice) === correctKey ? [index] : [],
+      );
+      correctIndex = matches.length === 1 ? matches[0] : -1;
+    }
     if (correctIndex < 0) {
       dropped += 1;
       continue;
@@ -113,9 +129,7 @@ export function prepareGeneratedQuestions(
       explanation,
       topic: question.topic?.trim().slice(0, MAX_CARD_TOPIC_CHARS) || null,
       sourcePageNumber:
-        page != null && Number.isInteger(page) && page >= 1 && page <= options.pageCount
-          ? page
-          : null,
+        page != null && Number.isInteger(page) && options.pageNumbers.has(page) ? page : null,
     });
   }
 

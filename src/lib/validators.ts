@@ -131,11 +131,17 @@ export const recordCardReviewSchema = z.object({
 });
 
 export const createQuizAttemptSchema = z.object({
-  attemptId: z.string().uuid("Attempt ID is missing"),
+  attemptId: z
+    .string()
+    .uuid("Attempt ID is missing")
+    .transform((value) => value.toLowerCase()),
   answers: z
     .array(
       z.object({
-        questionId: z.string().uuid("Choose a question"),
+        questionId: z
+          .string()
+          .uuid("Choose a question")
+          .transform((value) => value.toLowerCase()),
         selectedIndex: z
           .number()
           .int()

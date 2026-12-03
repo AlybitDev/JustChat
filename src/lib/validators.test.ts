@@ -151,5 +151,12 @@ describe("study generation schemas", () => {
         answers: [{ questionId, selectedIndex: 0 }],
       }).success,
     ).toBe(false);
+
+    const parsed = createQuizAttemptSchema.parse({
+      attemptId: "00000000-0000-4000-8000-00000000000A",
+      answers: [{ questionId: "00000000-0000-4000-8000-00000000000B", selectedIndex: 0 }],
+    });
+    expect(parsed.attemptId).toBe("00000000-0000-4000-8000-00000000000a");
+    expect(parsed.answers[0]?.questionId).toBe("00000000-0000-4000-8000-00000000000b");
   });
 });

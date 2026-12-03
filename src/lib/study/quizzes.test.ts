@@ -43,11 +43,23 @@ describe("generatedQuizSchema", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it("rejects generated text containing a NUL character", () => {
+    const result = generatedQuizSchema.safeParse({
+      questions: [question({ choices: ["4\u0000", "5"] })],
+    });
+    expect(result.success).toBe(false);
+  });
 });
 
 describe("prepareGeneratedQuestions", () => {
+  const allPages = new Set([1, 2, 3, 4, 5]);
+
   it("maps the correct answer to its choice index", () => {
-    const result = prepareGeneratedQuestions([question()], { limit: 10, pageCount: 5 });
+    const result = prepareGeneratedQuestions([question()], {
+      limit: 10,
+      pageNumbers: allPages,
+    });
 
     expect(result.questions).toHaveLength(1);
     expect(result.questions[0]).toMatchObject({
@@ -59,20 +71,30 @@ describe("prepareGeneratedQuestions", () => {
     });
   });
 
-  it("deduplicates repeated choices and matches case-insensitively", () => {
+  it("deduplicates exact repeated choices", () => {
     const result = prepareGeneratedQuestions(
       [question({ choices: ["4", " 4 ", "5"], correctAnswer: " 4 " })],
-      { limit: 10, pageCount: 5 },
+      { limit: 10, pageNumbers: allPages },
     );
 
     expect(result.questions[0]?.choices).toEqual(["4", "5"]);
     expect(result.questions[0]?.correctIndex).toBe(0);
   });
 
+  it("keeps case-distinct choices and maps the exact correct answer", () => {
+    const result = prepareGeneratedQuestions(
+      [question({ choices: ["M", "m", "k"], correctAnswer: "m" })],
+      { limit: 10, pageNumbers: allPages },
+    );
+
+    expect(result.questions[0]?.choices).toEqual(["M", "m", "k"]);
+    expect(result.questions[0]?.correctIndex).toBe(1);
+  });
+
   it("drops a question whose answer is not among the choices", () => {
     const result = prepareGeneratedQuestions([question({ correctAnswer: "6" })], {
       limit: 10,
-      pageCount: 5,
+      pageNumbers: allPages,
     });
 
     expect(result.questions).toHaveLength(0);
@@ -86,7 +108,7 @@ describe("prepareGeneratedQuestions", () => {
         question({ prompt: "  WHAT IS $2 + 2$? " }),
         question({ prompt: "What is $3 + 3$?", choices: ["5", "6"], correctAnswer: "6" }),
       ],
-      { limit: 1, pageCount: 5 },
+      { limit: 1, pageNumbers: allPages },
     );
 
     expect(result.questions).toHaveLength(1);
@@ -94,16 +116,16 @@ describe("prepareGeneratedQuestions", () => {
     expect(result.dropped).toBe(1);
   });
 
-  it("nulls out a source page outside the material", () => {
+  it("keeps only citations to pages that were sent to the model", () => {
     const result = prepareGeneratedQuestions(
       [
-        question({ prompt: "inside", sourcePageNumber: 3 }),
-        question({ prompt: "outside", sourcePageNumber: 9 }),
+        question({ prompt: "included", sourcePageNumber: 2 }),
+        question({ prompt: "not sent", sourcePageNumber: 9 }),
       ],
-      { limit: 10, pageCount: 4 },
+      { limit: 10, pageNumbers: new Set([1, 2, 3]) },
     );
 
-    expect(result.questions[0]?.sourcePageNumber).toBe(3);
+    expect(result.questions[0]?.sourcePageNumber).toBe(2);
     expect(result.questions[1]?.sourcePageNumber).toBeNull();
   });
 });

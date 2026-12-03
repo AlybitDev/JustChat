@@ -256,7 +256,7 @@ export function QuizRunner({
           <Markdown>{question.prompt}</Markdown>
         </div>
 
-        <fieldset className="mt-5">
+        <fieldset className="mt-5" disabled={submitting}>
           <legend className="text-muted-foreground text-xs">Select one answer</legend>
           <div className="mt-2 space-y-2">
             {question.choices.map((choice, choiceIndex) => {
