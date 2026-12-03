@@ -59,14 +59,15 @@ Shipped so far:
 - KaTeX rendering for inline and display math, including normalized one-line display equations.
 - Private PDF/text course materials with page-aware extraction and scanned-PDF rejection.
 - Course-scoped tools to list, search, and read extracted material pages, with page citations and prompt-injection defenses.
+- Grounded flashcard generation validated with Zod, deduplicated, capped per set and per day, and persisted with page citations.
 
 Planned next:
 
+- Review ratings, due dates, and a spaced-review queue for generated cards.
 - Citation rendering and source verification in tutor answers.
-- AI-generated flashcard and quiz sets validated with Zod before saving.
-- Flashcard review with again/hard/good/easy ratings and due dates.
+- AI-generated quiz sets validated with Zod before saving, with saved attempts.
 - Deterministic 2D function plots and numeric checks.
-- Caps for material size, cards per set, generations per user per day, and a deployment-wide generation budget.
+- Caps for material size, generations per deployment day, and a deployment-wide generation budget (partially shipped with flashcard caps).
 
 Do not start retrieval, scheduling, or subject-pack work before the material -> practice -> review loop ships. The detailed phase order is in `docs/study-roadmap.md`.
 
@@ -76,7 +77,7 @@ OCR and handwriting recognition, image generation, autonomous agents and tool ma
 
 ### Current status
 
-The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, and course-scoped material tools with page citations. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Flashcards, quizzes, review scheduling, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, and grounded flashcard generation with usage accounting. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Review scheduling, quizzes, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -187,33 +188,33 @@ justchat.example.toml          # template for deployment configuration
 
 ### Data model
 
-| Table            | Purpose                         | Key rules                                                                            |
-| ---------------- | ------------------------------- | ------------------------------------------------------------------------------------ |
-| `users`          | Accounts                        | Email, Argon2id password hash; no roles or per-user model overrides.                 |
-| `providers`      | AI provider cache               | Synced from `justchat.toml`; encrypted key from an env var; disabled, never deleted. |
-| `models`         | Model catalogue cache           | Synced from `justchat.toml`; unique `(provider_id, provider_model_id)`; one default. |
-| `invites`        | Single-use signup links         | Only a SHA-256 token hash is stored; expiry and used state.                          |
-| `folders`        | Course and chat groups          | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.                |
-| `courses`        | Study containers                | Owner `user_id`; optional course `folder_id`; name; description; timestamps.         |
-| `materials`      | Private source documents        | Owner `user_id`; course FK; filename; MIME type; size; page count; storage key.      |
-| `material_pages` | Extracted page text             | Material FK; page number; content; unique `(material_id, page_number)`.              |
-| `conversations`  | Chat threads                    | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.      |
-| `messages`       | Chat messages                   | Conversation FK; role; JSONB parts; model snapshot; thinking mode; usage metadata.   |
-| `attachments`    | Uploaded images                 | Owner and optional message FK; storage key; no public directory.                     |
-| `app_settings`   | Deployment settings cache       | Invite toggle, context budget, image cap; synced from `justchat.toml`.               |
-| `audit_logs`     | Configuration actions (planned) | Actor, action, target, metadata, timestamp. No secrets.                              |
+| Table            | Purpose                         | Key rules                                                                                  |
+| ---------------- | ------------------------------- | ------------------------------------------------------------------------------------------ |
+| `users`          | Accounts                        | Email, Argon2id password hash; no roles or per-user model overrides.                       |
+| `providers`      | AI provider cache               | Synced from `justchat.toml`; encrypted key from an env var; disabled, never deleted.       |
+| `models`         | Model catalogue cache           | Synced from `justchat.toml`; unique `(provider_id, provider_model_id)`; one default.       |
+| `invites`        | Single-use signup links         | Only a SHA-256 token hash is stored; expiry and used state.                                |
+| `folders`        | Course and chat groups          | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.                      |
+| `courses`        | Study containers                | Owner `user_id`; optional course `folder_id`; name; description; timestamps.               |
+| `materials`      | Private source documents        | Owner `user_id`; course FK; filename; MIME type; size; page count; storage key.            |
+| `material_pages` | Extracted page text             | Material FK; page number; content; unique `(material_id, page_number)`.                    |
+| `conversations`  | Chat threads                    | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.            |
+| `messages`       | Chat messages                   | Conversation FK; role; JSONB parts; model snapshot; thinking mode; usage metadata.         |
+| `attachments`    | Uploaded images                 | Owner and optional message FK; storage key; no public directory.                           |
+| `app_settings`   | Deployment settings cache       | Invites, context/image caps, material tools, generation caps; synced from `justchat.toml`. |
+| `audit_logs`     | Configuration actions (planned) | Actor, action, target, metadata, timestamp. No secrets.                                    |
 
 Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter tables only if database sessions or OAuth are introduced.
 
-### Study data model (planned)
+### Study data model
 
-| Table           | Purpose                  | Key rules                                                      |
-| --------------- | ------------------------ | -------------------------------------------------------------- |
-| `study_sets`    | Generated flashcard/quiz | Course FK; material FK; kind; model snapshot; created by       |
-| `cards`         | Flashcard content        | Study-set FK; front; back; topic; stable order                 |
-| `card_reviews`  | Review history           | Card FK; user FK; rating; reviewed-at; due-at; interval; ease  |
-| `quiz_attempts` | Quiz results             | Study-set FK; user FK; score; answers JSONB validated with Zod |
-| `usage_events`  | Generation accounting    | User; kind; model; input/output tokens; estimated cost; time   |
+| Table           | Purpose                 | Key rules                                                                           |
+| --------------- | ----------------------- | ----------------------------------------------------------------------------------- |
+| `study_sets`    | Generated flashcard set | Owner; course FK; material FK; filename snapshot; kind; card count; model snapshot. |
+| `cards`         | Flashcard content       | Study-set FK; front; back; topic; source page; stable unique position.              |
+| `card_reviews`  | Review history (next)   | Card FK; user FK; rating; reviewed-at; due-at; interval; ease.                      |
+| `quiz_attempts` | Quiz results (later)    | Study-set FK; user FK; score; answers JSONB validated with Zod.                     |
+| `usage_events`  | Generation accounting   | User; course; kind; status; model; input/output tokens; time.                       |
 
 Keep `conversations.course_id` nullable so existing chats remain valid. A conversation keeps its course and mode after creation; the server ignores client attempts to change either. Course folders only contain courses, and chat folders only contain chats. A chat inside a course may also be moved into a chat folder; course membership and chat folder membership are independent. Deleting a course clears `course_id` but keeps the chat's own folder. Deleting a folder sets `folder_id` to null and keeps its items. Do not store generated cards inside `messages.parts`; they need their own review state. Keep `user_id` as the ownership boundary until a team deployment is validated; centralize ownership checks in `src/lib/study/` so a future workspace boundary can be added in one layer.
 
@@ -283,7 +284,10 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Store original material privately. Do not put it in `public/` or serve it without an ownership check.
 - Ground tutor answers and generated cards in the selected material. Cite page or section labels and never invent a citation.
 - Generate flashcards and quizzes with `generateObject` and a Zod schema. Validate, deduplicate, and cap the result before saving. Malformed model output is an error, not content.
-- Record generation usage in `usage_events` and enforce per-user and per-deployment caps before calling the provider.
+- Flashcard generation requires `app.generation_enabled`. Use the configured default model, one material scoped to the user and course, and only the pages that fit the context budget.
+- Reserve a `usage_events` row (status `pending`) inside a transaction before calling the provider, so per-user and per-deployment daily caps cannot be raced. Mark it `succeeded` in the same transaction that saves cards, or `failed` on any error. Failed calls still count against the quota.
+- Every card carries the page it came from. If the model's page is outside the material, store null instead of a guessed citation. Deduplicate on a normalized front and drop cards above the per-set cap.
+- Do not put generation inside `messages.parts`; cards need their own review state and citations.
 - Render math with KaTeX. Sanitize markdown before KaTeX, preserve only the `math-inline` and `math-display` classes, and keep KaTeX `trust` disabled.
 - Normalize one-line `$$...$$` display equations before parsing so they render as blocks, and keep fenced code untouched. Unit-test the normalizer.
 - Store plot specifications, not screenshots. Evaluate expressions in a restricted parser with fixed range and sample limits. Never use `eval`, `new Function`, or arbitrary code execution, including on the client.

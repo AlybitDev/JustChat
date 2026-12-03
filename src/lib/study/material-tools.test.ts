@@ -7,6 +7,7 @@ import { getMaterialToolResultBudget, MATERIAL_TOOL_MAX_CALLS } from "@/lib/stud
 import {
   createCourseMaterialTools,
   createMaterialDataMarker,
+  estimateMaterialWrapperOverhead,
   formatMaterialCitation,
   formatSearchExcerpt,
   parseSearchTerms,
@@ -37,6 +38,16 @@ describe("material tool result budget", () => {
       resultTokens: 11_488,
       maxResultChars: 45_952,
     });
+  });
+});
+
+describe("material wrapper overhead", () => {
+  it("matches the fixed wrapper size for a citation", () => {
+    const marker = "material-data-test";
+    const citation = formatMaterialCitation("notes.pdf", 12);
+    const wrapped = wrapUntrustedMaterialText({ content: "", marker, citation });
+
+    expect(estimateMaterialWrapperOverhead(marker, citation)).toBe(wrapped.length);
   });
 });
 

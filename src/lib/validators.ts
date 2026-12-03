@@ -117,6 +117,11 @@ export const updateConversationSchema = z
 export const uuidParamSchema = z.string().uuid();
 export const MAX_STORED_TEXT_LENGTH = 1_000_000;
 
+export const createFlashcardSetSchema = z.object({
+  materialId: z.string().uuid("Choose a material"),
+  count: z.coerce.number().int().min(1).max(50).optional().default(10),
+});
+
 export const messagePartSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("text"),
@@ -173,3 +178,4 @@ export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
 export type CreateFolderInput = z.infer<typeof createFolderSchema>;
 export type UpdateFolderInput = z.infer<typeof updateFolderSchema>;
 export type UpdateConversationInput = z.infer<typeof updateConversationSchema>;
+export type CreateFlashcardSetInput = z.infer<typeof createFlashcardSetSchema>;

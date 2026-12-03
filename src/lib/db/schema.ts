@@ -6,6 +6,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -44,6 +45,18 @@ export const messageStatusEnum = pgEnum("message_status", [
   "complete",
   "stopped",
   "error",
+]);
+
+export const studySetKindEnum = pgEnum("study_set_kind", ["flashcard", "quiz"]);
+
+export const cardRatingEnum = pgEnum("card_rating", ["again", "hard", "good", "easy"]);
+
+export const usageEventKindEnum = pgEnum("usage_event_kind", ["flashcard_generation"]);
+
+export const usageEventStatusEnum = pgEnum("usage_event_status", [
+  "pending",
+  "succeeded",
+  "failed",
 ]);
 
 export type MessagePart =
@@ -204,6 +217,97 @@ export const materialPages = pgTable(
   ],
 );
 
+export const studySets = pgTable(
+  "study_sets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    materialId: uuid("material_id").references(() => materials.id, { onDelete: "set null" }),
+    materialFilename: text("material_filename").notNull(),
+    kind: studySetKindEnum("kind").notNull(),
+    title: text("title").notNull(),
+    cardCount: integer("card_count").notNull(),
+    modelId: uuid("model_id").references(() => models.id, { onDelete: "set null" }),
+    modelLabel: text("model_label"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("study_sets_user_created_idx").on(table.userId, table.createdAt),
+    index("study_sets_course_created_idx").on(table.courseId, table.createdAt),
+    index("study_sets_material_idx").on(table.materialId),
+    index("study_sets_model_idx").on(table.modelId),
+  ],
+);
+
+export const cards = pgTable(
+  "cards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studySetId: uuid("study_set_id")
+      .notNull()
+      .references(() => studySets.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    front: text("front").notNull(),
+    back: text("back").notNull(),
+    topic: text("topic"),
+    sourcePageNumber: integer("source_page_number"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("cards_study_set_position_idx").on(table.studySetId, table.position)],
+);
+
+export const cardReviews = pgTable(
+  "card_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    rating: cardRatingEnum("rating").notNull(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }).notNull().defaultNow(),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+    intervalDays: real("interval_days").notNull(),
+    ease: real("ease").notNull(),
+  },
+  (table) => [
+    index("card_reviews_card_reviewed_idx").on(table.cardId, table.reviewedAt),
+    index("card_reviews_user_idx").on(table.userId),
+  ],
+);
+
+export const usageEvents = pgTable(
+  "usage_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").references(() => courses.id, { onDelete: "set null" }),
+    studySetId: uuid("study_set_id").references(() => studySets.id, { onDelete: "set null" }),
+    kind: usageEventKindEnum("kind").notNull(),
+    status: usageEventStatusEnum("status").notNull().default("pending"),
+    modelId: uuid("model_id").references(() => models.id, { onDelete: "set null" }),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("usage_events_user_created_idx").on(table.userId, table.createdAt),
+    index("usage_events_created_idx").on(table.createdAt),
+    index("usage_events_course_idx").on(table.courseId),
+    index("usage_events_study_set_idx").on(table.studySetId),
+    index("usage_events_model_idx").on(table.modelId),
+  ],
+);
+
 export const conversations = pgTable(
   "conversations",
   {
@@ -276,6 +380,10 @@ export const appSettings = pgTable("app_settings", {
   maxContextTokens: integer("max_context_tokens").notNull().default(32000),
   maxImagesPerMessage: integer("max_images_per_message").notNull().default(5),
   materialToolsEnabled: boolean("material_tools_enabled").notNull().default(false),
+  generationEnabled: boolean("generation_enabled").notNull().default(false),
+  maxCardsPerSet: integer("max_cards_per_set").notNull().default(20),
+  maxGenerationsPerUserPerDay: integer("max_generations_per_user_per_day").notNull().default(20),
+  maxGenerationsPerDay: integer("max_generations_per_day").notNull().default(200),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -293,6 +401,14 @@ export type Material = typeof materials.$inferSelect;
 export type NewMaterial = typeof materials.$inferInsert;
 export type MaterialPage = typeof materialPages.$inferSelect;
 export type NewMaterialPage = typeof materialPages.$inferInsert;
+export type StudySet = typeof studySets.$inferSelect;
+export type NewStudySet = typeof studySets.$inferInsert;
+export type Card = typeof cards.$inferSelect;
+export type NewCard = typeof cards.$inferInsert;
+export type CardReview = typeof cardReviews.$inferSelect;
+export type NewCardReview = typeof cardReviews.$inferInsert;
+export type UsageEvent = typeof usageEvents.$inferSelect;
+export type NewUsageEvent = typeof usageEvents.$inferInsert;
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Attachment = typeof attachments.$inferSelect;
