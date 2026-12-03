@@ -60,6 +60,10 @@ describe("parseConfig", () => {
       max_context_tokens: 32_000,
       max_images_per_message: 5,
       material_tools_enabled: false,
+      generation_enabled: false,
+      max_cards_per_set: 20,
+      max_generations_per_user_per_day: 20,
+      max_generations_per_day: 200,
     });
     expect(parsed.models[0]).toEqual({
       provider: "OpenAI",
@@ -89,6 +93,24 @@ describe("parseConfig", () => {
     });
     expect(enabled.app.material_tools_enabled).toBe(true);
     expect(enabled.models[0]?.supports_tools).toBe(true);
+  });
+
+  it("requires explicit opt-in for generation and validates caps", () => {
+    const defaults = parse();
+    expect(defaults.app.generation_enabled).toBe(false);
+
+    const enabled = parse({
+      app: "[app]\ngeneration_enabled = true\nmax_cards_per_set = 12",
+    });
+    expect(enabled.app.generation_enabled).toBe(true);
+    expect(enabled.app.max_cards_per_set).toBe(12);
+
+    expect(() => parse({ app: "[app]\nmax_cards_per_set = 51" })).toThrow(ConfigError);
+    expect(() =>
+      parse({
+        app: "[app]\nmax_generations_per_user_per_day = 30\nmax_generations_per_day = 20",
+      }),
+    ).toThrow(ConfigError);
   });
 
   it("accepts a local OpenAI-compatible provider without an API key", () => {

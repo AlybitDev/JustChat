@@ -163,6 +163,10 @@ async function applyConfig(config: JustChatConfig): Promise<void> {
         maxContextTokens: config.app.max_context_tokens,
         maxImagesPerMessage: config.app.max_images_per_message,
         materialToolsEnabled: config.app.material_tools_enabled,
+        generationEnabled: config.app.generation_enabled,
+        maxCardsPerSet: config.app.max_cards_per_set,
+        maxGenerationsPerUserPerDay: config.app.max_generations_per_user_per_day,
+        maxGenerationsPerDay: config.app.max_generations_per_day,
         updatedAt: new Date(),
       })
       .onConflictDoUpdate({
@@ -172,6 +176,10 @@ async function applyConfig(config: JustChatConfig): Promise<void> {
           maxContextTokens: config.app.max_context_tokens,
           maxImagesPerMessage: config.app.max_images_per_message,
           materialToolsEnabled: config.app.material_tools_enabled,
+          generationEnabled: config.app.generation_enabled,
+          maxCardsPerSet: config.app.max_cards_per_set,
+          maxGenerationsPerUserPerDay: config.app.max_generations_per_user_per_day,
+          maxGenerationsPerDay: config.app.max_generations_per_day,
           updatedAt: new Date(),
         },
       });

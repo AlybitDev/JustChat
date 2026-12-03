@@ -33,3 +33,29 @@ export type MaterialSummary = {
   pageCount: number;
   createdAt: string;
 };
+
+export type StudySetKind = "flashcard" | "quiz";
+
+export type StudySetSummary = {
+  id: string;
+  courseId: string;
+  materialId: string | null;
+  materialFilename: string;
+  kind: StudySetKind;
+  title: string;
+  cardCount: number;
+  createdAt: string;
+};
+
+export type StudyCard = {
+  id: string;
+  position: number;
+  front: string;
+  back: string;
+  topic: string | null;
+  sourcePageNumber: number | null;
+};
+
+export type StudySetDetail = StudySetSummary & {
+  cards: StudyCard[];
+};

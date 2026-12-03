@@ -70,6 +70,10 @@ export type AppSettingsValues = {
   maxContextTokens: number;
   maxImagesPerMessage: number;
   materialToolsEnabled: boolean;
+  generationEnabled: boolean;
+  maxCardsPerSet: number;
+  maxGenerationsPerUserPerDay: number;
+  maxGenerationsPerDay: number;
 };
 
 export type SessionUser = {

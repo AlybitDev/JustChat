@@ -27,8 +27,21 @@ const appConfigSchema = z
     max_context_tokens: z.number().int().min(1024).max(1_000_000).default(32_000),
     max_images_per_message: z.number().int().min(0).max(20).default(5),
     material_tools_enabled: z.boolean().default(false),
+    generation_enabled: z.boolean().default(false),
+    max_cards_per_set: z.number().int().min(1).max(50).default(20),
+    max_generations_per_user_per_day: z.number().int().min(1).max(10_000).default(20),
+    max_generations_per_day: z.number().int().min(1).max(1_000_000).default(200),
   })
-  .strict();
+  .strict()
+  .superRefine((app, context) => {
+    if (app.max_generations_per_user_per_day > app.max_generations_per_day) {
+      context.addIssue({
+        code: "custom",
+        path: ["max_generations_per_user_per_day"],
+        message: "The per-user daily cap cannot exceed the deployment daily cap",
+      });
+    }
+  });
 
 const providerConfigSchema = z
   .object({
@@ -69,6 +82,10 @@ const configSchema = z
       max_context_tokens: 32_000,
       max_images_per_message: 5,
       material_tools_enabled: false,
+      generation_enabled: false,
+      max_cards_per_set: 20,
+      max_generations_per_user_per_day: 20,
+      max_generations_per_day: 200,
     }),
     providers: z.array(providerConfigSchema).min(1, "Add at least one provider"),
     models: z.array(modelConfigSchema).min(1, "Add at least one model"),

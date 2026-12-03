@@ -29,12 +29,20 @@ export function toSettingsValues(settings: {
   maxContextTokens: number;
   maxImagesPerMessage: number;
   materialToolsEnabled: boolean;
+  generationEnabled: boolean;
+  maxCardsPerSet: number;
+  maxGenerationsPerUserPerDay: number;
+  maxGenerationsPerDay: number;
 }): AppSettingsValues {
   return {
     invitesEnabled: settings.invitesEnabled,
     maxContextTokens: settings.maxContextTokens,
     maxImagesPerMessage: settings.maxImagesPerMessage,
     materialToolsEnabled: settings.materialToolsEnabled,
+    generationEnabled: settings.generationEnabled,
+    maxCardsPerSet: settings.maxCardsPerSet,
+    maxGenerationsPerUserPerDay: settings.maxGenerationsPerUserPerDay,
+    maxGenerationsPerDay: settings.maxGenerationsPerDay,
   };
 }
 

@@ -11,6 +11,10 @@ export const DEFAULT_SETTINGS = {
   maxContextTokens: 32_000,
   maxImagesPerMessage: 5,
   materialToolsEnabled: false,
+  generationEnabled: false,
+  maxCardsPerSet: 20,
+  maxGenerationsPerUserPerDay: 20,
+  maxGenerationsPerDay: 200,
 } as const;
 
 export async function getSettings(): Promise<AppSettings> {

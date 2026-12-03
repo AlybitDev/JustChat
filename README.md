@@ -2,11 +2,11 @@
 
 **An open-source, self-hosted AI study workspace in development.**
 
-JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, and course-scoped tools that list, search, and read those materials with page citations. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
+JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, course-scoped tools that list, search, and read those materials with page citations, and grounded flashcard generation. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
 
-The next milestone is generating validated flashcards and quizzes from those materials and reviewing them on a schedule.
+The next milestone is reviewing generated flashcards on a schedule, then quizzes.
 
-> **Status:** Chat foundation, study shell, material upload, and course-material tools implemented. The active-recall loop is the next milestone. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation, study shell, material upload, course-material tools, and grounded flashcard generation implemented. Review scheduling is the next milestone. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -18,19 +18,21 @@ The next milestone is generating validated flashcards and quizzes from those mat
 - **Context and image limits.** Cap the context used by every chat and set the maximum images per message.
 - **Study shell.** Organize chats by course and switch between tutor, explain, quiz, and summary modes.
 - **Course materials.** Upload PDFs and UTF-8 text; chats in a course can list, search, and read extracted pages with citations.
+- **Grounded flashcards.** Generate validated cards from one material with page citations and daily caps.
 - **Math-ready chat.** Render inline and display LaTeX with KaTeX.
 - **Self-hosted.** PostgreSQL, local file storage, Docker Compose, and no required cloud services.
 - **Open source.** AGPL-3.0 licensed, no telemetry by default.
 
 ## Direction
 
-The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, and course-scoped material tools with page citations. The next steps are:
+The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, course-scoped material tools with page citations, and grounded flashcard generation. The next steps are:
 
-- **Active recall.** Generate validated flashcards and quizzes, then review them on a schedule.
+- **Review loop.** Rate generated cards, schedule due dates, and track what needs work.
+- **Quizzes.** Generate validated quiz sets and save attempts.
 - **Math tools.** Deterministic function graphs, numeric checks, and unit conversion, with verified results separated from model reasoning.
 - **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
 
-Flashcards, quizzes, and plot features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
+Review scheduling, quizzes, and plot features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
 
 ## Design
 
@@ -64,22 +66,25 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 
 ## Features
 
-| Area      | What it does                                                                                           |
-| --------- | ------------------------------------------------------------------------------------------------------ |
-| Providers | TOML-configured OpenAI, Anthropic, Google, OpenRouter, Ollama, or OpenAI-compatible endpoints          |
-| Models    | TOML catalogue with context window, vision support, deep-thinking support, fast/deep effort, default   |
-| Users     | Credentials accounts created with `pnpm user:create` or invite links; no roles or per-user model picks |
-| Access    | Credentials auth, invite-only signup, member-created single-use invite links                           |
-| Chat      | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, config model    |
-| Study     | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                  |
-| Materials | Private PDF/text upload, page-aware extraction, course-scoped list/search/read tools, page citations   |
-| Folders   | Separate course folders and chat folders; each item can only move to a folder of its own type          |
-| Images    | Image attachments with a configured cap (5 by default) and vision checks                               |
-| Context   | Configured token budget per chat, estimated context meter, automatic trimming                          |
-| Thinking  | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                   |
-| Ops       | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                 |
+| Area       | What it does                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| Providers  | TOML-configured OpenAI, Anthropic, Google, OpenRouter, Ollama, or OpenAI-compatible endpoints          |
+| Models     | TOML catalogue with context window, vision support, deep-thinking support, fast/deep effort, default   |
+| Users      | Credentials accounts created with `pnpm user:create` or invite links; no roles or per-user model picks |
+| Access     | Credentials auth, invite-only signup, member-created single-use invite links                           |
+| Chat       | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, config model    |
+| Study      | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                  |
+| Materials  | Private PDF/text upload, page-aware extraction, course-scoped list/search/read tools, page citations   |
+| Flashcards | Grounded card generation from one material, page citations, deduplication, daily caps                  |
+| Folders    | Separate course folders and chat folders; each item can only move to a folder of its own type          |
+| Images     | Image attachments with a configured cap (5 by default) and vision checks                               |
+| Context    | Configured token budget per chat, estimated context meter, automatic trimming                          |
+| Thinking   | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                   |
+| Ops        | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                 |
 
 Material retrieval is opt-in. Set `material_tools_enabled = true` under `[app]` and `supports_tools = true` on a model that supports tool calling. Both default to `false`, so existing deployments do not send stored material to a provider until an operator enables it. Disabling retrieval stops new lookups; earlier assistant answers that quote material remain in chat history.
+
+Flashcard generation is separately opt-in with `generation_enabled = true`. It sends one material's extracted pages to the configured default model, saves only validated cards, and enforces per-set, per-user per-day, and deployment per-day caps. Failed calls still count against the daily quotas because provider tokens may already have been spent. Generation is not retrieval yet: it uses the first pages that fit the context budget, so a very large document can be only partly covered.
 
 ### Configuration
 
@@ -308,10 +313,12 @@ Shipped:
 - [x] Sidebar grouped by folders, courses, and chats
 - [x] Private PDF/text material upload and page-aware extraction
 - [x] Course-scoped material tools with page citations and prompt-injection defenses
+- [x] Grounded flashcard generation with validation, deduplication, and usage caps
 
 Next, in [docs/study-roadmap.md](docs/study-roadmap.md):
 
-- [ ] Generated flashcards, quizzes, and review scheduling
+- [ ] Review scheduling with again/hard/good/easy ratings
+- [ ] Generated quizzes and saved attempts
 - [ ] Deterministic math plots and numeric checks
 - [ ] Full-text retrieval and study plans
 - [ ] Physics, chemistry, biology, and language packs

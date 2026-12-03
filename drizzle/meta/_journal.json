@@ -43,6 +43,13 @@
       "when": 1796248296573,
       "tag": "0005_adorable_malcolm_colcord",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796278075133,
+      "tag": "0006_illegal_sentry",
+      "breakpoints": true
     }
   ]
 }

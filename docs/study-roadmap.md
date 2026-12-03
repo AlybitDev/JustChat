@@ -18,7 +18,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Keep user ownership for the study MVP; defer organizations/workspaces.
 - [x] Confirm the KaTeX dependencies before Phase 1.
 - [x] Confirm the PDF-extraction dependency before Phase 2.
-- [ ] Add the `usage_events` ledger in the same PR as the first generation endpoint.
+- [x] Add the `usage_events` ledger in the same PR as the first generation endpoint.
 
 ## Phase 1 — Study shell and math rendering
 
@@ -87,35 +87,38 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** upload material, generate a study set, and review it.
 
-**Status:** In progress. Material upload, page-aware extraction, and course-scoped material tools shipped.
+**Status:** In progress. Material upload, page-aware extraction, course-scoped material tools, and flashcard generation shipped.
 
 ### Deliverables
 
 - [x] `materials` table, private PDF/text storage, and page-aware extraction.
 - [x] Course-scoped tool calls to list materials, search excerpts, and read a page.
 - [x] Upload limits for file type, size, and page count; reject scanned PDFs with no text layer.
-- [ ] `study_sets`, `cards`, `card_reviews`, `quiz_attempts`, and `usage_events` tables.
-- [ ] Generation route using `generateObject` with Zod schemas for flashcards and quizzes.
-- [ ] Card deduplication and per-set, per-user, per-day, and per-deployment caps.
+- [x] `study_sets`, `cards`, `card_reviews`, and `usage_events` tables.
+- [ ] `quiz_attempts` table.
+- [x] Generation route using `generateObject` with Zod schemas for flashcards.
+- [ ] Quiz generation with a Zod schema and saved attempts.
+- [x] Card deduplication and per-set, per-user, per-day, and per-deployment caps.
 - [ ] Review UI with reveal, again/hard/good/easy ratings, and a due count.
-- [ ] Quiz mode with saved attempts and a score.
+- [x] Citation rendering on generated cards.
 - [ ] Citation rendering and source verification for tutor answers.
 
 ### Acceptance criteria
 
-- [ ] A learner can upload a PDF under the cap, generate a 20-card set, and review it.
+- [x] A learner can upload a PDF under the cap, generate a 20-card set, and read it back.
 - [x] The tutor can list the course's materials, search excerpts, and read a page, with citations.
 - [x] Oversized files, unsupported types, and scanned PDFs fail with safe messages.
-- [ ] Malformed model output is rejected and never saved.
-- [ ] Material, study-set, card, and attempt ownership is enforced server-side.
-- [ ] Generation caps (per set, per user, per day, and per deployment) are enforced before the provider call.
-- [ ] Tests cover extraction, schemas, deduplication, ownership, and cap enforcement.
+- [x] Malformed model output is rejected and never saved.
+- [x] Material, study-set, and card ownership is enforced server-side.
+- [x] Generation caps (per set, per user, per day, and per deployment) are enforced before the provider call.
+- [x] Tests cover extraction, schemas, deduplication, context selection, and cap limits.
+- [ ] Review and quiz paths stay covered once their UI lands.
 
 ### PR slices
 
 1. [x] `feat(materials): add private PDF/text upload and extraction`
 2. [x] `feat(study): add course material search and page tools`
-3. [ ] `feat(study): add flashcard generation, persistence, and usage accounting`
+3. [x] `feat(study): add flashcard generation, persistence, and usage accounting`
 4. [ ] `feat(study): add the flashcard review UI`
 5. [ ] `feat(study): add quiz generation and attempts`
 6. [ ] `feat(study): cite material pages in tutor answers`

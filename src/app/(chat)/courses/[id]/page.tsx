@@ -1,10 +1,12 @@
-import { ArrowLeft, BookOpen, MessageSquare, Plus } from "lucide-react";
+import { ArrowLeft, BookOpen, Layers, MessageSquare, Plus } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ConversationItem } from "@/components/chat/conversation-item";
 import { CourseActions } from "@/components/study/course-actions";
 import { CourseMaterials } from "@/components/study/course-materials";
+import { FlashcardGenerateDialog } from "@/components/study/flashcard-generate-dialog";
+import { StudySetList } from "@/components/study/study-set-list";
 import { Button } from "@/components/ui/button";
 import { requireUserPage } from "@/lib/auth/session";
 import { listCourseConversations } from "@/lib/chat/service";
@@ -12,6 +14,9 @@ import { getCourse, toCourseSummary } from "@/lib/study/courses";
 import { listFolders } from "@/lib/study/folders";
 import { listCourseMaterials } from "@/lib/study/materials";
 import { STUDY_MODES, STUDY_MODE_META } from "@/lib/study/modes";
+import { countGenerationsSince, listCourseStudySets } from "@/lib/study/study-sets";
+import { startOfUtcDay } from "@/lib/study/usage";
+import { getSettings } from "@/lib/settings";
 import { uuidParamSchema } from "@/lib/validators";
 
 type PageProps = {
@@ -27,12 +32,17 @@ export default async function CoursePage({ params }: PageProps) {
   const course = await getCourse(user.id, parsedId.data);
   if (!course) notFound();
 
-  const [conversations, folders, materials] = await Promise.all([
-    listCourseConversations(user.id, course.id),
-    listFolders(user.id),
-    listCourseMaterials(user.id, course.id),
-  ]);
+  const [conversations, folders, materials, studySets, settings, generationsUsed] =
+    await Promise.all([
+      listCourseConversations(user.id, course.id),
+      listFolders(user.id),
+      listCourseMaterials(user.id, course.id),
+      listCourseStudySets(user.id, course.id),
+      getSettings(),
+      countGenerationsSince(user.id, startOfUtcDay()),
+    ]);
   const summary = toCourseSummary(course);
+  const remainingGenerations = Math.max(0, settings.maxGenerationsPerUserPerDay - generationsUsed);
 
   return (
     <div className="flex-1 scrollbar-thin overflow-y-auto">
@@ -92,6 +102,47 @@ export default async function CoursePage({ params }: PageProps) {
         </section>
 
         <CourseMaterials courseId={course.id} materials={materials} />
+
+        <section aria-labelledby="flashcards-heading" className="mt-9">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-lg font-medium" id="flashcards-heading">
+                <Layers className="text-muted-foreground size-4" />
+                Flashcards
+              </h2>
+              <p className="text-muted-foreground mt-1 text-sm">
+                Generate cards from one material. Each card cites the page it came from.
+              </p>
+            </div>
+
+            {settings.generationEnabled ? (
+              <FlashcardGenerateDialog
+                courseId={course.id}
+                materials={materials}
+                maxCards={settings.maxCardsPerSet}
+                remaining={remainingGenerations}
+              />
+            ) : (
+              <span className="text-muted-foreground text-xs">
+                Enable generation_enabled in justchat.toml
+              </span>
+            )}
+          </div>
+
+          {studySets.length > 0 ? (
+            <StudySetList courseId={course.id} studySets={studySets} />
+          ) : (
+            <div className="border-border bg-card rounded-2xl border border-dashed p-8 text-center">
+              <Layers className="text-muted-foreground mx-auto mb-3 size-6" />
+              <h3 className="font-medium">No flashcards yet</h3>
+              <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-sm leading-relaxed">
+                {materials.length > 0
+                  ? "Generate a set from one of the materials above, then read through it."
+                  : "Upload a material above, then generate a set from it."}
+              </p>
+            </div>
+          )}
+        </section>
 
         <section aria-labelledby="course-chats-heading" className="mt-9">
           <div className="mb-4 flex items-center justify-between gap-3">
