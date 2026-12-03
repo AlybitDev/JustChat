@@ -105,7 +105,9 @@ function hasClosingBacktickRun(
     const stripped = stripContainerPrefix(line);
 
     if (lineIndex > startLine) {
-      if (stripped.trim() === "" || fenceMarker(stripped) || isIndentedCode(stripped)) {
+      // An indented line can be a paragraph continuation, so it does not end a
+      // code span; only a blank line or a fence does.
+      if (stripped.trim() === "" || fenceMarker(stripped)) {
         return false;
       }
     }
@@ -228,7 +230,7 @@ export function linkMaterialCitations(markdown: string, citations: MessageCitati
       // leading spaces makes the line indented code, not a closing fence.
       const blockquoteStripped = stripBlockquotePrefix(line);
       const leading = blockquoteStripped.match(/^[ \t]*/)?.[0] ?? "";
-      const canClose = !leading.startsWith("\t") && leading.length < 4;
+      const canClose = !leading.includes("\t") && leading.length < 4;
       const close = canClose ? blockquoteStripped.trimStart().match(/^(`{3,}|~{3,})\s*$/) : null;
       if (close?.[1] && close[1].charAt(0) === fence.char && close[1].length >= fence.length) {
         fence = null;
@@ -238,7 +240,7 @@ export function linkMaterialCitations(markdown: string, citations: MessageCitati
       continue;
     }
 
-    if (isIndentedCode(stripped)) {
+    if (inline.ticks === 0 && isIndentedCode(stripped)) {
       output.push(line);
       continue;
     }

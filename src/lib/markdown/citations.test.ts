@@ -147,6 +147,18 @@ describe("linkMaterialCitations", () => {
     expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
   });
 
+  it("rejects a tab in the indentation before a closing fence", () => {
+    const markdown = ["~~~text", " \t~~~", "[notes.pdf, p. 3]", "~~~"].join("\n");
+
+    expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
+  });
+
+  it("keeps code spans across indented paragraph continuations", () => {
+    const markdown = ["`before", "    continuation", "[notes.pdf, p. 3]", "after`"].join("\n");
+
+    expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
+  });
+
   it("treats an unmatched backtick as literal text", () => {
     const result = linkMaterialCitations("Use ` literally; see [notes.pdf, p. 3].", [citation()]);
 
