@@ -7,6 +7,7 @@ import {
 
 const MAX_CITATION_FILENAME_CHARS = 160;
 const CITATION_PATTERN = /\[([^[\]\n]{1,200}?), p\. (\d{1,6})\]/g;
+const CITATION_LABEL_HINT = /\[[^[\]\n]{1,200}?, p\. \d{1,6}\]/;
 
 export type RetrievedMaterialCitation = {
   materialId: string;
@@ -57,8 +58,16 @@ function normalizeFilename(filename: string) {
     .trim();
 }
 
-function citationKey(filename: string, pageNumber: number) {
+/** Stable key for one citation label, shared by collection and history. */
+export function materialCitationKey(filename: string, pageNumber: number) {
   return `${normalizeFilename(filename)}\u0000${pageNumber}`;
+}
+
+const citationKey = materialCitationKey;
+
+/** Cheap check used before deciding whether a persisted readback is needed. */
+export function hasMaterialCitationLabel(text: string): boolean {
+  return CITATION_LABEL_HINT.test(text);
 }
 
 /**
@@ -102,6 +111,7 @@ export function parseMaterialCitations(text: string): ParsedMaterialCitation[] {
 export function collectMaterialCitations(
   text: string,
   retrieved: RetrievedMaterialCitation[],
+  previouslyAmbiguous: ReadonlySet<string> = new Set(),
 ): MessageCitation[] {
   const retrievedByKey = new Map<string, RetrievedMaterialCitation>();
   const ambiguousKeys = new Set<string>();
@@ -125,13 +135,15 @@ export function collectMaterialCitations(
     seen.add(parsed.label);
 
     const key = citationKey(parsed.filename, parsed.pageNumber);
-    const match = ambiguousKeys.has(key) ? undefined : retrievedByKey.get(key);
+    const ambiguous = ambiguousKeys.has(key) || previouslyAmbiguous.has(key);
+    const match = ambiguous ? undefined : retrievedByKey.get(key);
     citations.push({
       label: parsed.label,
       filename: parsed.filename,
       pageNumber: parsed.pageNumber,
       materialId: match?.materialId ?? null,
       status: match ? "verified" : "unverified",
+      ...(ambiguous ? { ambiguous: true } : {}),
     });
 
     if (citations.length >= MAX_CITATIONS_PER_MESSAGE) break;

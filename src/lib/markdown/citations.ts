@@ -40,6 +40,18 @@ export function resolveCitationChipStatus(
   return statusByDisplay.get(displayLabel) ?? null;
 }
 
+function stripBlockquotePrefix(line: string): string {
+  let result = line;
+
+  for (let depth = 0; depth < 8; depth += 1) {
+    const next = result.replace(/^\s{0,3}>[ \t]?/, "");
+    if (next === result) break;
+    result = next;
+  }
+
+  return result;
+}
+
 /**
  * Remove blockquote and list markers so fence and indented-code detection also
  * works inside Markdown containers.
@@ -49,7 +61,7 @@ function stripContainerPrefix(line: string): string {
 
   for (let depth = 0; depth < 8; depth += 1) {
     const before = result;
-    result = result.replace(/^\s{0,3}>[ \t]?/, "");
+    result = stripBlockquotePrefix(result);
     result = result.replace(/^\s{0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+/, "");
     if (result === before) break;
   }
@@ -77,11 +89,49 @@ function countBackticks(line: string, index: number): number {
   return length;
 }
 
+/**
+ * CommonMark treats an unmatched backtick run as literal text. Look ahead for a
+ * run of the same length before a blank line, fence, or indented code block so
+ * a stray backtick does not suppress citations for the rest of the answer.
+ */
+function hasClosingBacktickRun(
+  lines: string[],
+  startLine: number,
+  startColumn: number,
+  ticks: number,
+): boolean {
+  for (let lineIndex = startLine; lineIndex < lines.length; lineIndex += 1) {
+    const line = lines[lineIndex]!;
+    const stripped = stripContainerPrefix(line);
+
+    if (lineIndex > startLine) {
+      if (stripped.trim() === "" || fenceMarker(stripped) || isIndentedCode(stripped)) {
+        return false;
+      }
+    }
+
+    let index = lineIndex === startLine ? startColumn + ticks : 0;
+    while (index < line.length) {
+      if (line[index] !== "`") {
+        index += 1;
+        continue;
+      }
+
+      const length = countBackticks(line, index);
+      if (length === ticks) return true;
+      index += length;
+    }
+  }
+
+  return false;
+}
+
 function linkInline(
   line: string,
   pattern: RegExp,
   statusByLabel: ReadonlyMap<string, MessageCitationStatus>,
   state: InlineState,
+  canOpenCodeSpan: (ticks: number, column: number) => boolean,
 ): string {
   let output = "";
   let index = 0;
@@ -103,7 +153,9 @@ function linkInline(
     if (line[index] === "`") {
       const length = countBackticks(line, index);
       output += line.slice(index, index + length);
-      state.ticks = length;
+      if (canOpenCodeSpan(length, index)) {
+        state.ticks = length;
+      }
       index += length;
       continue;
     }
@@ -165,12 +217,19 @@ export function linkMaterialCitations(markdown: string, citations: MessageCitati
   const inline: InlineState = { ticks: 0 };
   let fence: { char: string; length: number } | null = null;
 
-  for (const line of lines) {
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const line = lines[lineIndex]!;
     const stripped = stripContainerPrefix(line);
     const trimmed = stripped.trim();
 
     if (fence) {
-      const close = trimmed.match(/^(`{3,}|~{3,})\s*$/);
+      // Only remove blockquote markers, not list markers: a literal `- ~~~`
+      // line inside a fence must not look like a closing fence. A tab or four
+      // leading spaces makes the line indented code, not a closing fence.
+      const blockquoteStripped = stripBlockquotePrefix(line);
+      const leading = blockquoteStripped.match(/^[ \t]*/)?.[0] ?? "";
+      const canClose = !leading.startsWith("\t") && leading.length < 4;
+      const close = canClose ? blockquoteStripped.trimStart().match(/^(`{3,}|~{3,})\s*$/) : null;
       if (close?.[1] && close[1].charAt(0) === fence.char && close[1].length >= fence.length) {
         fence = null;
         inline.ticks = 0;
@@ -198,7 +257,11 @@ export function linkMaterialCitations(markdown: string, citations: MessageCitati
       continue;
     }
 
-    output.push(linkInline(line, pattern, statusByLabel, inline));
+    output.push(
+      linkInline(line, pattern, statusByLabel, inline, (ticks, column) =>
+        hasClosingBacktickRun(lines, lineIndex, column, ticks),
+      ),
+    );
   }
 
   return output.join("\n");

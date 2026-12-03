@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   collectMaterialCitations,
   formatMaterialCitation,
+  hasMaterialCitationLabel,
+  materialCitationKey,
   parseMaterialCitations,
   sanitizeCitationFilename,
   type RetrievedMaterialCitation,
@@ -47,6 +49,11 @@ describe("parseMaterialCitations", () => {
       filename: "notes.pdf",
       pageNumber: 3,
     });
+  });
+
+  it("provides a cheap hint for whether a readback is useful", () => {
+    expect(hasMaterialCitationLabel("See [notes.pdf, p. 3].")).toBe(true);
+    expect(hasMaterialCitationLabel("No citation here.")).toBe(false);
   });
 
   it("rejects zero, oversized, and non-numeric page labels", () => {
@@ -136,7 +143,33 @@ describe("collectMaterialCitations", () => {
       },
     ]);
 
-    expect(citations[0]).toMatchObject({ status: "unverified", materialId: null });
+    expect(citations[0]).toMatchObject({
+      status: "unverified",
+      materialId: null,
+      ambiguous: true,
+    });
+  });
+
+  it("keeps a previously ambiguous label unverified on a later turn", () => {
+    const label = "[notes.pdf, p. 1]";
+    const citations = collectMaterialCitations(
+      `See ${label}.`,
+      [
+        {
+          materialId: "00000000-0000-4000-8000-000000000001",
+          filename: "notes.pdf",
+          pageNumber: 1,
+          label,
+        },
+      ],
+      new Set([materialCitationKey("notes.pdf", 1)]),
+    );
+
+    expect(citations[0]).toMatchObject({
+      status: "unverified",
+      materialId: null,
+      ambiguous: true,
+    });
   });
 
   it("deduplicates repeated labels and keeps their first order", () => {

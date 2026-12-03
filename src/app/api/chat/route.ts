@@ -30,7 +30,11 @@ import { isForeignKeyViolation } from "@/lib/db/errors";
 import { attachments, messages, type MessagePart } from "@/lib/db/schema";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
-import { collectMaterialCitations, type RetrievedMaterialCitation } from "@/lib/study/citations";
+import {
+  collectMaterialCitations,
+  materialCitationKey,
+  type RetrievedMaterialCitation,
+} from "@/lib/study/citations";
 import { getCourse, touchCourse } from "@/lib/study/courses";
 import { getMaterialToolResultBudget, MATERIAL_TOOL_MAX_STEPS } from "@/lib/study/material-limits";
 import { courseHasMaterials } from "@/lib/study/materials";
@@ -291,23 +295,26 @@ export async function POST(request: Request) {
     );
     // A follow-up may legitimately reuse a page that an earlier answer already
     // cited. Treat those verified pages as retrieved for this conversation, but
-    // never trust unverified citations.
-    const earlierCitations: RetrievedMaterialCitation[] = rows.flatMap(({ message }) =>
-      message.role === "assistant"
-        ? message.citations.flatMap((citation) =>
-            citation.status === "verified" && citation.materialId
-              ? [
-                  {
-                    materialId: citation.materialId,
-                    filename: citation.filename,
-                    pageNumber: citation.pageNumber,
-                    label: citation.label,
-                  },
-                ]
-              : [],
-          )
-        : [],
-    );
+    // never trust unverified citations. Ambiguous labels stay ambiguous for the
+    // rest of the conversation because the label cannot identify the material.
+    const earlierCitations: RetrievedMaterialCitation[] = [];
+    const earlierAmbiguousKeys = new Set<string>();
+    for (const { message } of rows) {
+      if (message.role !== "assistant") continue;
+      for (const citation of message.citations) {
+        if (citation.ambiguous) {
+          earlierAmbiguousKeys.add(materialCitationKey(citation.filename, citation.pageNumber));
+        }
+        if (citation.status === "verified" && citation.materialId) {
+          earlierCitations.push({
+            materialId: citation.materialId,
+            filename: citation.filename,
+            pageNumber: citation.pageNumber,
+            label: citation.label,
+          });
+        }
+      }
+    }
     const retrievedCitations = new Map<string, RetrievedMaterialCitation>();
     const context = await buildChatContext({
       rows,
@@ -386,10 +393,11 @@ export async function POST(request: Request) {
       // Keep citations in course chats even if material tools are disabled now;
       // earlier verified citations still identify retrieved pages.
       const citations = courseId
-        ? collectMaterialCitations(storedText, [
-            ...earlierCitations,
-            ...retrievedCitations.values(),
-          ])
+        ? collectMaterialCitations(
+            storedText,
+            [...earlierCitations, ...retrievedCitations.values()],
+            earlierAmbiguousKeys,
+          )
         : [];
 
       await addMessage({

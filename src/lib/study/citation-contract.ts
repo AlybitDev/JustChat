@@ -26,6 +26,8 @@ export const messageCitationSchema = z
     pageNumber: z.number().int().min(1).max(MAX_CITATION_PAGE_NUMBER),
     materialId: z.string().uuid().nullable(),
     status: z.enum(MESSAGE_CITATION_STATUSES),
+    /** True when two materials normalize to the same label in this conversation. */
+    ambiguous: z.boolean().optional(),
   })
   .superRefine((citation, context) => {
     if (citation.status === "verified" && !citation.materialId) {

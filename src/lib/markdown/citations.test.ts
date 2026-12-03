@@ -135,6 +135,24 @@ describe("linkMaterialCitations", () => {
     );
   });
 
+  it("does not let list-looking code content close a fence", () => {
+    const markdown = ["~~~text", "- ~~~", "[notes.pdf, p. 3]", "~~~"].join("\n");
+
+    expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
+  });
+
+  it("does not let four-space-indented fence content close a fence", () => {
+    const markdown = ["~~~text", "    ~~~", "[notes.pdf, p. 3]", "~~~"].join("\n");
+
+    expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
+  });
+
+  it("treats an unmatched backtick as literal text", () => {
+    const result = linkMaterialCitations("Use ` literally; see [notes.pdf, p. 3].", [citation()]);
+
+    expect(result).toBe("Use ` literally; see [notes.pdf · p. 3](#material-citation-verified).");
+  });
+
   it("leaves fenced code inside blockquotes and list items untouched", () => {
     const markdown = [
       "> ```md",

@@ -36,6 +36,7 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
+import { hasMaterialCitationLabel } from "@/lib/study/citations";
 import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
 import { STUDY_MODE_META, type StudyMode } from "@/lib/study/modes";
 import { conversationMessagesResponseSchema, pendingUploadsResponseSchema } from "@/lib/validators";
@@ -475,6 +476,7 @@ export function ChatView({
     let responseStarted = false;
     let finalAssistantId = optimisticAssistantId;
     let finalConversationId = conversationId;
+    let fullText = "";
 
     try {
       const response = await fetch("/api/chat", {
@@ -534,7 +536,6 @@ export function ChatView({
       if (!reader) throw new Error("The response stream was empty");
 
       const decoder = new TextDecoder();
-      let fullText = "";
 
       while (true) {
         const { done, value } = await reader.read();
@@ -612,12 +613,14 @@ export function ChatView({
       abortRef.current = null;
       // The server saves the message before closing the stream. Reload it so
       // citation verification and the exact persisted text replace the
-      // optimistic copy. Regeneration uses the same path.
+      // optimistic copy. Skip the extra fetch when the answer cannot carry a
+      // citation chip; regeneration always reloads.
       if (
         responseStarted &&
         finalConversationId &&
         !wasNewConversation &&
-        (!controller.signal.aborted || regenerate)
+        (regenerate ||
+          (!controller.signal.aborted && Boolean(courseId) && hasMaterialCitationLabel(fullText)))
       ) {
         setIsSyncing(true);
         await syncConversationMessages(finalConversationId);
