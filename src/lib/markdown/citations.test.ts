@@ -153,6 +153,12 @@ describe("linkMaterialCitations", () => {
     expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
   });
 
+  it("does not let a blockquote line close a top-level fence", () => {
+    const markdown = ["~~~text", "> ~~~", "[notes.pdf, p. 3]", "~~~"].join("\n");
+
+    expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
+  });
+
   it("keeps code spans across indented paragraph continuations", () => {
     const markdown = ["`before", "    continuation", "[notes.pdf, p. 3]", "after`"].join("\n");
 

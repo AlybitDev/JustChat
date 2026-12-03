@@ -8,10 +8,6 @@ type ScanState = { budget: number; exhausted: boolean };
 const MIN_LOOKAHEAD_BUDGET = 4_096;
 const LOOKAHEAD_BUDGET_FACTOR = 4;
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 /** Turn a stored label into the short text shown inside a citation chip. */
 export function formatCitationDisplay(label: string): string {
   const text = label.replace(/^\[/, "").replace(/\]$/, "");
@@ -154,7 +150,7 @@ function hasClosingBacktickRun(
 
 function linkInline(
   line: string,
-  pattern: RegExp,
+  labels: readonly string[],
   statusByLabel: ReadonlyMap<string, MessageCitationStatus>,
   state: InlineState,
   canOpenCodeSpan: (ticks: number, column: number) => boolean,
@@ -198,17 +194,23 @@ function linkInline(
       continue;
     }
 
-    pattern.lastIndex = index;
-    const match = pattern.exec(line);
-    if (match) {
-      const status = statusByLabel.get(match[0]);
-      const trailing = line[index + match[0].length];
-      if (status && trailing !== "(") {
-        output += `[${formatCitationDisplay(match[0])}](${CITATION_HREF_PREFIX}${status})`;
-      } else {
-        output += match[0];
+    let match: string | null = null;
+    for (const label of labels) {
+      if (line.startsWith(label, index)) {
+        match = label;
+        break;
       }
-      index += match[0].length;
+    }
+
+    if (match) {
+      const status = statusByLabel.get(match);
+      const trailing = line[index + match.length];
+      if (status && trailing !== "(") {
+        output += `[${formatCitationDisplay(match)}](${CITATION_HREF_PREFIX}${status})`;
+      } else {
+        output += match;
+      }
+      index += match.length;
       continue;
     }
 
@@ -236,7 +238,6 @@ export function linkMaterialCitations(markdown: string, citations: MessageCitati
 
   // Longest labels first so page 10 wins over page 1 at the same position.
   const labels = [...statusByLabel.keys()].sort((left, right) => right.length - left.length);
-  const pattern = new RegExp(labels.map(escapeRegExp).join("|"), "y");
 
   const lines = markdown.split("\n");
   const output: string[] = [];
@@ -245,7 +246,7 @@ export function linkMaterialCitations(markdown: string, citations: MessageCitati
     budget: Math.max(MIN_LOOKAHEAD_BUDGET, markdown.length * LOOKAHEAD_BUDGET_FACTOR),
     exhausted: false,
   };
-  let fence: { char: string; length: number } | null = null;
+  let fence: { char: string; length: number; quoted: boolean } | null = null;
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
     const line = lines[lineIndex]!;
@@ -253,13 +254,14 @@ export function linkMaterialCitations(markdown: string, citations: MessageCitati
     const trimmed = stripped.trim();
 
     if (fence) {
-      // Only remove blockquote markers, not list markers: a literal `- ~~~`
-      // line inside a fence must not look like a closing fence. A tab or four
-      // leading spaces makes the line indented code, not a closing fence.
-      const blockquoteStripped = stripBlockquotePrefix(line);
-      const leading = blockquoteStripped.match(/^[ \t]*/)?.[0] ?? "";
+      // Only remove blockquote markers for a fence opened inside a blockquote:
+      // a literal `> ~~~` line must not close a top-level fence. List markers
+      // are never stripped from fenced content. A tab or four leading spaces
+      // makes the line indented code, not a closing fence.
+      const candidate = fence.quoted ? stripBlockquotePrefix(line) : line;
+      const leading = candidate.match(/^[ \t]*/)?.[0] ?? "";
       const canClose = !leading.includes("\t") && leading.length < 4;
-      const close = canClose ? blockquoteStripped.trimStart().match(/^(`{3,}|~{3,})\s*$/) : null;
+      const close = canClose ? candidate.trimStart().match(/^(`{3,}|~{3,})\s*$/) : null;
       if (close?.[1] && close[1].charAt(0) === fence.char && close[1].length >= fence.length) {
         fence = null;
         inline.ticks = 0;
@@ -275,7 +277,7 @@ export function linkMaterialCitations(markdown: string, citations: MessageCitati
 
     const marker = fenceMarker(stripped);
     if (marker) {
-      fence = marker;
+      fence = { ...marker, quoted: stripBlockquotePrefix(line) !== line };
       inline.ticks = 0;
       output.push(line);
       continue;
@@ -288,7 +290,7 @@ export function linkMaterialCitations(markdown: string, citations: MessageCitati
     }
 
     output.push(
-      linkInline(line, pattern, statusByLabel, inline, (ticks, column) =>
+      linkInline(line, labels, statusByLabel, inline, (ticks, column) =>
         hasClosingBacktickRun(lines, lineIndex, column, ticks, scan),
       ),
     );
