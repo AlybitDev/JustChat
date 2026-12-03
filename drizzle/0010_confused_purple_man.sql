@@ -1,0 +1,1 @@
+ALTER TABLE "messages" ADD COLUMN "plots" jsonb DEFAULT '[]'::jsonb NOT NULL;
