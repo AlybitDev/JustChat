@@ -28,6 +28,12 @@ import {
 import { getDb } from "@/lib/db";
 import { isForeignKeyViolation } from "@/lib/db/errors";
 import { attachments, messages, type MessagePart } from "@/lib/db/schema";
+import {
+  MAX_PLOTS_PER_MESSAGE,
+  PLOT_TOOL_CONTEXT_RESERVE_TOKENS,
+  type PlotSpec,
+} from "@/lib/math/plot-spec";
+import { createPlotTools, PLOT_TOOL_MAX_STEPS } from "@/lib/math/plot-tools";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
 import {
@@ -38,10 +44,7 @@ import {
 import { getCourse, touchCourse } from "@/lib/study/courses";
 import { getMaterialToolResultBudget, MATERIAL_TOOL_MAX_STEPS } from "@/lib/study/material-limits";
 import { courseHasMaterials } from "@/lib/study/materials";
-import {
-  createCourseMaterialTools,
-  trimMaterialToolStepMessages,
-} from "@/lib/study/material-tools";
+import { createCourseMaterialTools, trimToolStepMessages } from "@/lib/study/material-tools";
 import { DEFAULT_STUDY_MODE, type StudyMode } from "@/lib/study/modes";
 import type { MessageCitation } from "@/types/chat";
 import {
@@ -103,6 +106,7 @@ export async function POST(request: Request) {
     }
 
     const resolved = await resolveModel(assignedModelId);
+    const plotToolsEnabled = resolved.model.supportsTools;
 
     if (input.thinkingMode === "deep" && !resolved.model.supportsDeepThinking) {
       throw new ApiError(400, "Deep thinking is not enabled for this model");
@@ -132,7 +136,11 @@ export async function POST(request: Request) {
     const useMaterialTools = materialBudget !== null;
     const contextReserveTokens = materialBudget?.reserveTokens ?? 0;
     const materialResultChars = materialBudget?.maxResultChars ?? 0;
-    const preliminaryContextLimit = Math.max(1024, baseContextLimit - contextReserveTokens);
+    const plotReserveTokens = plotToolsEnabled ? PLOT_TOOL_CONTEXT_RESERVE_TOKENS : 0;
+    const preliminaryContextLimit = Math.max(
+      1024,
+      baseContextLimit - contextReserveTokens - plotReserveTokens,
+    );
 
     let userMessageId: string | null = null;
     let latestUserMessageId: string;
@@ -322,12 +330,13 @@ export async function POST(request: Request) {
       }
     }
     const retrievedCitations = new Map<string, RetrievedMaterialCitation>();
+    const createdPlots: PlotSpec[] = [];
     const context = await buildChatContext({
       rows,
       latestUserMessageId,
       maxContextTokens: settings.maxContextTokens,
       model: effectiveModel,
-      reserveTokens: contextReserveTokens,
+      reserveTokens: contextReserveTokens + plotReserveTokens,
     });
 
     const providerOptions = buildReasoningProviderOptions({
@@ -355,21 +364,40 @@ export async function POST(request: Request) {
             },
           )
         : null;
+    const plotTools = plotToolsEnabled
+      ? createPlotTools({
+          onPlotCreated: (plot) => {
+            if (createdPlots.length < MAX_PLOTS_PER_MESSAGE) createdPlots.push(plot);
+          },
+        })
+      : null;
+    const tools = { ...(materialTools ?? {}), ...(plotTools ?? {}) };
+    const hasTools = Object.keys(tools).length > 0;
+    const toolMaxSteps = Math.max(
+      materialTools ? MATERIAL_TOOL_MAX_STEPS : 0,
+      plotTools ? PLOT_TOOL_MAX_STEPS : 0,
+    );
     const result = streamText({
       model: resolved.languageModel,
-      system: buildSystemPrompt(mode, { courseMaterials: useMaterialTools }),
+      system: buildSystemPrompt(mode, {
+        courseMaterials: useMaterialTools,
+        plots: plotToolsEnabled,
+      }),
       messages: context.messages,
       maxOutputTokens: effectiveMaxOutputTokens,
       providerOptions: providerOptions as never,
       abortSignal: request.signal,
-      ...(materialTools
+      ...(hasTools
         ? {
-            tools: materialTools,
-            stopWhen: stepCountIs(MATERIAL_TOOL_MAX_STEPS),
+            tools,
+            stopWhen: stepCountIs(toolMaxSteps),
             prepareStep: ({ messages }) => ({
-              messages: trimMaterialToolStepMessages(
+              messages: trimToolStepMessages(
                 messages,
-                context.contextLimit + (materialBudget?.resultTokens ?? 0),
+                Math.min(
+                  baseContextLimit,
+                  context.contextLimit + (materialBudget?.resultTokens ?? 0) + plotReserveTokens,
+                ),
               ),
             }),
           }
@@ -405,6 +433,7 @@ export async function POST(request: Request) {
             earlierAmbiguousKeys,
           )
         : [];
+      const plots = createdPlots.slice(0, MAX_PLOTS_PER_MESSAGE);
 
       await addMessage({
         id: assistantMessageId,
@@ -413,6 +442,7 @@ export async function POST(request: Request) {
         parts: [{ type: "text", text: storedText }],
         text: storedText,
         citations,
+        plots,
         modelId: resolved.model.id,
         modelLabel: resolved.model.displayName,
         thinkingMode: input.thinkingMode,
@@ -463,8 +493,8 @@ export async function POST(request: Request) {
           } else if (finishReason === "tool-calls" || stoppedBy === "stop-condition") {
             finalStatus = "error";
             const notice = fullText.trim()
-              ? "\n\nThe material lookup stopped before a final answer. Please try again."
-              : "The material lookup stopped before a final answer. Please try again.";
+              ? "\n\nThe tool call stopped before a final answer. Please try again."
+              : "The tool call stopped before a final answer. Please try again.";
             fullText += notice;
             controller.enqueue(encoder.encode(notice));
           } else if (!finalStepText.trim()) {
@@ -528,6 +558,7 @@ export async function POST(request: Request) {
         "X-User-Message-Id": userMessageId ?? "",
         "X-Model-Id": resolved.model.id,
         "X-Model-Label": encodeURIComponent(resolved.model.displayName),
+        "X-Plot-Tools": plotToolsEnabled ? "true" : "false",
         "X-Context-Limit": String(context.contextLimit),
         "X-Context-Tokens": String(context.estimatedTokens),
         "X-Context-Trimmed": context.trimmed ? "true" : "false",

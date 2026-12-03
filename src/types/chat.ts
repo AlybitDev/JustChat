@@ -1,3 +1,4 @@
+import type { PlotSpec } from "@/lib/math/plot-spec";
 import type { StudyMode } from "@/lib/study/modes";
 import type { MessageCitation } from "@/lib/study/citation-contract";
 
@@ -35,6 +36,7 @@ export type ChatMessage = {
   parts: ChatPart[];
   text: string;
   citations: MessageCitation[];
+  plots: PlotSpec[];
   modelLabel: string | null;
   thinkingMode: ThinkingMode;
   status: "streaming" | "complete" | "stopped" | "error";
