@@ -101,6 +101,15 @@ export async function recordCardReview(
     // Do not let a long-running lock holder pin a shared connection forever.
     await tx.execute(sql`set local lock_timeout = '5s'`);
 
+    // Serialize one user's review writes without making them wait behind a
+    // card lock. A second concurrent request fails fast instead of queueing.
+    const lockRows = await tx.execute(
+      sql`select pg_try_advisory_xact_lock(hashtextextended(${`justchat-review:${input.userId}`}, 0)) as acquired`,
+    );
+    if (lockRows[0]?.acquired !== true) {
+      throw new ApiError(409, "Another review is being saved. Try again.");
+    }
+
     // Lock the card row so concurrent reviews of the same card schedule
     // sequentially, including when the card has no prior review.
     const [card] = await tx

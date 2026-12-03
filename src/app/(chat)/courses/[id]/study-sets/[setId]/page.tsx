@@ -3,12 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Markdown } from "@/components/chat/markdown";
+import { CardDueBadge } from "@/components/study/card-due-badge";
 import { FlashcardReview } from "@/components/study/flashcard-review";
-import { Badge } from "@/components/ui/badge";
-import { RelativeTime } from "@/components/ui/relative-time";
 import { requireUserPage } from "@/lib/auth/session";
 import { getCourse } from "@/lib/study/courses";
-import { isCardDue } from "@/lib/study/scheduler";
 import { getStudySetDetail } from "@/lib/study/study-sets";
 import { formatDateTime } from "@/lib/utils";
 import { uuidParamSchema } from "@/lib/validators";
@@ -94,8 +92,6 @@ export default async function StudySetPage({ params }: PageProps) {
           {studySet.cards.length > 0 ? (
             <ol className="space-y-3">
               {studySet.cards.map((card) => {
-                const due = isCardDue(card.review?.dueAt ?? null, now);
-
                 return (
                   <li className="border-border bg-card rounded-2xl border p-5" key={card.id}>
                     <div className="flex items-start justify-between gap-4">
@@ -127,17 +123,11 @@ export default async function StudySetPage({ params }: PageProps) {
                         {card.sourcePageNumber ? `, p. ${card.sourcePageNumber}` : ""}
                       </span>
                       {studySet.reviewsAvailable ? (
-                        card.review ? (
-                          due ? (
-                            <Badge variant="warning">Due now</Badge>
-                          ) : (
-                            <Badge variant="secondary">
-                              Next review <RelativeTime value={card.review.dueAt} />
-                            </Badge>
-                          )
-                        ) : (
-                          <Badge variant="secondary">New</Badge>
-                        )
+                        <CardDueBadge
+                          dueAt={card.review?.dueAt ?? null}
+                          now={now.toISOString()}
+                          reviewed={card.review !== null}
+                        />
                       ) : null}
                     </div>
                   </li>
