@@ -699,6 +699,10 @@ export function ChatView({
           setMessages(previousMessages);
           setInput(sentInput);
           setAttachments(sentAttachments);
+        } else if (regenerate) {
+          // The server keeps the prior answer when a replacement fails.
+          setMessages(previousMessages);
+          router.refresh();
         } else {
           setMessages((current) =>
             current.map((item) => {
