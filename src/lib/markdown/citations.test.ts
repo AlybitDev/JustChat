@@ -159,6 +159,15 @@ describe("linkMaterialCitations", () => {
     expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
   });
 
+  it("keeps citation chips on a long line with several short code spans", () => {
+    const prose = "a".repeat(720);
+    const markdown = `${prose} \`a\` \`b\` \`c\` \`d\` ${prose} [notes.pdf, p. 3]`;
+
+    expect(linkMaterialCitations(markdown, [citation()])).toContain(
+      "[notes.pdf · p. 3](#material-citation-verified)",
+    );
+  });
+
   it("falls back to untouched text when backtick lookahead exhausts its budget", () => {
     const runs = Array.from({ length: 100 }, (_, index) => "`".repeat(index + 1)).join(" ");
     const markdown = `${runs} [notes.pdf, p. 3]`;

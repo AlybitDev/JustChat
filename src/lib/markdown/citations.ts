@@ -93,10 +93,21 @@ function countBackticks(line: string, index: number): number {
   return length;
 }
 
+function consumeScanBudget(scan: ScanState, chars: number): boolean {
+  scan.budget -= chars;
+  if (scan.budget < 0) {
+    scan.exhausted = true;
+    return false;
+  }
+  return true;
+}
+
 /**
  * CommonMark treats an unmatched backtick run as literal text. Look ahead for a
  * run of the same length before a blank line, fence, or indented code block so
  * a stray backtick does not suppress citations for the rest of the answer.
+ * Charge only the characters actually examined; short code spans on a long line
+ * must not exhaust the shared budget.
  */
 function hasClosingBacktickRun(
   lines: string[],
@@ -107,15 +118,11 @@ function hasClosingBacktickRun(
 ): boolean {
   for (let lineIndex = startLine; lineIndex < lines.length; lineIndex += 1) {
     const line = lines[lineIndex]!;
-    scan.budget -= line.length + 1;
-    if (scan.budget < 0) {
-      scan.exhausted = true;
-      return false;
-    }
-
-    const stripped = stripContainerPrefix(line);
 
     if (lineIndex > startLine) {
+      const stripped = stripContainerPrefix(line);
+      if (!consumeScanBudget(scan, line.length)) return false;
+
       // An indented line can be a paragraph continuation, so it does not end a
       // code span; only a blank line or a fence does.
       if (stripped.trim() === "" || fenceMarker(stripped)) {
@@ -126,14 +133,20 @@ function hasClosingBacktickRun(
     let index = lineIndex === startLine ? startColumn + ticks : 0;
     while (index < line.length) {
       if (line[index] !== "`") {
-        index += 1;
+        const next = line.indexOf("`", index);
+        const end = next === -1 ? line.length : next;
+        if (!consumeScanBudget(scan, end - index)) return false;
+        index = end;
         continue;
       }
 
       const length = countBackticks(line, index);
+      if (!consumeScanBudget(scan, length)) return false;
       if (length === ticks) return true;
       index += length;
     }
+
+    if (lineIndex + 1 < lines.length && !consumeScanBudget(scan, 1)) return false;
   }
 
   return false;
