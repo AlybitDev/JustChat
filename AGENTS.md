@@ -60,16 +60,17 @@ Shipped so far:
 - Private PDF/text course materials with page-aware extraction and scanned-PDF rejection.
 - Course-scoped tools to list, search, and read extracted material pages, with page citations and prompt-injection defenses.
 - Grounded flashcard generation validated with Zod, deduplicated, capped per set and per day, and persisted with page citations.
+- Flashcard review with reveal, again/hard/good/easy ratings, per-card due dates from a pure scheduler, and a per-set due count.
 
 Planned next:
 
-- Review ratings, due dates, and a spaced-review queue for generated cards.
+- A course-wide due queue, streaks, and review progress.
 - Citation rendering and source verification in tutor answers.
 - AI-generated quiz sets validated with Zod before saving, with saved attempts.
 - Deterministic 2D function plots and numeric checks.
 - Caps for material size, generations per deployment day, and a deployment-wide generation budget (partially shipped with flashcard caps).
 
-Do not start retrieval, scheduling, or subject-pack work before the material -> practice -> review loop ships. The detailed phase order is in `docs/study-roadmap.md`.
+The core material -> practice -> review loop is the priority. Do not start retrieval, subject-pack, or course-wide progress work ahead of the phase order in `docs/study-roadmap.md`.
 
 ### Explicit non-goals for the first study release
 
@@ -77,7 +78,7 @@ OCR and handwriting recognition, image generation, autonomous agents and tool ma
 
 ### Current status
 
-The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, and grounded flashcard generation with usage accounting. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Review scheduling, quizzes, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, grounded flashcard generation with usage accounting, and per-set flashcard review with due dates. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Quizzes, course-wide review progress, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -212,7 +213,7 @@ Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter 
 | --------------- | ----------------------- | ----------------------------------------------------------------------------------- |
 | `study_sets`    | Generated flashcard set | Owner; course FK; material FK; filename snapshot; kind; card count; model snapshot. |
 | `cards`         | Flashcard content       | Study-set FK; front; back; topic; source page; stable unique position.              |
-| `card_reviews`  | Review history (next)   | Card FK; user FK; rating; reviewed-at; due-at; interval; ease.                      |
+| `card_reviews`  | Review history          | Card FK; user FK; rating; reviewed-at; due-at; interval; ease.                      |
 | `quiz_attempts` | Quiz results (later)    | Study-set FK; user FK; score; answers JSONB validated with Zod.                     |
 | `usage_events`  | Generation accounting   | User; course; kind; status; model; input/output tokens; time.                       |
 

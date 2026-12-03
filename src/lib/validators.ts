@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { STUDY_MODES } from "@/lib/study/modes";
-import { FOLDER_SCOPES } from "@/types/study";
+import { CARD_RATINGS, FOLDER_SCOPES } from "@/types/study";
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address"),
@@ -122,6 +122,11 @@ export const createFlashcardSetSchema = z.object({
   count: z.coerce.number().int().min(1).max(50).optional().default(10),
 });
 
+export const recordCardReviewSchema = z.object({
+  cardId: z.string().uuid("Choose a card"),
+  rating: z.enum(CARD_RATINGS),
+});
+
 export const messagePartSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("text"),
@@ -179,3 +184,4 @@ export type CreateFolderInput = z.infer<typeof createFolderSchema>;
 export type UpdateFolderInput = z.infer<typeof updateFolderSchema>;
 export type UpdateConversationInput = z.infer<typeof updateConversationSchema>;
 export type CreateFlashcardSetInput = z.infer<typeof createFlashcardSetSchema>;
+export type RecordCardReviewInput = z.infer<typeof recordCardReviewSchema>;

@@ -14,7 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { STUDY_MODES } from "@/lib/study/modes";
-import { FOLDER_SCOPES } from "@/types/study";
+import { CARD_RATINGS, FOLDER_SCOPES } from "@/types/study";
 
 export const providerTypeEnum = pgEnum("provider_type", [
   "openai",
@@ -49,7 +49,7 @@ export const messageStatusEnum = pgEnum("message_status", [
 
 export const studySetKindEnum = pgEnum("study_set_kind", ["flashcard", "quiz"]);
 
-export const cardRatingEnum = pgEnum("card_rating", ["again", "hard", "good", "easy"]);
+export const cardRatingEnum = pgEnum("card_rating", CARD_RATINGS);
 
 export const usageEventKindEnum = pgEnum("usage_event_kind", ["flashcard_generation"]);
 

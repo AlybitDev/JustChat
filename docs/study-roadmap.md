@@ -87,7 +87,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** upload material, generate a study set, and review it.
 
-**Status:** In progress. Material upload, page-aware extraction, course-scoped material tools, and flashcard generation shipped.
+**Status:** In progress. Material upload, page-aware extraction, course-scoped material tools, flashcard generation, and per-set flashcard review shipped.
 
 ### Deliverables
 
@@ -99,7 +99,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Generation route using `generateObject` with Zod schemas for flashcards.
 - [ ] Quiz generation with a Zod schema and saved attempts.
 - [x] Card deduplication and per-set, per-user, per-day, and per-deployment caps.
-- [ ] Review UI with reveal, again/hard/good/easy ratings, and a due count.
+- [x] Review UI with reveal, again/hard/good/easy ratings, and a due count.
 - [x] Citation rendering on generated cards.
 - [ ] Citation rendering and source verification for tutor answers.
 
@@ -110,16 +110,18 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Oversized files, unsupported types, and scanned PDFs fail with safe messages.
 - [x] Malformed model output is rejected and never saved.
 - [x] Material, study-set, and card ownership is enforced server-side.
+- [x] A learner can review a set, rate each card, and see the due count change.
 - [x] Generation caps (per set, per user, per day, and per deployment) are enforced before the provider call.
-- [x] Tests cover extraction, schemas, deduplication, context selection, and cap limits.
-- [ ] Review and quiz paths stay covered once their UI lands.
+- [x] Tests cover extraction, schemas, deduplication, context selection, cap limits, and scheduler transitions.
+- [x] A rating can only be saved for a card in the authenticated user's own set and course.
+- [ ] Quiz paths stay covered once their UI lands.
 
 ### PR slices
 
 1. [x] `feat(materials): add private PDF/text upload and extraction`
 2. [x] `feat(study): add course material search and page tools`
 3. [x] `feat(study): add flashcard generation, persistence, and usage accounting`
-4. [ ] `feat(study): add the flashcard review UI`
+4. [x] `feat(study): add the flashcard review UI`
 5. [ ] `feat(study): add quiz generation and attempts`
 6. [ ] `feat(study): cite material pages in tutor answers`
 
@@ -166,7 +168,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** turn review into a habit.
 
-- A pure, unit-tested spaced-repetition scheduler (start with SM-2; evaluate FSRS later).
+- [x] A pure, unit-tested spaced-repetition scheduler (SM-2 style; shipped with the review UI).
 - Due queue, streaks, and review history.
 - Mastery estimates per topic and weak-topic surfacing.
 - A study plan generated from an exam date and available study time.

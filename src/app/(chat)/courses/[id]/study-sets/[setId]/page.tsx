@@ -3,8 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Markdown } from "@/components/chat/markdown";
+import { FlashcardReview } from "@/components/study/flashcard-review";
+import { Badge } from "@/components/ui/badge";
+import { RelativeTime } from "@/components/ui/relative-time";
 import { requireUserPage } from "@/lib/auth/session";
 import { getCourse } from "@/lib/study/courses";
+import { isCardDue } from "@/lib/study/scheduler";
 import { getStudySetDetail } from "@/lib/study/study-sets";
 import { formatDateTime } from "@/lib/utils";
 import { uuidParamSchema } from "@/lib/validators";
@@ -27,6 +31,8 @@ export default async function StudySetPage({ params }: PageProps) {
 
   const studySet = await getStudySetDetail(user.id, course.id, setId.data);
   if (!studySet) notFound();
+
+  const now = new Date();
 
   return (
     <div className="flex-1 scrollbar-thin overflow-y-auto">
@@ -54,50 +60,82 @@ export default async function StudySetPage({ params }: PageProps) {
             <span>{formatDateTime(studySet.createdAt)}</span>
           </p>
           <p className="text-muted-foreground mt-3 max-w-prose text-sm leading-relaxed">
-            Read each prompt and try to answer before reading the back. Ratings and due dates arrive
-            with review scheduling.
+            Reveal each answer before rating it. Again, hard, good, and easy set the next due date.
           </p>
         </header>
 
-        {studySet.cards.length > 0 ? (
-          <ol className="mt-8 space-y-3">
-            {studySet.cards.map((card) => (
-              <li className="border-border bg-card rounded-2xl border p-5" key={card.id}>
-                <div className="flex items-start justify-between gap-4">
-                  <span className="text-muted-foreground text-xs font-medium tabular-nums">
-                    {card.position + 1}
-                  </span>
-                  {card.topic ? (
-                    <span className="text-muted-foreground text-xs">{card.topic}</span>
-                  ) : null}
-                </div>
+        <FlashcardReview
+          cards={studySet.cards}
+          courseId={course.id}
+          materialFilename={studySet.materialFilename}
+          now={now.toISOString()}
+          studySetId={studySet.id}
+        />
 
-                <div className="mt-3 text-sm leading-relaxed">
-                  <Markdown>{card.front}</Markdown>
-                </div>
+        <section aria-labelledby="all-cards-heading" className="mt-9">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-lg font-medium" id="all-cards-heading">
+              <Layers className="text-muted-foreground size-4" />
+              All cards
+            </h2>
+            <span className="text-muted-foreground text-xs">{studySet.cardCount} cards</span>
+          </div>
 
-                <details className="group border-border mt-4 border-t pt-3">
-                  <summary className="text-muted-foreground hover:text-foreground focus-visible:ring-ring cursor-pointer rounded-lg text-xs font-medium transition outline-none focus-visible:ring-2">
-                    Show answer
-                  </summary>
-                  <div className="mt-3 text-sm leading-relaxed">
-                    <Markdown>{card.back}</Markdown>
-                  </div>
-                </details>
+          {studySet.cards.length > 0 ? (
+            <ol className="space-y-3">
+              {studySet.cards.map((card) => {
+                const due = isCardDue(card.review?.dueAt ?? null, now);
 
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <span className="bg-muted text-muted-foreground inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs">
-                    <BookOpen className="size-3" />
-                    {studySet.materialFilename}
-                    {card.sourcePageNumber ? `, p. ${card.sourcePageNumber}` : ""}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-muted-foreground mt-8 text-sm">This set has no cards.</p>
-        )}
+                return (
+                  <li className="border-border bg-card rounded-2xl border p-5" key={card.id}>
+                    <div className="flex items-start justify-between gap-4">
+                      <span className="text-muted-foreground text-xs font-medium tabular-nums">
+                        {card.position + 1}
+                      </span>
+                      {card.topic ? (
+                        <span className="text-muted-foreground text-xs">{card.topic}</span>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-3 text-sm leading-relaxed">
+                      <Markdown>{card.front}</Markdown>
+                    </div>
+
+                    <details className="group border-border mt-4 border-t pt-3">
+                      <summary className="text-muted-foreground hover:text-foreground focus-visible:ring-ring cursor-pointer rounded-lg text-xs font-medium transition outline-none focus-visible:ring-2">
+                        Show answer
+                      </summary>
+                      <div className="mt-3 text-sm leading-relaxed">
+                        <Markdown>{card.back}</Markdown>
+                      </div>
+                    </details>
+
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      <span className="bg-muted text-muted-foreground inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs">
+                        <BookOpen className="size-3" />
+                        {studySet.materialFilename}
+                        {card.sourcePageNumber ? `, p. ${card.sourcePageNumber}` : ""}
+                      </span>
+                      {card.review ? (
+                        due ? (
+                          <Badge variant="warning">Due now</Badge>
+                        ) : (
+                          <Badge variant="secondary">
+                            Next review <RelativeTime value={card.review.dueAt} />
+                          </Badge>
+                        )
+                      ) : (
+                        <Badge variant="secondary">New</Badge>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <p className="text-muted-foreground text-sm">This set has no cards.</p>
+          )}
+        </section>
       </div>
     </div>
   );
