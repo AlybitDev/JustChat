@@ -26,7 +26,6 @@ import { toast } from "sonner";
 
 import { ContextMeter } from "@/components/chat/context-meter";
 import { Markdown } from "@/components/chat/markdown";
-import { PlotCard } from "@/components/chat/plot-card";
 import { Logo } from "@/components/logo";
 import { StudyModePicker } from "@/components/study/study-mode-picker";
 import { Button } from "@/components/ui/button";
@@ -37,7 +36,6 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
-import { PLOT_TOOL_CONTEXT_RESERVE_TOKENS } from "@/lib/math/plot-spec";
 import { hasMaterialCitationLabel } from "@/lib/study/citations";
 import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
 import { STUDY_MODE_META, type StudyMode } from "@/lib/study/modes";
@@ -151,13 +149,6 @@ function MessageItem({
       </div>
       <div className="min-w-0 flex-1">
         {message.text ? <Markdown citations={message.citations}>{message.text}</Markdown> : null}
-        {message.plots.length > 0 ? (
-          <div className="mt-3 space-y-3">
-            {message.plots.map((plot, index) => (
-              <PlotCard key={`${message.id}-plot-${index}`} plot={plot} />
-            ))}
-          </div>
-        ) : null}
         {!message.text && isStreaming ? <TypingDots /> : null}
         {!message.text && !isStreaming ? (
           <p className="text-muted-foreground text-sm">No response was saved.</p>
@@ -271,11 +262,7 @@ export function ChatView({
     courseId && settings.materialToolsEnabled && selectedModel?.supportsTools
       ? getMaterialToolResultBudget(baseContextLimit)
       : null;
-  const plotReserveTokens = selectedModel?.supportsTools ? PLOT_TOOL_CONTEXT_RESERVE_TOKENS : 0;
-  const contextLimit = Math.max(
-    1024,
-    baseContextLimit - (materialBudget?.reserveTokens ?? 0) - plotReserveTokens,
-  );
+  const contextLimit = Math.max(1024, baseContextLimit - (materialBudget?.reserveTokens ?? 0));
 
   const estimatedContext =
     messages.reduce((total, message) => total + estimateChatMessageTokens(message), 0) +
@@ -451,7 +438,6 @@ export function ChatView({
       parts: optimisticParts,
       text: content,
       citations: [],
-      plots: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "complete",
@@ -467,7 +453,6 @@ export function ChatView({
       parts: [],
       text: "",
       citations: [],
-      plots: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "streaming",
@@ -492,7 +477,6 @@ export function ChatView({
     let finalAssistantId = optimisticAssistantId;
     let finalConversationId = conversationId;
     let fullText = "";
-    let responsePlotsEnabled = false;
 
     try {
       const response = await fetch("/api/chat", {
@@ -521,7 +505,6 @@ export function ChatView({
       const serverAssistantId = response.headers.get("X-Assistant-Message-Id");
       const headerModelId = response.headers.get("X-Model-Id");
       const headerModelLabel = decodeHeader(response.headers.get("X-Model-Label"));
-      responsePlotsEnabled = response.headers.get("X-Plot-Tools") === "true";
       if (headerModelId) setAssignedModelId(headerModelId);
       if (serverConversationId) {
         finalConversationId = serverConversationId;
@@ -629,16 +612,15 @@ export function ChatView({
       setIsStreaming(false);
       abortRef.current = null;
       // The server saves the message before closing the stream. Reload it so
-      // citation verification, plot specs, and the exact persisted text replace
-      // the optimistic copy. New conversations reload from the route change,
-      // and a stopped ordinary response may not be committed yet.
+      // citation verification and the exact persisted text replace the
+      // optimistic copy. Skip the extra fetch when the answer cannot carry a
+      // citation chip; regeneration always reloads.
       if (
         responseStarted &&
         finalConversationId &&
         !wasNewConversation &&
         (regenerate ||
-          (!controller.signal.aborted &&
-            (responsePlotsEnabled || (Boolean(courseId) && hasMaterialCitationLabel(fullText)))))
+          (!controller.signal.aborted && Boolean(courseId) && hasMaterialCitationLabel(fullText)))
       ) {
         setIsSyncing(true);
         await syncConversationMessages(finalConversationId);

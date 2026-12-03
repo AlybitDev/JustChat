@@ -13,7 +13,6 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import type { PlotSpec } from "@/lib/math/plot-spec";
 import { STUDY_MODES } from "@/lib/study/modes";
 import type { MessageCitation } from "@/types/chat";
 import {
@@ -396,10 +395,6 @@ export const messages = pgTable(
       .default(sql`'[]'::jsonb`),
     citations: jsonb("citations")
       .$type<MessageCitation[]>()
-      .notNull()
-      .default(sql`'[]'::jsonb`),
-    plots: jsonb("plots")
-      .$type<PlotSpec[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
     text: text("text").notNull().default(""),
