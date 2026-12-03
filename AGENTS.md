@@ -655,8 +655,8 @@ A PR is ready to merge only when:
 
 ## 12. Testing
 
-- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, scanned-PDF detection, TOML configuration validation, flashcard and quiz schemas, deduplication, quiz grading, citation parsing/linking/verification, and spaced-repetition transitions.
-- **Unit tests (planned with the study layer):** math expression parsing and bounds, plot sampling.
+- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, scanned-PDF detection, TOML configuration validation, flashcard and quiz schemas, deduplication, quiz grading, citation parsing/linking/verification, spaced-repetition transitions, and restricted math expression parsing with input, token, depth, and argument limits.
+- **Unit tests (planned with the math toolkit):** plot specification validation and sampling.
 - **Integration tests (planned):** route handlers with a test database. Verify conversation, course, material, and study-set ownership, config sync and disabled-model behavior, invite redemption, provider key redaction, and generation caps.
 - **E2E tests (planned):** first-user bootstrap, TOML provider/model setup, sign-up/sign-in, user starts a chat, uploads material, generates a study set, and reviews cards. Use a mock provider.
 - **Never call a real AI provider from CI.** Inject a mock model or a test provider.

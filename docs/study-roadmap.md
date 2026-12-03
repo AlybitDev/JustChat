@@ -150,7 +150,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 ### PR slices
 
-1. `feat(math): add the safe expression evaluator`
+1. [x] `feat(math): add the safe expression evaluator`
 2. `feat(math): add function plots and plot specs`
 3. `feat(math): add numeric equation checks`
 4. `feat(math): add unit conversion helpers`
