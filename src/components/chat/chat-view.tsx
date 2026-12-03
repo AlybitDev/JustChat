@@ -247,7 +247,6 @@ export function ChatView({
   const selectedModelId = assignedModelId ?? fallbackModelId;
   const [thinkingMode, setThinkingMode] = useState<ThinkingMode>("fast");
   const [isStreaming, setIsStreaming] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isNearBottom, setIsNearBottom] = useState(true);
@@ -259,6 +258,7 @@ export function ChatView({
   const abortRef = useRef<AbortController | null>(null);
   const attachmentsTouchedRef = useRef(false);
   const unsavedAssistantIdsRef = useRef<Set<string>>(new Set());
+  const sendSequenceRef = useRef(0);
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const modelUnavailable =
@@ -302,7 +302,6 @@ export function ChatView({
   const canSend =
     Boolean(selectedModel) &&
     !isStreaming &&
-    !isSyncing &&
     !isUploading &&
     (input.trim().length > 0 || attachments.length > 0);
 
@@ -410,7 +409,11 @@ export function ChatView({
     });
   }
 
-  async function syncConversationMessages(id: string, expectedAssistantId?: string) {
+  async function syncConversationMessages(
+    id: string,
+    expectedAssistantId?: string,
+    sendSequence?: number,
+  ) {
     if (expectedAssistantId) {
       // Mark the reply pending before the read. If the read fails or omits it,
       // keep it visible and let a later read reconcile or confirm it.
@@ -424,6 +427,11 @@ export function ChatView({
       if (!response.ok) return;
       const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
       if (!parsed.success) return;
+      if (sendSequence !== undefined && sendSequenceRef.current !== sendSequence) {
+        // A newer send started while this read was in flight. Its optimistic
+        // messages take precedence; do not replace them with stale history.
+        return;
+      }
       if (
         expectedAssistantId &&
         !parsed.data.messages.some((message) => message.id === expectedAssistantId)
@@ -445,14 +453,26 @@ export function ChatView({
         );
         if (localOnly.length === 0) return serverMessages;
 
-        // Keep locally visible replies that the server never saved until a
-        // reload, rather than silently dropping them on a later sync.
-        return [...serverMessages, ...localOnly].sort((left, right) => {
-          const timeDifference = Date.parse(left.createdAt) - Date.parse(right.createdAt);
-          return Number.isFinite(timeDifference) && timeDifference !== 0
-            ? timeDifference
-            : left.id.localeCompare(right.id);
-        });
+        // Keep locally visible replies at their turn positions. Saved messages
+        // use the database clock while optimistic ones use the client clock, so
+        // timestamp sorting could move an unsaved reply out of order.
+        const merged = [...serverMessages];
+        let anchorId: string | null = null;
+        for (const message of current) {
+          if (serverIds.has(message.id)) {
+            anchorId = message.id;
+            continue;
+          }
+          if (!unsavedAssistantIdsRef.current.has(message.id)) continue;
+
+          const anchorIndex = anchorId
+            ? merged.findIndex((candidate) => candidate.id === anchorId)
+            : -1;
+          merged.splice(anchorIndex === -1 ? 0 : anchorIndex + 1, 0, message);
+          anchorId = message.id;
+        }
+
+        return merged;
       });
     } catch {
       // Keep the optimistic view if the sync request fails.
@@ -461,7 +481,7 @@ export function ChatView({
 
   async function send(options?: { regenerate?: boolean }) {
     const regenerate = options?.regenerate ?? false;
-    if (isStreaming || isSyncing || !selectedModel) return;
+    if (isStreaming || !selectedModel) return;
 
     const content = input.trim();
     if (!regenerate && !content && attachments.length === 0) return;
@@ -475,6 +495,7 @@ export function ChatView({
       return;
     }
 
+    const sendSequence = ++sendSequenceRef.current;
     const effectiveThinkingMode: ThinkingMode =
       thinkingMode === "deep" && selectedModel.supportsDeepThinking ? "deep" : "fast";
     const sentInput = input;
@@ -484,6 +505,7 @@ export function ChatView({
     const optimisticUserId = crypto.randomUUID();
     const optimisticAssistantId = `pending-${crypto.randomUUID()}`;
     const now = new Date().toISOString();
+    if (!regenerate) unsavedAssistantIdsRef.current.add(optimisticAssistantId);
 
     const optimisticParts: ChatPart[] = [];
     if (content) optimisticParts.push({ type: "text", text: content });
@@ -578,7 +600,13 @@ export function ChatView({
         finalConversationId = serverConversationId;
         setConversationId(serverConversationId);
       }
-      if (serverAssistantId) finalAssistantId = serverAssistantId;
+      if (serverAssistantId) {
+        finalAssistantId = serverAssistantId;
+        if (!regenerate) {
+          unsavedAssistantIdsRef.current.delete(optimisticAssistantId);
+          unsavedAssistantIdsRef.current.add(serverAssistantId);
+        }
+      }
 
       if (response.headers.get("X-Context-Trimmed") === "true") {
         toast.message("Older messages were trimmed to fit the context limit.");
@@ -646,7 +674,7 @@ export function ChatView({
       if (controller.signal.aborted) {
         // A stopped reply may or may not have been saved. Keep it pending so a
         // later readback does not silently replace it with older history.
-        unsavedAssistantIdsRef.current.add(finalAssistantId);
+        if (!regenerate) unsavedAssistantIdsRef.current.add(finalAssistantId);
         setMessages((current) =>
           current.map((message) =>
             message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
@@ -694,12 +722,14 @@ export function ChatView({
           (!controller.signal.aborted &&
             (responsePlotsEnabled || (Boolean(courseId) && hasMaterialCitationLabel(fullText)))))
       ) {
-        setIsSyncing(true);
-        await syncConversationMessages(
+        // Do not block the composer on this read. A newer send invalidates the
+        // result through `sendSequence`; otherwise it reconciles plots,
+        // citations, and the exact persisted text.
+        void syncConversationMessages(
           finalConversationId,
           regenerate ? undefined : finalAssistantId,
+          sendSequence,
         );
-        setIsSyncing(false);
       }
     }
   }
