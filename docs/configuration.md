@@ -135,6 +135,8 @@ If you omit an existing provider or model, it is disabled rather than deleted. C
 
 Builds before the material tools change do not understand `app.material_tools_enabled` or `models.supports_tools`. Builds before flashcard generation do not understand `app.generation_enabled`, `app.max_cards_per_set`, `app.max_generations_per_user_per_day`, or `app.max_generations_per_day`. Remove those keys from `justchat.toml` before starting an older build, because the older strict parser rejects unknown keys.
 
+Builds before quiz generation treat quiz sets as empty flashcard sets in the course list. After running migration `0008`, do not delete those sets from an older build: deletion cascades to the quiz questions and attempts. Roll forward instead, or back up the database before rolling back.
+
 ## Docker Compose
 
 `docker-compose.yml` mounts `./justchat.toml` read-only at `/app/justchat.toml` and passes `.env` into the container. The container refuses to start if the configuration file is missing.
