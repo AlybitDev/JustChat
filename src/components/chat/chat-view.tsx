@@ -65,6 +65,8 @@ type ChatViewProps = {
 
 type PendingAttachment = AttachmentMeta;
 
+const CONVERSATION_SYNC_TIMEOUT_MS = 8_000;
+
 function decodeHeader(value: string | null) {
   if (!value) return "";
   try {
@@ -416,7 +418,9 @@ export function ChatView({
     }
 
     try {
-      const response = await fetch(`/api/conversations/${id}`);
+      const response = await fetch(`/api/conversations/${id}`, {
+        signal: AbortSignal.timeout(CONVERSATION_SYNC_TIMEOUT_MS),
+      });
       if (!response.ok) return;
       const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
       if (!parsed.success) return;
@@ -640,6 +644,9 @@ export function ChatView({
       }
     } catch (sendError) {
       if (controller.signal.aborted) {
+        // A stopped reply may or may not have been saved. Keep it pending so a
+        // later readback does not silently replace it with older history.
+        unsavedAssistantIdsRef.current.add(finalAssistantId);
         setMessages((current) =>
           current.map((message) =>
             message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
