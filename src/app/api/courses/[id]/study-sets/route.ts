@@ -72,6 +72,16 @@ function isProviderFailure(error: unknown): boolean {
   return RetryError.isInstance(error) && isProviderFailure(error.lastError);
 }
 
+function generationErrorLogFields(error: unknown): { name: string; status: number | null } {
+  let cursor: unknown = error;
+  while (RetryError.isInstance(cursor)) cursor = cursor.lastError;
+
+  return {
+    name: error instanceof Error ? error.name : "unknown",
+    status: APICallError.isInstance(cursor) ? (cursor.statusCode ?? null) : null,
+  };
+}
+
 export async function GET(_request: Request, context: RouteContext) {
   try {
     const user = await requireUser();
@@ -198,11 +208,8 @@ export async function POST(request: Request, context: RouteContext) {
       };
     } catch (error) {
       await failGeneration(usageEventId);
-      console.error(
-        "[generation]",
-        error instanceof Error ? error.name : "unknown",
-        RetryError.isInstance(error) ? error.lastError : "",
-      );
+      const logFields = generationErrorLogFields(error);
+      console.error("[generation]", logFields.name, logFields.status ?? "");
       if (isInvalidGenerationError(error)) {
         throw new ApiError(502, "The model did not return valid flashcards. Try again.");
       }
