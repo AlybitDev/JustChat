@@ -38,7 +38,9 @@ export type MaterialSummary = {
   createdAt: string;
 };
 
-export type StudySetKind = "flashcard" | "quiz";
+export const STUDY_SET_KINDS = ["flashcard", "quiz"] as const;
+
+export type StudySetKind = (typeof STUDY_SET_KINDS)[number];
 
 export type StudySetSummary = {
   id: string;
@@ -69,7 +71,37 @@ export type StudyCard = {
   review: StudyCardReview | null;
 };
 
+export type QuizAttemptAnswer = {
+  questionId: string;
+  selectedIndex: number;
+};
+
+export type QuizQuestion = {
+  id: string;
+  position: number;
+  prompt: string;
+  choices: string[];
+  topic: string | null;
+  sourcePageNumber: number | null;
+};
+
+export type QuizQuestionResult = QuizQuestion & {
+  correctIndex: number;
+  explanation: string;
+  selectedIndex: number;
+  correct: boolean;
+};
+
+export type QuizAttemptSummary = {
+  id: string;
+  score: number;
+  total: number;
+  createdAt: string;
+};
+
 export type StudySetDetail = StudySetSummary & {
   cards: StudyCard[];
   reviewsAvailable: boolean;
+  quizQuestions: QuizQuestion[];
+  attempts: QuizAttemptSummary[];
 };

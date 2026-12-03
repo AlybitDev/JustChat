@@ -14,7 +14,12 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { STUDY_MODES } from "@/lib/study/modes";
-import { CARD_RATINGS, FOLDER_SCOPES } from "@/types/study";
+import {
+  CARD_RATINGS,
+  FOLDER_SCOPES,
+  STUDY_SET_KINDS,
+  type QuizAttemptAnswer,
+} from "@/types/study";
 
 export const providerTypeEnum = pgEnum("provider_type", [
   "openai",
@@ -47,11 +52,14 @@ export const messageStatusEnum = pgEnum("message_status", [
   "error",
 ]);
 
-export const studySetKindEnum = pgEnum("study_set_kind", ["flashcard", "quiz"]);
+export const studySetKindEnum = pgEnum("study_set_kind", STUDY_SET_KINDS);
 
 export const cardRatingEnum = pgEnum("card_rating", CARD_RATINGS);
 
-export const usageEventKindEnum = pgEnum("usage_event_kind", ["flashcard_generation"]);
+export const usageEventKindEnum = pgEnum("usage_event_kind", [
+  "flashcard_generation",
+  "quiz_generation",
+]);
 
 export const usageEventStatusEnum = pgEnum("usage_event_status", [
   "pending",
@@ -261,6 +269,48 @@ export const cards = pgTable(
   (table) => [uniqueIndex("cards_study_set_position_idx").on(table.studySetId, table.position)],
 );
 
+export const quizQuestions = pgTable(
+  "quiz_questions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studySetId: uuid("study_set_id")
+      .notNull()
+      .references(() => studySets.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    prompt: text("prompt").notNull(),
+    choices: jsonb("choices").$type<string[]>().notNull(),
+    correctIndex: integer("correct_index").notNull(),
+    explanation: text("explanation").notNull(),
+    topic: text("topic"),
+    sourcePageNumber: integer("source_page_number"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("quiz_questions_study_set_position_idx").on(table.studySetId, table.position),
+  ],
+);
+
+export const quizAttempts = pgTable(
+  "quiz_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studySetId: uuid("study_set_id")
+      .notNull()
+      .references(() => studySets.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    score: integer("score").notNull(),
+    total: integer("total").notNull(),
+    answers: jsonb("answers").$type<QuizAttemptAnswer[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("quiz_attempts_study_set_created_idx").on(table.studySetId, table.createdAt),
+    index("quiz_attempts_user_created_idx").on(table.userId, table.createdAt),
+  ],
+);
+
 export const cardReviews = pgTable(
   "card_reviews",
   {
@@ -405,6 +455,10 @@ export type StudySet = typeof studySets.$inferSelect;
 export type NewStudySet = typeof studySets.$inferInsert;
 export type Card = typeof cards.$inferSelect;
 export type NewCard = typeof cards.$inferInsert;
+export type QuizQuestionRow = typeof quizQuestions.$inferSelect;
+export type NewQuizQuestion = typeof quizQuestions.$inferInsert;
+export type QuizAttempt = typeof quizAttempts.$inferSelect;
+export type NewQuizAttempt = typeof quizAttempts.$inferInsert;
 export type CardReview = typeof cardReviews.$inferSelect;
 export type NewCardReview = typeof cardReviews.$inferInsert;
 export type UsageEvent = typeof usageEvents.$inferSelect;

@@ -41,18 +41,18 @@ max_generations_per_user_per_day = 20
 max_generations_per_day = 200
 ```
 
-| Key                                | Default | Meaning                                                     |
-| ---------------------------------- | ------- | ----------------------------------------------------------- |
-| `invites_enabled`                  | `false` | Allow signed-in members to create single-use invite links.  |
-| `max_context_tokens`               | `32000` | Context budget per chat before model-window limits apply.   |
-| `max_images_per_message`           | `5`     | Maximum images attached to one message. Use `0` to disable. |
-| `material_tools_enabled`           | `false` | Opt in to course-chat material retrieval via tools.         |
-| `generation_enabled`               | `false` | Opt in to flashcard generation from course material.        |
-| `max_cards_per_set`                | `20`    | Maximum cards generated in one set (1–50).                  |
-| `max_generations_per_user_per_day` | `20`    | Flashcard generations allowed per user per UTC day.         |
-| `max_generations_per_day`          | `200`   | Flashcard generations allowed deployment-wide per UTC day.  |
+| Key                                | Default | Meaning                                                       |
+| ---------------------------------- | ------- | ------------------------------------------------------------- |
+| `invites_enabled`                  | `false` | Allow signed-in members to create single-use invite links.    |
+| `max_context_tokens`               | `32000` | Context budget per chat before model-window limits apply.     |
+| `max_images_per_message`           | `5`     | Maximum images attached to one message. Use `0` to disable.   |
+| `material_tools_enabled`           | `false` | Opt in to course-chat material retrieval via tools.           |
+| `generation_enabled`               | `false` | Opt in to flashcard and quiz generation from course material. |
+| `max_cards_per_set`                | `20`    | Maximum cards or questions generated in one set (1–50).       |
+| `max_generations_per_user_per_day` | `20`    | Study generations allowed per user per UTC day.               |
+| `max_generations_per_day`          | `200`   | Study generations allowed deployment-wide per UTC day.        |
 
-When generation is enabled, the configured default model receives one material's extracted pages and returns validated cards. Failed model calls still count against the daily caps so a broken provider cannot loop for free. The per-user cap cannot exceed the deployment cap. Generation stops with a safe message when either cap is reached; both reset at 00:00 UTC. A crash after a reservation leaves a `pending` event that still counts; there is no cleanup worker yet.
+When generation is enabled, the configured default model receives one material's extracted pages and returns validated flashcards or quiz questions. Failed model calls still count against the daily caps so a broken provider cannot loop for free. The per-user cap cannot exceed the deployment cap. Generation stops with a safe message when either cap is reached; both reset at 00:00 UTC. A crash after a reservation leaves a `pending` event that still counts; there is no cleanup worker yet.
 
 When material tools are enabled, a course chat can send material filenames, excerpts, and page text to the configured model provider. Leave `material_tools_enabled = false` to prevent new lookups. Assistant messages that already quote material remain in chat history and are still sent as context, so disabling retrieval does not scrub earlier answers.
 

@@ -2,11 +2,11 @@
 
 **An open-source, self-hosted AI study workspace in development.**
 
-JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, course-scoped tools that list, search, and read those materials with page citations, grounded flashcard generation, and spaced flashcard review. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
+JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, course-scoped tools that list, search, and read those materials with page citations, grounded flashcard generation, spaced flashcard review, and generated multiple-choice quizzes with saved attempts. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
 
-The next milestone is quiz generation with saved attempts, then citations in tutor answers.
+The next milestone is citation rendering and source verification in tutor answers, then course-wide review progress.
 
-> **Status:** Chat foundation, study shell, material upload, course-material tools, grounded flashcard generation, and per-set flashcard review implemented. Quizzes are the next milestone. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation, study shell, material upload, course-material tools, grounded flashcard generation, per-set flashcard review, and generated quizzes implemented. Citation verification is the next milestone. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -20,20 +20,21 @@ The next milestone is quiz generation with saved attempts, then citations in tut
 - **Course materials.** Upload PDFs and UTF-8 text; chats in a course can list, search, and read extracted pages with citations.
 - **Grounded flashcards.** Generate validated cards from one material with page citations and daily caps.
 - **Spaced review.** Reveal each card, rate it again/hard/good/easy, and see what is due next.
+- **Generated quizzes.** Turn one material into a saved multiple-choice quiz with explanations and attempt history.
 - **Math-ready chat.** Render inline and display LaTeX with KaTeX.
 - **Self-hosted.** PostgreSQL, local file storage, Docker Compose, and no required cloud services.
 - **Open source.** AGPL-3.0 licensed, no telemetry by default.
 
 ## Direction
 
-The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, course-scoped material tools with page citations, grounded flashcard generation, and spaced flashcard review. The next steps are:
+The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, course-scoped material tools with page citations, grounded flashcard generation, spaced flashcard review, and generated quizzes with saved attempts. The next steps are:
 
-- **Quizzes.** Generate validated quiz sets and save attempts.
+- **Citation verification.** Render and verify source citations in tutor answers.
 - **Review progress.** A course-wide due queue, streaks, and weak-topic surfacing.
 - **Math tools.** Deterministic function graphs, numeric checks, and unit conversion, with verified results separated from model reasoning.
 - **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
 
-Quizzes, course-wide review progress, citation verification, and plot features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
+Course-wide review progress, citation verification, and plot features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
 
 ## Design
 
@@ -78,6 +79,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Materials  | Private PDF/text upload, page-aware extraction, course-scoped list/search/read tools, page citations   |
 | Flashcards | Grounded card generation from one material, page citations, deduplication, daily caps                  |
 | Review     | Reveal/rate cards, per-set due counts, and SM-2-style intervals from a pure scheduler                  |
+| Quizzes    | Grounded multiple-choice quizzes, saved attempts, score history, and per-question explanations         |
 | Folders    | Separate course folders and chat folders; each item can only move to a folder of its own type          |
 | Images     | Image attachments with a configured cap (5 by default) and vision checks                               |
 | Context    | Configured token budget per chat, estimated context meter, automatic trimming                          |
@@ -86,7 +88,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 
 Material retrieval is opt-in. Set `material_tools_enabled = true` under `[app]` and `supports_tools = true` on a model that supports tool calling. Both default to `false`, so existing deployments do not send stored material to a provider until an operator enables it. Disabling retrieval stops new lookups; earlier assistant answers that quote material remain in chat history.
 
-Flashcard generation is separately opt-in with `generation_enabled = true`. It sends one material's extracted pages to the configured default model, saves only validated cards, and enforces per-set, per-user per-day, and deployment per-day caps. Failed calls still count against the daily quotas because provider tokens may already have been spent. Generation is not retrieval yet: it uses the first pages that fit the context budget, so a very large document can be only partly covered.
+Flashcard and quiz generation are separately opt-in with `generation_enabled = true`. Both send one material's extracted pages to the configured default model, save only validated cards or questions, and enforce per-set, per-user per-day, and deployment per-day caps. Failed calls still count against the daily quotas because provider tokens may already have been spent. Generation is not retrieval yet: it uses the first pages that fit the context budget, so a very large document can be only partly covered.
 
 ### Configuration
 
@@ -317,11 +319,11 @@ Shipped:
 - [x] Course-scoped material tools with page citations and prompt-injection defenses
 - [x] Grounded flashcard generation with validation, deduplication, and usage caps
 - [x] Flashcard review with again/hard/good/easy ratings and due dates
+- [x] Grounded multiple-choice quizzes with saved attempts
 
 Next, in [docs/study-roadmap.md](docs/study-roadmap.md):
 
 - [ ] A course-wide due queue and review progress
-- [ ] Generated quizzes and saved attempts
 - [ ] Deterministic math plots and numeric checks
 - [ ] Full-text retrieval and study plans
 - [ ] Physics, chemistry, biology, and language packs
