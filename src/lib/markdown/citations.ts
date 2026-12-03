@@ -26,6 +26,16 @@ export function citationStatusByDisplay(
   );
 }
 
+const MARKDOWN_ESCAPABLE = /[\\`*_[\]<>~|!&${}]/g;
+
+/**
+ * Escape the link label so Markdown punctuation in a model-authored citation
+ * renders literally and the chip text still matches the metadata lookup key.
+ */
+function escapeMarkdownLinkText(value: string): string {
+  return value.replace(MARKDOWN_ESCAPABLE, "\\$&");
+}
+
 /**
  * A chip is only valid when the message has matching citation metadata. A model
  * can write `#material-citation-verified` itself, so the link target alone is
@@ -183,14 +193,8 @@ function linkInline(
     }
 
     if (line[index] !== "[") {
-      const nextTick = line.indexOf("`", index);
-      const nextBracket = line.indexOf("[", index);
-      const next = Math.min(
-        nextTick === -1 ? line.length : nextTick,
-        nextBracket === -1 ? line.length : nextBracket,
-      );
-      output += line.slice(index, next);
-      index = next;
+      output += line[index];
+      index += 1;
       continue;
     }
 
@@ -206,7 +210,7 @@ function linkInline(
       const status = statusByLabel.get(match);
       const trailing = line[index + match.length];
       if (status && trailing !== "(") {
-        output += `[${formatCitationDisplay(match)}](${CITATION_HREF_PREFIX}${status})`;
+        output += `[${escapeMarkdownLinkText(formatCitationDisplay(match))}](${CITATION_HREF_PREFIX}${status})`;
       } else {
         output += match;
       }

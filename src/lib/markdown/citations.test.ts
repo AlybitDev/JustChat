@@ -97,6 +97,15 @@ describe("linkMaterialCitations", () => {
     expect(result).toBe("[notes.pdf, p. 3](https://example.com)");
   });
 
+  it("escapes Markdown punctuation in citation link text", () => {
+    const label = "[**notes**.pdf, p. 3]";
+    const result = linkMaterialCitations(`See ${label}.`, [
+      citation({ label, filename: "**notes**.pdf" }),
+    ]);
+
+    expect(result).toBe("See [\\*\\*notes\\*\\*.pdf · p. 3](#material-citation-verified).");
+  });
+
   it("links every occurrence in one line and prefers the longest label", () => {
     const result = linkMaterialCitations(
       "[notes.pdf, p. 1] then [notes.pdf, p. 10] then [notes.pdf, p. 1]",
