@@ -12,9 +12,8 @@ import {
   type Message,
   type ThinkingMode,
 } from "@/lib/db/schema";
-import { messagePlotsSchema, type PlotSpec } from "@/lib/math/plot-spec";
-import type { StudyMode } from "@/lib/study/modes";
 import { messageCitationsSchema, messagePartsSchema } from "@/lib/validators";
+import type { StudyMode } from "@/lib/study/modes";
 import type { ChatMessage, ConversationSummary, MessageCitation } from "@/types/chat";
 
 export type MessageWithAttachments = {
@@ -136,7 +135,6 @@ export function toChatMessage({
     parts: message.parts,
     text: message.text,
     citations: message.citations,
-    plots: message.plots,
     modelLabel: message.modelLabel,
     thinkingMode: message.thinkingMode,
     status: message.status,
@@ -199,7 +197,6 @@ export async function addMessage(input: {
   parts: Message["parts"];
   text: string;
   citations?: MessageCitation[];
-  plots?: PlotSpec[];
   modelId: string | null;
   modelLabel: string | null;
   thinkingMode: ThinkingMode;
@@ -210,7 +207,6 @@ export async function addMessage(input: {
   const db = getDb();
   const parts = messagePartsSchema.parse(input.parts);
   const citations = messageCitationsSchema.parse(input.citations ?? []);
-  const plots = messagePlotsSchema.parse(input.plots ?? []);
   const [message] = await db
     .insert(messages)
     .values({
@@ -219,7 +215,6 @@ export async function addMessage(input: {
       role: input.role,
       parts,
       citations,
-      plots,
       text: input.text,
       modelId: input.modelId,
       modelLabel: input.modelLabel,

@@ -34,20 +34,12 @@ const COURSE_MATERIALS_PROMPT = [
   "If the material does not answer the question, say so and answer without a material citation.",
 ].join(" ");
 
-const PLOTS_PROMPT = [
-  "When a graph would help, call plot_function instead of drawing ASCII art or listing coordinates.",
-  "Use plain ASCII math in tool arguments, not LaTeX. Supported kinds: cartesian y=f(x) with x, parametric x(t),y(t) with t, polar r(theta) with theta in radians, and scatter of sampled x(t),y(t) points.",
-  "Choose a range that shows the relevant behavior. Call plot_function once per plot and at most four times per answer.",
-  "Never invent data points or claim a plot is more precise than its range and sample count.",
-].join(" ");
-
 export function buildSystemPrompt(
   mode: StudyMode,
-  options: { courseMaterials?: boolean; plots?: boolean } = {},
+  options: { courseMaterials?: boolean } = {},
 ): string {
   const prompt = `${BASE_PROMPT} ${MODE_PROMPTS[mode]}`;
-  const withMaterials = options.courseMaterials ? `${prompt} ${COURSE_MATERIALS_PROMPT}` : prompt;
-  return options.plots ? `${withMaterials} ${PLOTS_PROMPT}` : withMaterials;
+  return options.courseMaterials ? `${prompt} ${COURSE_MATERIALS_PROMPT}` : prompt;
 }
 
 export const FLASHCARD_SYSTEM_PROMPT = [
