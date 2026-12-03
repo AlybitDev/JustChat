@@ -131,15 +131,7 @@ export async function POST(request: Request) {
     const useMaterialTools = materialBudget !== null;
     const contextReserveTokens = materialBudget?.reserveTokens ?? 0;
     const materialResultChars = materialBudget?.maxResultChars ?? 0;
-    // Material tools keep priority: plots only reserve what remains above the
-    // history floor. If there is no room, plots are not enabled for this turn.
-    const plotBudget = getPlotToolBudget(baseContextLimit, contextReserveTokens);
-    const plotToolsEnabled = resolved.model.supportsTools && plotBudget.enabled;
-    const plotReserveTokens = plotToolsEnabled ? plotBudget.reserveTokens : 0;
-    const preliminaryContextLimit = Math.max(
-      1024,
-      baseContextLimit - contextReserveTokens - plotReserveTokens,
-    );
+    const preliminaryContextLimit = Math.max(1024, baseContextLimit - contextReserveTokens);
 
     let userMessageId: string | null = null;
     let latestUserMessageId: string;
@@ -330,6 +322,16 @@ export async function POST(request: Request) {
     }
     const retrievedCitations = new Map<string, RetrievedMaterialCitation>();
     const createdPlots: PlotSpec[] = [];
+    const latestUserRow = rows.find(({ message }) => message.id === latestUserMessageId);
+    const latestTurnTokens = latestUserRow
+      ? estimatePartsTokens(latestUserRow.message.parts, true)
+      : 0;
+    // Keep the existing admission path for the current turn. Plots only get a
+    // reserve when material history, the latest turn, and the history floor
+    // still leave room.
+    const plotBudget = getPlotToolBudget(baseContextLimit, contextReserveTokens + latestTurnTokens);
+    const plotToolsEnabled = resolved.model.supportsTools && plotBudget.enabled;
+    const plotReserveTokens = plotToolsEnabled ? plotBudget.reserveTokens : 0;
     const context = await buildChatContext({
       rows,
       latestUserMessageId,

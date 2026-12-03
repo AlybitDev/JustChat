@@ -40,7 +40,9 @@ export function getPlotToolBudget(
   }
 
   const historyHeadroom =
-    baseContextLimit - Math.max(0, otherReserveTokens) - PLOT_TOOL_HISTORY_FLOOR_TOKENS;
+    baseContextLimit -
+    (Number.isFinite(otherReserveTokens) ? Math.max(0, otherReserveTokens) : 0) -
+    PLOT_TOOL_HISTORY_FLOOR_TOKENS;
   if (historyHeadroom <= 0) {
     return { enabled: false, reserveTokens: 0 };
   }

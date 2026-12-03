@@ -272,8 +272,16 @@ export function ChatView({
     courseId && settings.materialToolsEnabled && selectedModel?.supportsTools
       ? getMaterialToolResultBudget(baseContextLimit)
       : null;
+  const lastUserMessage = [...messages].reverse().find((message) => message.role === "user");
+  const pendingTurnTokens = estimateTextTokens(input) + attachments.length * IMAGE_TOKEN_ESTIMATE;
+  const latestTurnTokens =
+    pendingTurnTokens > 0
+      ? pendingTurnTokens
+      : lastUserMessage
+        ? estimateChatMessageTokens(lastUserMessage)
+        : 0;
   const plotBudget = selectedModel?.supportsTools
-    ? getPlotToolBudget(baseContextLimit, materialBudget?.reserveTokens ?? 0)
+    ? getPlotToolBudget(baseContextLimit, (materialBudget?.reserveTokens ?? 0) + latestTurnTokens)
     : { enabled: false, reserveTokens: 0 };
   const plotReserveTokens = plotBudget.enabled ? plotBudget.reserveTokens : 0;
   const contextLimit = Math.max(
@@ -401,6 +409,12 @@ export function ChatView({
   }
 
   async function syncConversationMessages(id: string, expectedAssistantId?: string) {
+    if (expectedAssistantId) {
+      // Mark the reply pending before the read. If the read fails or omits it,
+      // keep it visible and let a later read reconcile or confirm it.
+      unsavedAssistantIdsRef.current.add(expectedAssistantId);
+    }
+
     try {
       const response = await fetch(`/api/conversations/${id}`);
       if (!response.ok) return;
@@ -410,19 +424,18 @@ export function ChatView({
         expectedAssistantId &&
         !parsed.data.messages.some((message) => message.id === expectedAssistantId)
       ) {
-        // Saving can fail after the streamed answer is visible. Keep that local
-        // answer instead of replacing it with history that predates it.
-        unsavedAssistantIdsRef.current.add(expectedAssistantId);
+        // Saving can fail after the streamed answer is visible. The reply was
+        // marked pending before the read and stays visible.
         return;
       }
 
       const serverMessages = parsed.data.messages;
-      setMessages((current) => {
-        const serverIds = new Set(serverMessages.map((message) => message.id));
-        for (const id of unsavedAssistantIdsRef.current) {
-          if (serverIds.has(id)) unsavedAssistantIdsRef.current.delete(id);
-        }
+      const serverIds = new Set(serverMessages.map((message) => message.id));
+      for (const id of unsavedAssistantIdsRef.current) {
+        if (serverIds.has(id)) unsavedAssistantIdsRef.current.delete(id);
+      }
 
+      setMessages((current) => {
         const localOnly = current.filter(
           (message) => unsavedAssistantIdsRef.current.has(message.id) && !serverIds.has(message.id),
         );

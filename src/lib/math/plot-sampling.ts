@@ -149,7 +149,6 @@ function refineDiscontinuity(
 
   const coarseDeviation = midpointDeviation(from, to, midpoint);
   if (coarseDeviation <= Math.max(1, gap * 0.5)) return false;
-  if (hasPoleSpike(from, midpoint, to)) return true;
   if (depth >= 2) return true;
 
   const leftParameter = (fromParameter + midpointParameter) / 2;
@@ -162,6 +161,12 @@ function refineDiscontinuity(
     midpointDeviation(from, midpoint, left),
     midpointDeviation(midpoint, to, right),
   );
+
+  // A spike needs a stronger contraction before it counts as curvature: a pole
+  // can shrink by half and still be a pole. Smooth parabolas contract ~4x.
+  if (hasPoleSpike(from, midpoint, to)) {
+    return fineDeviation > coarseDeviation * 0.3;
+  }
 
   // Curvature converges quickly under refinement. If it does not, treat the
   // interval as a pole rather than connecting across it.
