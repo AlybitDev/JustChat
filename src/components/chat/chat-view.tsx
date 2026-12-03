@@ -259,6 +259,7 @@ export function ChatView({
   const attachmentsTouchedRef = useRef(false);
   const unsavedAssistantIdsRef = useRef<Set<string>>(new Set());
   const sendSequenceRef = useRef(0);
+  const supersededReadbackRef = useRef(false);
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const modelUnavailable =
@@ -429,7 +430,9 @@ export function ChatView({
       if (!parsed.success) return;
       if (sendSequence !== undefined && sendSequenceRef.current !== sendSequence) {
         // A newer send started while this read was in flight. Its optimistic
-        // messages take precedence; do not replace them with stale history.
+        // messages take precedence; remember to retry if that send never starts
+        // its own readback.
+        supersededReadbackRef.current = true;
         return;
       }
       if (
@@ -474,6 +477,7 @@ export function ChatView({
 
         return merged;
       });
+      supersededReadbackRef.current = false;
     } catch {
       // Keep the optimistic view if the sync request fails.
     }
@@ -674,12 +678,17 @@ export function ChatView({
       if (controller.signal.aborted) {
         // A stopped reply may or may not have been saved. Keep it pending so a
         // later readback does not silently replace it with older history.
-        if (!regenerate) unsavedAssistantIdsRef.current.add(finalAssistantId);
-        setMessages((current) =>
-          current.map((message) =>
-            message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
-          ),
-        );
+        if (!regenerate) {
+          unsavedAssistantIdsRef.current.add(finalAssistantId);
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
+            ),
+          );
+        } else {
+          // The server keeps the prior answer when a regeneration stops.
+          setMessages(previousMessages);
+        }
         toast.message("Generation stopped");
         router.refresh();
       } else {
@@ -707,6 +716,13 @@ export function ChatView({
         }
         toast.error(message);
       }
+
+      if (!responseStarted && finalConversationId && supersededReadbackRef.current) {
+        // The newer send failed before its own readback existed. Re-read with
+        // the current sequence so the restored history gets saved plot and
+        // citation metadata, while the merge still protects local-only replies.
+        void syncConversationMessages(finalConversationId, undefined, sendSequenceRef.current);
+      }
     } finally {
       setIsStreaming(false);
       abortRef.current = null;
@@ -719,6 +735,7 @@ export function ChatView({
         finalConversationId &&
         !wasNewConversation &&
         (regenerate ||
+          supersededReadbackRef.current ||
           (!controller.signal.aborted &&
             (responsePlotsEnabled || (Boolean(courseId) && hasMaterialCitationLabel(fullText)))))
       ) {
