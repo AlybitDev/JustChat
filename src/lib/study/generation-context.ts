@@ -9,16 +9,24 @@ export type SelectedGenerationPage = {
   truncated: boolean;
 };
 
+const PAGE_SEPARATOR_CHARS = 2;
+
 /**
  * Fill the generation prompt with pages in order until the character budget is
  * spent. A page that does not fit is truncated; later pages are omitted. The
  * caller reports the omission so the model can say the material was partial.
+ *
+ * `pageOverheadChars` must cover the untrusted-material wrapper and citation
+ * that the prompt builder adds around every page. Line breaks and indentation
+ * are preserved so code samples keep their structure.
  */
 export function selectMaterialPagesForGeneration(
   pages: GenerationPage[],
   maxChars: number,
+  pageOverheadChars = 0,
 ): { pages: SelectedGenerationPage[]; truncated: boolean } {
   const budget = Math.max(0, maxChars);
+  const overhead = Math.max(0, pageOverheadChars);
   const selected: SelectedGenerationPage[] = [];
   let used = 0;
   let truncated = false;
@@ -30,11 +38,10 @@ export function selectMaterialPagesForGeneration(
     }
 
     const page = pages[index]!;
-    const content = page.content.replace(/\s+/g, " ").trim();
+    const content = page.content.replace(/\r\n?/g, "\n").trim();
     if (!content) continue;
 
-    // Reserve one character for the newline between pages.
-    const allowed = Math.max(0, budget - used - 1);
+    const allowed = Math.max(0, budget - used - overhead - PAGE_SEPARATOR_CHARS);
     if (allowed === 0) {
       truncated = true;
       break;
@@ -42,7 +49,7 @@ export function selectMaterialPagesForGeneration(
 
     if (content.length <= allowed) {
       selected.push({ pageNumber: page.pageNumber, content, truncated: false });
-      used += content.length + 1;
+      used += content.length + overhead + PAGE_SEPARATOR_CHARS;
       continue;
     }
 

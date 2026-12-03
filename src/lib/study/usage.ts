@@ -37,7 +37,7 @@ export async function reserveGeneration(input: {
       .from(users)
       .where(eq(users.id, input.userId))
       .limit(1)
-      .for("update");
+      .for("no key update");
 
     const [userUsage] = await tx
       .select({ value: count() })

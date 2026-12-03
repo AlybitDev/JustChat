@@ -309,6 +309,14 @@ export function wrapUntrustedMaterialText(input: {
   ].join("\n");
 }
 
+/**
+ * Total fixed characters the wrapper adds around one page. The worst-case
+ * citation is used so every selected page is charged consistently.
+ */
+export function estimateMaterialWrapperOverhead(marker: string, citation: string): number {
+  return wrapUntrustedMaterialText({ content: "", marker, citation }).length;
+}
+
 async function listMaterialsForTools(scope: MaterialToolScope) {
   const db = getDb();
 

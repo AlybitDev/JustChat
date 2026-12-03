@@ -33,10 +33,14 @@ export function FlashcardGenerateDialog({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [materialId, setMaterialId] = useState(materials[0]?.id ?? "");
+  const [selectedMaterialId, setSelectedMaterialId] = useState("");
   const [count, setCount] = useState(Math.min(10, maxCards));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const materialId = materials.some((material) => material.id === selectedMaterialId)
+    ? selectedMaterialId
+    : (materials[0]?.id ?? "");
 
   const noMaterials = materials.length === 0;
   const exhausted = remaining <= 0;
@@ -97,7 +101,7 @@ export function FlashcardGenerateDialog({
             <Label htmlFor="flashcard-material">Material</Label>
             <NativeSelect
               id="flashcard-material"
-              onChange={(event) => setMaterialId(event.target.value)}
+              onChange={(event) => setSelectedMaterialId(event.target.value)}
               value={materialId}
             >
               {materials.map((material) => (

@@ -11,9 +11,17 @@ import { requireUser } from "@/lib/auth/session";
 import { getCourse } from "@/lib/study/courses";
 import { generatedCardsSchema, prepareGeneratedCards } from "@/lib/study/flashcards";
 import { selectMaterialPagesForGeneration } from "@/lib/study/generation-context";
-import { getGenerationMaterialCharBudget } from "@/lib/study/generation-limits";
-import { createMaterialDataMarker } from "@/lib/study/material-tools";
 import {
+  getGenerationMaterialCharBudget,
+  MAX_STUDY_SETS_PER_COURSE,
+} from "@/lib/study/generation-limits";
+import {
+  createMaterialDataMarker,
+  estimateMaterialWrapperOverhead,
+  formatMaterialCitation,
+} from "@/lib/study/material-tools";
+import {
+  countCourseStudySets,
   createStudySet,
   getGenerationMaterial,
   listCourseStudySets,
@@ -72,6 +80,14 @@ export async function POST(request: Request, context: RouteContext) {
     const source = await getGenerationMaterial(user.id, course.id, input.materialId);
     if (!source) throw new ApiError(404, "Material not found");
 
+    const setCount = await countCourseStudySets(user.id, course.id);
+    if (setCount >= MAX_STUDY_SETS_PER_COURSE) {
+      throw new ApiError(
+        400,
+        `A course can hold at most ${MAX_STUDY_SETS_PER_COURSE} study sets. Delete one first.`,
+      );
+    }
+
     const { models, defaultModelId } = await listAvailableModels();
     const modelId = defaultModelId ?? models[0]?.id ?? null;
     if (!modelId) {
@@ -85,7 +101,13 @@ export async function POST(request: Request, context: RouteContext) {
       maxOutputTokens: resolved.model.maxOutputTokens,
     });
     const charBudget = getGenerationMaterialCharBudget(contextLimit);
-    const selected = selectMaterialPagesForGeneration(source.pages, charBudget);
+    const marker = createMaterialDataMarker();
+    const worstCitation = formatMaterialCitation(
+      source.material.filename,
+      source.material.pageCount,
+    );
+    const pageOverheadChars = estimateMaterialWrapperOverhead(marker, worstCitation);
+    const selected = selectMaterialPagesForGeneration(source.pages, charBudget, pageOverheadChars);
     if (selected.pages.length === 0) {
       throw new ApiError(
         400,
@@ -93,7 +115,6 @@ export async function POST(request: Request, context: RouteContext) {
       );
     }
 
-    const marker = createMaterialDataMarker();
     const prompt = buildFlashcardPrompt(
       {
         courseName: course.name,
@@ -137,7 +158,7 @@ export async function POST(request: Request, context: RouteContext) {
       });
 
       const prepared = prepareGeneratedCards(result.object.cards, {
-        limit: settings.maxCardsPerSet,
+        limit: count,
         pageCount: source.material.pageCount,
       });
       if (prepared.cards.length === 0) {

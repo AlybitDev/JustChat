@@ -58,6 +58,15 @@ export async function listCourseStudySets(
   return rows.map(toStudySetSummary);
 }
 
+export async function countCourseStudySets(userId: string, courseId: string): Promise<number> {
+  const db = getDb();
+  const [row] = await db
+    .select({ value: count() })
+    .from(studySets)
+    .where(and(eq(studySets.userId, userId), eq(studySets.courseId, courseId)));
+  return Number(row?.value ?? 0);
+}
+
 export async function getStudySetDetail(
   userId: string,
   courseId: string,

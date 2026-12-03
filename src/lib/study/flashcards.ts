@@ -11,7 +11,7 @@ export const generatedCardSchema = z.object({
   front: z.string().trim().min(1).max(MAX_CARD_FRONT_CHARS),
   back: z.string().trim().min(1).max(MAX_CARD_BACK_CHARS),
   topic: z.string().trim().max(MAX_CARD_TOPIC_CHARS).nullish(),
-  sourcePageNumber: z.coerce.number().int().positive().nullish(),
+  sourcePageNumber: z.coerce.number().int().nullish(),
 });
 
 export const generatedCardsSchema = z.object({

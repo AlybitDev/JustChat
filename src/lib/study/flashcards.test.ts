@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeCardKey, prepareGeneratedCards } from "./flashcards";
+import { generatedCardsSchema, normalizeCardKey, prepareGeneratedCards } from "./flashcards";
 
 const card = (front: string, back = "answer", sourcePageNumber?: number) => ({
   front,
@@ -52,6 +52,15 @@ describe("prepareGeneratedCards", () => {
 
     expect(result.cards[0]?.sourcePageNumber).toBe(3);
     expect(result.cards[1]?.sourcePageNumber).toBeNull();
+  });
+
+  it("accepts page zero through the schema and nulls it during preparation", () => {
+    const parsed = generatedCardsSchema.parse({
+      cards: [{ front: "prompt", back: "answer", sourcePageNumber: 0 }],
+    });
+    const result = prepareGeneratedCards(parsed.cards, { limit: 10, pageCount: 4 });
+
+    expect(result.cards[0]?.sourcePageNumber).toBeNull();
   });
 
   it("trims text and stores null for an empty topic", () => {

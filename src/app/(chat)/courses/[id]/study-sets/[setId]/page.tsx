@@ -76,11 +76,14 @@ export default async function StudySetPage({ params }: PageProps) {
                   <Markdown>{card.front}</Markdown>
                 </div>
 
-                <hr className="border-border my-4" />
-
-                <div className="text-sm leading-relaxed">
-                  <Markdown>{card.back}</Markdown>
-                </div>
+                <details className="group border-border mt-4 border-t pt-3">
+                  <summary className="text-muted-foreground hover:text-foreground focus-visible:ring-ring cursor-pointer rounded-lg text-xs font-medium transition outline-none focus-visible:ring-2">
+                    Show answer
+                  </summary>
+                  <div className="mt-3 text-sm leading-relaxed">
+                    <Markdown>{card.back}</Markdown>
+                  </div>
+                </details>
 
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <span className="bg-muted text-muted-foreground inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs">

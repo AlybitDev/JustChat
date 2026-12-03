@@ -240,6 +240,7 @@ export const studySets = pgTable(
     index("study_sets_user_created_idx").on(table.userId, table.createdAt),
     index("study_sets_course_created_idx").on(table.courseId, table.createdAt),
     index("study_sets_material_idx").on(table.materialId),
+    index("study_sets_model_idx").on(table.modelId),
   ],
 );
 
@@ -301,6 +302,9 @@ export const usageEvents = pgTable(
   (table) => [
     index("usage_events_user_created_idx").on(table.userId, table.createdAt),
     index("usage_events_created_idx").on(table.createdAt),
+    index("usage_events_course_idx").on(table.courseId),
+    index("usage_events_study_set_idx").on(table.studySetId),
+    index("usage_events_model_idx").on(table.modelId),
   ],
 );
 

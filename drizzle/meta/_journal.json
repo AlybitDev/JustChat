@@ -50,6 +50,13 @@
       "when": 1796278075133,
       "tag": "0006_illegal_sentry",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796280123784,
+      "tag": "0007_previous_sharon_carter",
+      "breakpoints": true
     }
   ]
 }
