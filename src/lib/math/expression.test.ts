@@ -42,6 +42,7 @@ describe("compileExpression arithmetic", () => {
     expect(evaluate("2(x + 1)", { x: 3 })).toBe(8);
     expect(evaluate("(x + 1)(x - 1)", { x: 3 })).toBe(8);
     expect(evaluate("x(x + 1)", { x: 3 })).toBe(12);
+    expect(evaluate("x(100)", { x: 2 })).toBe(200);
     expect(evaluate("2sin(pi/2)")).toBe(2);
     expect(evaluate("sin(x)cos(x)", { x: Math.PI / 4 })).toBeCloseTo(0.5);
     expect(evaluate("2pi")).toBeCloseTo(2 * Math.PI);
@@ -149,7 +150,11 @@ describe("compileExpression errors", () => {
   it("rejects unsupported variable declarations", () => {
     expect(() => compileExpression("pi", { variables: ["pi"] })).toThrow(/reserved/);
     expect(() => compileExpression("sin", { variables: ["sin"] })).toThrow(/reserved/);
+    expect(() => compileExpression("log(100)", { variables: ["log"] })).toThrow(/reserved/);
     expect(() => compileExpression("x", { variables: ["x y"] })).toThrow(/Invalid variable name/);
+    expect(() => compileExpression("x", { variables: ["\u212A"] })).toThrow(
+      /Invalid variable name/,
+    );
     expect(() => compileExpression("x", { variables: ["x", "x"] })).toThrow(
       /Duplicate variable name/,
     );
@@ -181,11 +186,20 @@ describe("compileExpression errors", () => {
 });
 
 describe("compileExpression limits", () => {
-  it("caps the source length", () => {
+  it("caps the source length before trimming", () => {
     const source = `${"1+".repeat(MAX_EXPRESSION_LENGTH / 2)}1`;
+    const padded = ` ${" ".repeat(MAX_EXPRESSION_LENGTH)}1`;
 
     expect(source.length).toBeGreaterThan(MAX_EXPRESSION_LENGTH);
+    expect(padded.trim().length).toBeLessThanOrEqual(MAX_EXPRESSION_LENGTH);
     expect(() => compileExpression(source)).toThrow(/too long/);
+    expect(() => compileExpression(padded)).toThrow(/too long/);
+  });
+
+  it("accepts exactly the token limit", () => {
+    const source = `+${"1+".repeat(255)}1`;
+
+    expect(compileExpression(source).evaluate()).toBe(256);
   });
 
   it("caps the token count", () => {

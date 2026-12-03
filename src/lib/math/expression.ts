@@ -106,7 +106,11 @@ export type CompileExpressionOptions = {
 export type CompiledExpression = {
   source: string;
   variables: readonly string[];
-  /** Evaluate with one finite number for each declared variable. */
+  /**
+   * Evaluate with one finite number for each variable the expression actually
+   * references, keyed by its normalized (lowercase) name. Unused declared
+   * variables do not need values.
+   */
   evaluate: (values?: Readonly<Record<string, number>>) => number;
 };
 
@@ -246,7 +250,9 @@ function tokenize(source: string): Token[] {
     }
   }
 
-  push({ type: "end" });
+  // The end marker is internal and must not count against the source-token
+  // limit, so exactly MAX_EXPRESSION_TOKENS input tokens are accepted.
+  tokens.push({ type: "end" });
   return tokens;
 }
 
@@ -536,11 +542,15 @@ function normalizeVariables(variables: readonly string[]): readonly string[] {
   const normalized: string[] = [];
 
   for (const variable of variables) {
-    const name = variable.trim().toLowerCase();
-    if (!/^[a-z_][a-z0-9_]*$/.test(name)) {
+    const trimmedName = variable.trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(trimmedName)) {
       throw new ExpressionError(`Invalid variable name: ${displayName(variable)}.`);
     }
-    if (CONSTANTS.has(name) || FUNCTIONS.has(name)) {
+
+    const name = trimmedName.toLowerCase();
+    // `log` is intentionally unsupported because its base is ambiguous. Reserve
+    // it so a declared variable cannot turn `log(100)` into multiplication.
+    if (name === "log" || CONSTANTS.has(name) || FUNCTIONS.has(name)) {
       throw new ExpressionError(`Variable name "${name}" is reserved.`);
     }
     if (seen.has(name)) {
@@ -563,14 +573,15 @@ export function compileExpression(
   source: string,
   options: CompileExpressionOptions = {},
 ): CompiledExpression {
-  const trimmed = source.trim();
-  if (trimmed.length === 0) {
-    throw new ExpressionError("Enter a mathematical expression.");
-  }
-  if (trimmed.length > MAX_EXPRESSION_LENGTH) {
+  if (source.length > MAX_EXPRESSION_LENGTH) {
     throw new ExpressionError(
       `The expression is too long. Use at most ${MAX_EXPRESSION_LENGTH} characters.`,
     );
+  }
+
+  const trimmed = source.trim();
+  if (trimmed.length === 0) {
+    throw new ExpressionError("Enter a mathematical expression.");
   }
 
   const variables = normalizeVariables(options.variables ?? DEFAULT_VARIABLES);
