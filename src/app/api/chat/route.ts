@@ -383,7 +383,9 @@ export async function POST(request: Request) {
         ? `${fullText.slice(0, MAX_STORED_TEXT_LENGTH - 60)}\n\n[Response truncated at the storage limit.]`
         : fullText;
       const storedStatus = truncated ? "stopped" : finalStatus;
-      const citations = materialTools
+      // Keep citations in course chats even if material tools are disabled now;
+      // earlier verified citations still identify retrieved pages.
+      const citations = courseId
         ? collectMaterialCitations(storedText, [
             ...earlierCitations,
             ...retrievedCitations.values(),

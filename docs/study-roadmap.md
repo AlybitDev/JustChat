@@ -115,7 +115,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Tests cover extraction, schemas, deduplication, context selection, cap limits, scheduler transitions, and quiz grading.
 - [x] A rating can only be saved for a card in the authenticated user's own set and course.
 - [x] A quiz attempt is graded and scoped to the authenticated user's own quiz and course.
-- [x] Tutor citations are marked verified only when the cited page was actually retrieved, and unverified otherwise.
+- [x] Tutor citations are rendered as source chips and marked verified only when the cited page was retrieved in the current answer or an earlier verified citation.
 
 ### PR slices
 

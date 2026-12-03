@@ -27,6 +27,12 @@ describe("material citation labels", () => {
     expect(formatMaterialCitation("a]b*c.md\ntext", 2)).toBe("[a b c.md text, p. 2]");
     expect(sanitizeCitationFilename("   ")).toBe("material");
   });
+
+  it("truncates without splitting a Unicode surrogate pair", () => {
+    const filename = `${"a".repeat(159)}\u{10400}.pdf`;
+
+    expect(sanitizeCitationFilename(filename)).toBe("a".repeat(159));
+  });
 });
 
 describe("parseMaterialCitations", () => {
@@ -92,6 +98,45 @@ describe("collectMaterialCitations", () => {
       pageNumber: 1,
       status: "verified",
     });
+  });
+
+  it("matches the sanitized label the material tool returned", () => {
+    const label = formatMaterialCitation("week_1.txt", 1);
+    const citations = collectMaterialCitations(`See ${label}.`, [
+      {
+        materialId: "00000000-0000-4000-8000-000000000001",
+        filename: "week_1.txt",
+        pageNumber: 1,
+        label,
+      },
+    ]);
+
+    expect(label).toBe("[week 1.txt, p. 1]");
+    expect(citations[0]).toMatchObject({
+      label,
+      filename: "week 1.txt",
+      status: "verified",
+    });
+  });
+
+  it("leaves a citation unverified when two materials share a label", () => {
+    const label = "[notes.pdf, p. 1]";
+    const citations = collectMaterialCitations(`See ${label}.`, [
+      {
+        materialId: "00000000-0000-4000-8000-000000000001",
+        filename: "notes.pdf",
+        pageNumber: 1,
+        label,
+      },
+      {
+        materialId: "00000000-0000-4000-8000-000000000002",
+        filename: "Notes.pdf",
+        pageNumber: 1,
+        label,
+      },
+    ]);
+
+    expect(citations[0]).toMatchObject({ status: "unverified", materialId: null });
   });
 
   it("deduplicates repeated labels and keeps their first order", () => {

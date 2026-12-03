@@ -615,9 +615,9 @@ export function ChatView({
       // optimistic copy. Regeneration uses the same path.
       if (
         responseStarted &&
-        !controller.signal.aborted &&
         finalConversationId &&
-        !wasNewConversation
+        !wasNewConversation &&
+        (!controller.signal.aborted || regenerate)
       ) {
         setIsSyncing(true);
         await syncConversationMessages(finalConversationId);

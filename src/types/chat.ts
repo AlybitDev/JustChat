@@ -1,4 +1,7 @@
 import type { StudyMode } from "@/lib/study/modes";
+import type { MessageCitation } from "@/lib/study/citation-contract";
+
+export type { MessageCitation, MessageCitationStatus } from "@/lib/study/citation-contract";
 
 export const THINKING_EFFORTS = ["minimal", "low", "medium", "high", "max"] as const;
 export type ThinkingEffort = (typeof THINKING_EFFORTS)[number];
@@ -18,18 +21,6 @@ export type ProviderType = (typeof PROVIDER_TYPES)[number];
 export type ChatPart =
   | { type: "text"; text: string }
   | { type: "image"; attachmentId: string; mimeType: string; filename: string };
-
-export const MESSAGE_CITATION_STATUSES = ["verified", "unverified"] as const;
-export type MessageCitationStatus = (typeof MESSAGE_CITATION_STATUSES)[number];
-
-export type MessageCitation = {
-  /** Exact text found in the answer, for example `[notes.pdf, p. 3]`. */
-  label: string;
-  filename: string;
-  pageNumber: number;
-  materialId: string | null;
-  status: MessageCitationStatus;
-};
 
 export type AttachmentMeta = {
   id: string;

@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { MessageCitation } from "@/types/chat";
 
-import { formatCitationDisplay, linkMaterialCitations } from "./citations";
+import {
+  citationStatusByDisplay,
+  formatCitationDisplay,
+  linkMaterialCitations,
+  resolveCitationChipStatus,
+} from "./citations";
 
 const citation = (overrides: Partial<MessageCitation> = {}): MessageCitation => ({
   label: "[notes.pdf, p. 3]",
@@ -20,6 +25,38 @@ describe("formatCitationDisplay", () => {
 
   it("uses the final page separator when the filename contains one", () => {
     expect(formatCitationDisplay("[notes, p. 5.pdf, p. 3]")).toBe("notes, p. 5.pdf · p. 3");
+  });
+});
+
+describe("resolveCitationChipStatus", () => {
+  const statusByDisplay = citationStatusByDisplay([citation()]);
+
+  it("returns the metadata status for a matching chip", () => {
+    expect(
+      resolveCitationChipStatus("#material-citation-verified", "notes.pdf · p. 3", statusByDisplay),
+    ).toBe("verified");
+  });
+
+  it("rejects a model-authored citation fragment without metadata", () => {
+    expect(
+      resolveCitationChipStatus("#material-citation-verified", "missing.pdf · p. 99", new Map()),
+    ).toBeNull();
+  });
+
+  it("uses metadata rather than the fragment when they disagree", () => {
+    expect(
+      resolveCitationChipStatus(
+        "#material-citation-unverified",
+        "notes.pdf · p. 3",
+        statusByDisplay,
+      ),
+    ).toBe("verified");
+  });
+
+  it("ignores ordinary links", () => {
+    expect(
+      resolveCitationChipStatus("https://example.com", "notes.pdf · p. 3", statusByDisplay),
+    ).toBeNull();
   });
 });
 
@@ -96,5 +133,30 @@ describe("linkMaterialCitations", () => {
         "`[notes.pdf, p. 3]`",
       ].join("\n"),
     );
+  });
+
+  it("leaves fenced code inside blockquotes and list items untouched", () => {
+    const markdown = [
+      "> ```md",
+      "> [notes.pdf, p. 3]",
+      "> ```",
+      "- ```md",
+      "  [notes.pdf, p. 3]",
+      "  ```",
+    ].join("\n");
+
+    expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
+  });
+
+  it("preserves inline code with embedded backticks", () => {
+    const markdown = "``before ` [notes.pdf, p. 3] ` after``";
+
+    expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
+  });
+
+  it("preserves multiline inline code spans", () => {
+    const markdown = ["``before", "[notes.pdf, p. 3]", "after``"].join("\n");
+
+    expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
   });
 });

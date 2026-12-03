@@ -21,7 +21,7 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 
 ## 1. Project overview
 
-JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, generated flashcards and quizzes, and per-set flashcard review. The next layer adds course-wide review progress, citation verification, and math tools. Do not describe planned study features as shipped.
+JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, generated flashcards and quizzes, per-set flashcard review, and verified citation chips in tutor answers. The next layer adds course-wide review progress and math tools. Do not describe planned study features as shipped.
 
 ### Product principles
 
@@ -285,7 +285,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Accept only PDF and plain-text material in the first release. Enforce file size, page count, and MIME type limits before extraction. Reject scanned PDFs without a text layer instead of silently producing empty material.
 - Store original material privately. Do not put it in `public/` or serve it without an ownership check.
 - Ground tutor answers and generated cards and quiz questions in the selected material. Cite page or section labels and never invent a citation.
-- Track the pages that material tools actually return. Mark an answer citation verified only when its filename and page match a retrieved page in that conversation, and render anything else as unverified. Verification covers the source page, not the claim.
+- Track the pages that material tools actually return. Mark an answer citation verified only when its filename and page match a page returned in the current answer, or an earlier verified citation in the same conversation. Render anything else as unverified. Verification covers the source page, not the claim.
 - Generate flashcards and quizzes with `generateObject` and a Zod schema. Validate, deduplicate, and cap the result before saving. Malformed model output is an error, not content.
 - Flashcard and quiz generation require `app.generation_enabled`. Use the configured default model, one material scoped to the user and course, and only the pages that fit the context budget.
 - Reserve a `usage_events` row (status `pending`) inside a transaction before calling the provider, so per-user and per-deployment daily caps cannot be raced. Mark it `succeeded` in the same transaction that saves cards or quiz questions, or `failed` on any error. Failed calls still count against the quota.

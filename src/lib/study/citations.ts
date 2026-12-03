@@ -1,10 +1,11 @@
-import type { MessageCitation } from "@/types/chat";
+import {
+  MAX_CITATION_LABEL_CHARS,
+  MAX_CITATIONS_PER_MESSAGE,
+  MAX_CITATION_PAGE_NUMBER,
+  type MessageCitation,
+} from "@/lib/study/citation-contract";
 
-export const MAX_CITATION_LABEL_CHARS = 300;
-export const MAX_CITATIONS_PER_MESSAGE = 64;
 const MAX_CITATION_FILENAME_CHARS = 160;
-const MAX_CITATION_PAGE_NUMBER = 100_000;
-
 const CITATION_PATTERN = /\[([^[\]\n]{1,200}?), p\. (\d{1,6})\]/g;
 
 export type RetrievedMaterialCitation = {
@@ -22,16 +23,25 @@ export type ParsedMaterialCitation = {
   index: number;
 };
 
+function truncateAtCodePoint(value: string, maxChars: number): string {
+  if (value.length <= maxChars) return value;
+
+  let end = maxChars;
+  const lastCodeUnit = value.charCodeAt(end - 1);
+  if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff) end -= 1;
+
+  return value.slice(0, end);
+}
+
 /** Keep a filename safe for a one-line citation label and inline Markdown. */
 export function sanitizeCitationFilename(filename: string): string {
   const cleaned = filename
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .replace(/[^\p{L}\p{N} .,'()\-]/gu, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_CITATION_FILENAME_CHARS);
+    .trim();
 
-  return cleaned || "material";
+  return truncateAtCodePoint(cleaned, MAX_CITATION_FILENAME_CHARS).trimEnd() || "material";
 }
 
 /** Build the exact label a material tool asks the model to reuse. */
@@ -40,7 +50,11 @@ export function formatMaterialCitation(filename: string, pageNumber: number): st
 }
 
 function normalizeFilename(filename: string) {
-  return filename.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+  return sanitizeCitationFilename(filename)
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function citationKey(filename: string, pageNumber: number) {
@@ -89,9 +103,20 @@ export function collectMaterialCitations(
   text: string,
   retrieved: RetrievedMaterialCitation[],
 ): MessageCitation[] {
-  const retrievedByKey = new Map(
-    retrieved.map((citation) => [citationKey(citation.filename, citation.pageNumber), citation]),
-  );
+  const retrievedByKey = new Map<string, RetrievedMaterialCitation>();
+  const ambiguousKeys = new Set<string>();
+
+  for (const citation of retrieved) {
+    const key = citationKey(citation.filename, citation.pageNumber);
+    const existing = retrievedByKey.get(key);
+    // Two different materials can normalize to the same label. Never bind the
+    // citation to one of them when the answer cannot distinguish them.
+    if (existing && existing.materialId !== citation.materialId) {
+      ambiguousKeys.add(key);
+    }
+    retrievedByKey.set(key, citation);
+  }
+
   const seen = new Set<string>();
   const citations: MessageCitation[] = [];
 
@@ -99,7 +124,8 @@ export function collectMaterialCitations(
     if (seen.has(parsed.label)) continue;
     seen.add(parsed.label);
 
-    const match = retrievedByKey.get(citationKey(parsed.filename, parsed.pageNumber));
+    const key = citationKey(parsed.filename, parsed.pageNumber);
+    const match = ambiguousKeys.has(key) ? undefined : retrievedByKey.get(key);
     citations.push({
       label: parsed.label,
       filename: parsed.filename,

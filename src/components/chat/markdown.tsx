@@ -11,9 +11,14 @@ import { toast } from "sonner";
 
 import { CitationChip } from "@/components/chat/citation-chip";
 import { Button } from "@/components/ui/button";
-import { CITATION_HREF_PREFIX, linkMaterialCitations } from "@/lib/markdown/citations";
+import {
+  CITATION_HREF_PREFIX,
+  citationStatusByDisplay,
+  linkMaterialCitations,
+  resolveCitationChipStatus,
+} from "@/lib/markdown/citations";
 import { normalizeDisplayMath } from "@/lib/markdown/math";
-import type { MessageCitation } from "@/types/chat";
+import type { MessageCitation } from "@/lib/study/citation-contract";
 
 function nodeToText(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -53,23 +58,8 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   );
 }
 
-const components: Components = {
+const baseComponents: Components = {
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-  a: ({ children, href }) => {
-    if (href?.startsWith(CITATION_HREF_PREFIX)) {
-      return (
-        <CitationChip verified={href === `${CITATION_HREF_PREFIX}verified`}>
-          {children}
-        </CitationChip>
-      );
-    }
-
-    return (
-      <a href={href} rel="noreferrer" target="_blank">
-        {children}
-      </a>
-    );
-  },
   img: ({ alt }) => (
     <span className="text-muted-foreground text-xs">[Remote image: {alt || "unnamed"}]</span>
   ),
@@ -97,6 +87,31 @@ export function Markdown({
   const content = useMemo(
     () => linkMaterialCitations(normalizeDisplayMath(children), citations),
     [children, citations],
+  );
+  const statusByDisplay = useMemo(() => citationStatusByDisplay(citations), [citations]);
+  const components = useMemo<Components>(
+    () => ({
+      ...baseComponents,
+      a: ({ children: linkChildren, href }) => {
+        const displayLabel = nodeToText(linkChildren);
+        const status = resolveCitationChipStatus(href, displayLabel, statusByDisplay);
+        if (status) {
+          return <CitationChip verified={status === "verified"}>{linkChildren}</CitationChip>;
+        }
+
+        // A model-authored citation fragment is not a source without metadata.
+        if (href?.startsWith(CITATION_HREF_PREFIX)) {
+          return <span>{linkChildren}</span>;
+        }
+
+        return (
+          <a href={href} rel="noreferrer" target="_blank">
+            {linkChildren}
+          </a>
+        );
+      },
+    }),
+    [statusByDisplay],
   );
 
   return (
