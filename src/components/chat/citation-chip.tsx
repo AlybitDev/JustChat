@@ -14,8 +14,8 @@ export function CitationChip({ verified, children }: { verified: boolean; childr
       )}
       title={
         verified
-          ? "Page retrieved from this course's material in this answer or an earlier verified citation. The claim itself is still model text."
-          : "Page not retrieved from this course's material, or its label matches more than one material."
+          ? "Page returned by a material tool in this answer or an earlier verified citation. The claim itself is still model text."
+          : "Page not returned by a material tool in this answer, or its label matches more than one material."
       }
     >
       {verified ? (

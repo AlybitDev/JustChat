@@ -3,6 +3,10 @@ import { type MessageCitation, type MessageCitationStatus } from "@/lib/study/ci
 export const CITATION_HREF_PREFIX = "#material-citation-";
 
 type InlineState = { ticks: number };
+type ScanState = { budget: number; exhausted: boolean };
+
+const MIN_LOOKAHEAD_BUDGET = 4_096;
+const LOOKAHEAD_BUDGET_FACTOR = 4;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -99,9 +103,16 @@ function hasClosingBacktickRun(
   startLine: number,
   startColumn: number,
   ticks: number,
+  scan: ScanState,
 ): boolean {
   for (let lineIndex = startLine; lineIndex < lines.length; lineIndex += 1) {
     const line = lines[lineIndex]!;
+    scan.budget -= line.length + 1;
+    if (scan.budget < 0) {
+      scan.exhausted = true;
+      return false;
+    }
+
     const stripped = stripContainerPrefix(line);
 
     if (lineIndex > startLine) {
@@ -217,6 +228,10 @@ export function linkMaterialCitations(markdown: string, citations: MessageCitati
   const lines = markdown.split("\n");
   const output: string[] = [];
   const inline: InlineState = { ticks: 0 };
+  const scan: ScanState = {
+    budget: Math.max(MIN_LOOKAHEAD_BUDGET, markdown.length * LOOKAHEAD_BUDGET_FACTOR),
+    exhausted: false,
+  };
   let fence: { char: string; length: number } | null = null;
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
@@ -261,9 +276,13 @@ export function linkMaterialCitations(markdown: string, citations: MessageCitati
 
     output.push(
       linkInline(line, pattern, statusByLabel, inline, (ticks, column) =>
-        hasClosingBacktickRun(lines, lineIndex, column, ticks),
+        hasClosingBacktickRun(lines, lineIndex, column, ticks, scan),
       ),
     );
+
+    // Lookahead has a linear budget. If pathological backticks exhaust it,
+    // render the untouched text instead of risking a partial rewrite.
+    if (scan.exhausted) return markdown;
   }
 
   return output.join("\n");

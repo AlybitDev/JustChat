@@ -43,6 +43,7 @@ import {
   trimMaterialToolStepMessages,
 } from "@/lib/study/material-tools";
 import { DEFAULT_STUDY_MODE, type StudyMode } from "@/lib/study/modes";
+import type { MessageCitation } from "@/types/chat";
 import {
   chatSchema,
   MAX_STORED_TEXT_LENGTH,
@@ -137,6 +138,7 @@ export async function POST(request: Request) {
     let latestUserMessageId: string;
     let conversationId: string;
     let previousAssistantId: string | null = null;
+    let previousAssistantCitations: MessageCitation[] = [];
 
     if (input.regenerate) {
       if (!conversation) throw new ApiError(400, "Open a conversation before regenerating");
@@ -161,6 +163,7 @@ export async function POST(request: Request) {
       }
 
       previousAssistantId = last.message.id;
+      previousAssistantCitations = last.message.citations;
       conversationId = conversation.id;
       latestUserMessageId = lastUser.message.id;
     } else {
@@ -299,20 +302,23 @@ export async function POST(request: Request) {
     // rest of the conversation because the label cannot identify the material.
     const earlierCitations: RetrievedMaterialCitation[] = [];
     const earlierAmbiguousKeys = new Set<string>();
-    for (const { message } of rows) {
-      if (message.role !== "assistant") continue;
-      for (const citation of message.citations) {
-        if (citation.ambiguous) {
-          earlierAmbiguousKeys.add(materialCitationKey(citation.filename, citation.pageNumber));
-        }
-        if (citation.status === "verified" && citation.materialId) {
-          earlierCitations.push({
-            materialId: citation.materialId,
-            filename: citation.filename,
-            pageNumber: citation.pageNumber,
-            label: citation.label,
-          });
-        }
+    const provenanceCitations = [
+      ...rows.flatMap(({ message }) => (message.role === "assistant" ? message.citations : [])),
+      // The answer being regenerated is excluded from context and will be
+      // deleted on success, but its provenance still belongs to this turn.
+      ...previousAssistantCitations,
+    ];
+    for (const citation of provenanceCitations) {
+      if (citation.ambiguous) {
+        earlierAmbiguousKeys.add(materialCitationKey(citation.filename, citation.pageNumber));
+      }
+      if (citation.status === "verified" && citation.materialId) {
+        earlierCitations.push({
+          materialId: citation.materialId,
+          filename: citation.filename,
+          pageNumber: citation.pageNumber,
+          label: citation.label,
+        });
       }
     }
     const retrievedCitations = new Map<string, RetrievedMaterialCitation>();

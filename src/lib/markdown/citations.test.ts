@@ -159,6 +159,13 @@ describe("linkMaterialCitations", () => {
     expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
   });
 
+  it("falls back to untouched text when backtick lookahead exhausts its budget", () => {
+    const runs = Array.from({ length: 100 }, (_, index) => "`".repeat(index + 1)).join(" ");
+    const markdown = `${runs} [notes.pdf, p. 3]`;
+
+    expect(linkMaterialCitations(markdown, [citation()])).toBe(markdown);
+  });
+
   it("treats an unmatched backtick as literal text", () => {
     const result = linkMaterialCitations("Use ` literally; see [notes.pdf, p. 3].", [citation()]);
 
