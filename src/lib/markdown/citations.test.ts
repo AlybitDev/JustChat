@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+
+import type { MessageCitation } from "@/types/chat";
+
+import { formatCitationDisplay, linkMaterialCitations } from "./citations";
+
+const citation = (overrides: Partial<MessageCitation> = {}): MessageCitation => ({
+  label: "[notes.pdf, p. 3]",
+  filename: "notes.pdf",
+  pageNumber: 3,
+  materialId: "00000000-0000-4000-8000-000000000001",
+  status: "verified",
+  ...overrides,
+});
+
+describe("formatCitationDisplay", () => {
+  it("drops the brackets and separates the page", () => {
+    expect(formatCitationDisplay("[notes.pdf, p. 3]")).toBe("notes.pdf · p. 3");
+  });
+
+  it("uses the final page separator when the filename contains one", () => {
+    expect(formatCitationDisplay("[notes, p. 5.pdf, p. 3]")).toBe("notes, p. 5.pdf · p. 3");
+  });
+});
+
+describe("linkMaterialCitations", () => {
+  it("links a known citation with its verification status", () => {
+    const result = linkMaterialCitations("See [notes.pdf, p. 3].", [citation()]);
+
+    expect(result).toBe("See [notes.pdf · p. 3](#material-citation-verified).");
+  });
+
+  it("uses the unverified target for pages the model never retrieved", () => {
+    const result = linkMaterialCitations("See [notes.pdf, p. 9].", [
+      citation({
+        label: "[notes.pdf, p. 9]",
+        pageNumber: 9,
+        materialId: null,
+        status: "unverified",
+      }),
+    ]);
+
+    expect(result).toBe("See [notes.pdf · p. 9](#material-citation-unverified).");
+  });
+
+  it("leaves unknown, differently cased, and plain bracketed text alone", () => {
+    const result = linkMaterialCitations(
+      "See [notes.pdf, p. 3], [NOTES.pdf, p. 3], and [the definition](https://example.com).",
+      [citation()],
+    );
+
+    expect(result).toBe(
+      "See [notes.pdf · p. 3](#material-citation-verified), [NOTES.pdf, p. 3], and [the definition](https://example.com).",
+    );
+  });
+
+  it("does not wrap a citation the model already made into a link", () => {
+    const result = linkMaterialCitations("[notes.pdf, p. 3](https://example.com)", [citation()]);
+
+    expect(result).toBe("[notes.pdf, p. 3](https://example.com)");
+  });
+
+  it("links every occurrence in one line and prefers the longest label", () => {
+    const result = linkMaterialCitations(
+      "[notes.pdf, p. 1] then [notes.pdf, p. 10] then [notes.pdf, p. 1]",
+      [
+        citation({ label: "[notes.pdf, p. 1]", pageNumber: 1 }),
+        citation({ label: "[notes.pdf, p. 10]", pageNumber: 10 }),
+      ],
+    );
+
+    expect(result).toBe(
+      "[notes.pdf · p. 1](#material-citation-verified) then [notes.pdf · p. 10](#material-citation-verified) then [notes.pdf · p. 1](#material-citation-verified)",
+    );
+  });
+
+  it("leaves fenced, indented, and inline code untouched", () => {
+    const markdown = [
+      "> [notes.pdf, p. 3]",
+      "```md",
+      "[notes.pdf, p. 3]",
+      "```",
+      "    [notes.pdf, p. 3]",
+      "`[notes.pdf, p. 3]`",
+    ].join("\n");
+
+    const result = linkMaterialCitations(markdown, [citation()]);
+
+    expect(result).toBe(
+      [
+        "> [notes.pdf · p. 3](#material-citation-verified)",
+        "```md",
+        "[notes.pdf, p. 3]",
+        "```",
+        "    [notes.pdf, p. 3]",
+        "`[notes.pdf, p. 3]`",
+      ].join("\n"),
+    );
+  });
+});

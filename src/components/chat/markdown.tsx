@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
-import { isValidElement, useState, type ReactNode } from "react";
+import { isValidElement, useMemo, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
@@ -9,8 +9,11 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { toast } from "sonner";
 
+import { CitationChip } from "@/components/chat/citation-chip";
 import { Button } from "@/components/ui/button";
+import { CITATION_HREF_PREFIX, linkMaterialCitations } from "@/lib/markdown/citations";
 import { normalizeDisplayMath } from "@/lib/markdown/math";
+import type { MessageCitation } from "@/types/chat";
 
 function nodeToText(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -52,11 +55,21 @@ function CodeBlock({ children }: { children?: ReactNode }) {
 
 const components: Components = {
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-  a: ({ children, href }) => (
-    <a href={href} rel="noreferrer" target="_blank">
-      {children}
-    </a>
-  ),
+  a: ({ children, href }) => {
+    if (href?.startsWith(CITATION_HREF_PREFIX)) {
+      return (
+        <CitationChip verified={href === `${CITATION_HREF_PREFIX}verified`}>
+          {children}
+        </CitationChip>
+      );
+    }
+
+    return (
+      <a href={href} rel="noreferrer" target="_blank">
+        {children}
+      </a>
+    );
+  },
   img: ({ alt }) => (
     <span className="text-muted-foreground text-xs">[Remote image: {alt || "unnamed"}]</span>
   ),
@@ -74,7 +87,18 @@ const sanitizeSchema = {
   },
 };
 
-export function Markdown({ children }: { children: string }) {
+export function Markdown({
+  children,
+  citations = [],
+}: {
+  children: string;
+  citations?: MessageCitation[];
+}) {
+  const content = useMemo(
+    () => linkMaterialCitations(normalizeDisplayMath(children), citations),
+    [children, citations],
+  );
+
   return (
     <div className="markdown-body">
       <ReactMarkdown
@@ -85,7 +109,7 @@ export function Markdown({ children }: { children: string }) {
         ]}
         remarkPlugins={[remarkGfm, remarkMath]}
       >
-        {normalizeDisplayMath(children)}
+        {content}
       </ReactMarkdown>
     </div>
   );

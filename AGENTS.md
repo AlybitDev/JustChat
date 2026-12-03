@@ -62,11 +62,11 @@ Shipped so far:
 - Grounded flashcard generation validated with Zod, deduplicated, capped per set and per day, and persisted with page citations.
 - Flashcard review with reveal, again/hard/good/easy ratings, per-card due dates from a pure scheduler, and a per-set due count.
 - Grounded multiple-choice quiz generation with Zod validation, page citations, server-side grading, and saved attempts.
+- Tutor citation rendering: answers show verified source chips for pages the material tools returned, and unverified chips for pages the model cites without retrieving.
 
 Planned next:
 
 - A course-wide due queue, streaks, and review progress.
-- Citation rendering and source verification in tutor answers.
 - Deterministic 2D function plots and numeric checks.
 - Caps for material size, generations per deployment day, and a deployment-wide generation budget (partially shipped with flashcard and quiz caps).
 
@@ -78,7 +78,7 @@ OCR and handwriting recognition, image generation, autonomous agents and tool ma
 
 ### Current status
 
-The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, grounded flashcard generation with usage accounting, per-set flashcard review with due dates, and generated quizzes with saved attempts. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Course-wide review progress, citation verification, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, grounded flashcard generation with usage accounting, per-set flashcard review with due dates, generated quizzes with saved attempts, and verified citation rendering in tutor answers. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Course-wide review progress, plot tools, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -189,21 +189,21 @@ justchat.example.toml          # template for deployment configuration
 
 ### Data model
 
-| Table            | Purpose                         | Key rules                                                                                  |
-| ---------------- | ------------------------------- | ------------------------------------------------------------------------------------------ |
-| `users`          | Accounts                        | Email, Argon2id password hash; no roles or per-user model overrides.                       |
-| `providers`      | AI provider cache               | Synced from `justchat.toml`; encrypted key from an env var; disabled, never deleted.       |
-| `models`         | Model catalogue cache           | Synced from `justchat.toml`; unique `(provider_id, provider_model_id)`; one default.       |
-| `invites`        | Single-use signup links         | Only a SHA-256 token hash is stored; expiry and used state.                                |
-| `folders`        | Course and chat groups          | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.                      |
-| `courses`        | Study containers                | Owner `user_id`; optional course `folder_id`; name; description; timestamps.               |
-| `materials`      | Private source documents        | Owner `user_id`; course FK; filename; MIME type; size; page count; storage key.            |
-| `material_pages` | Extracted page text             | Material FK; page number; content; unique `(material_id, page_number)`.                    |
-| `conversations`  | Chat threads                    | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.            |
-| `messages`       | Chat messages                   | Conversation FK; role; JSONB parts; model snapshot; thinking mode; usage metadata.         |
-| `attachments`    | Uploaded images                 | Owner and optional message FK; storage key; no public directory.                           |
-| `app_settings`   | Deployment settings cache       | Invites, context/image caps, material tools, generation caps; synced from `justchat.toml`. |
-| `audit_logs`     | Configuration actions (planned) | Actor, action, target, metadata, timestamp. No secrets.                                    |
+| Table            | Purpose                         | Key rules                                                                                    |
+| ---------------- | ------------------------------- | -------------------------------------------------------------------------------------------- |
+| `users`          | Accounts                        | Email, Argon2id password hash; no roles or per-user model overrides.                         |
+| `providers`      | AI provider cache               | Synced from `justchat.toml`; encrypted key from an env var; disabled, never deleted.         |
+| `models`         | Model catalogue cache           | Synced from `justchat.toml`; unique `(provider_id, provider_model_id)`; one default.         |
+| `invites`        | Single-use signup links         | Only a SHA-256 token hash is stored; expiry and used state.                                  |
+| `folders`        | Course and chat groups          | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.                        |
+| `courses`        | Study containers                | Owner `user_id`; optional course `folder_id`; name; description; timestamps.                 |
+| `materials`      | Private source documents        | Owner `user_id`; course FK; filename; MIME type; size; page count; storage key.              |
+| `material_pages` | Extracted page text             | Material FK; page number; content; unique `(material_id, page_number)`.                      |
+| `conversations`  | Chat threads                    | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.              |
+| `messages`       | Chat messages                   | Conversation FK; role; JSONB parts; citation metadata; model snapshot; thinking mode; usage. |
+| `attachments`    | Uploaded images                 | Owner and optional message FK; storage key; no public directory.                             |
+| `app_settings`   | Deployment settings cache       | Invites, context/image caps, material tools, generation caps; synced from `justchat.toml`.   |
+| `audit_logs`     | Configuration actions (planned) | Actor, action, target, metadata, timestamp. No secrets.                                      |
 
 Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter tables only if database sessions or OAuth are introduced.
 
@@ -285,6 +285,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Accept only PDF and plain-text material in the first release. Enforce file size, page count, and MIME type limits before extraction. Reject scanned PDFs without a text layer instead of silently producing empty material.
 - Store original material privately. Do not put it in `public/` or serve it without an ownership check.
 - Ground tutor answers and generated cards and quiz questions in the selected material. Cite page or section labels and never invent a citation.
+- Track the pages that material tools actually return. Mark an answer citation verified only when its filename and page match a retrieved page in that conversation, and render anything else as unverified. Verification covers the source page, not the claim.
 - Generate flashcards and quizzes with `generateObject` and a Zod schema. Validate, deduplicate, and cap the result before saving. Malformed model output is an error, not content.
 - Flashcard and quiz generation require `app.generation_enabled`. Use the configured default model, one material scoped to the user and course, and only the pages that fit the context budget.
 - Reserve a `usage_events` row (status `pending`) inside a transaction before calling the provider, so per-user and per-deployment daily caps cannot be raced. Mark it `succeeded` in the same transaction that saves cards or quiz questions, or `failed` on any error. Failed calls still count against the quota.
@@ -654,7 +655,7 @@ A PR is ready to merge only when:
 
 ## 12. Testing
 
-- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, scanned-PDF detection, TOML configuration validation, flashcard and quiz schemas, deduplication, quiz grading, and spaced-repetition transitions.
+- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, scanned-PDF detection, TOML configuration validation, flashcard and quiz schemas, deduplication, quiz grading, citation parsing/linking/verification, and spaced-repetition transitions.
 - **Unit tests (planned with the study layer):** math expression parsing and bounds, plot sampling.
 - **Integration tests (planned):** route handlers with a test database. Verify conversation, course, material, and study-set ownership, config sync and disabled-model behavior, invite redemption, provider key redaction, and generation caps.
 - **E2E tests (planned):** first-user bootstrap, TOML provider/model setup, sign-up/sign-in, user starts a chat, uploads material, generates a study set, and reviews cards. Use a mock provider.

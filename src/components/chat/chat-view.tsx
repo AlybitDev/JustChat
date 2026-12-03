@@ -147,7 +147,7 @@ function MessageItem({
         <Logo size={16} />
       </div>
       <div className="min-w-0 flex-1">
-        {message.text ? <Markdown>{message.text}</Markdown> : null}
+        {message.text ? <Markdown citations={message.citations}>{message.text}</Markdown> : null}
         {!message.text && isStreaming ? <TypingDots /> : null}
         {!message.text && !isStreaming ? (
           <p className="text-muted-foreground text-sm">No response was saved.</p>
@@ -436,6 +436,7 @@ export function ChatView({
       role: "user",
       parts: optimisticParts,
       text: content,
+      citations: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "complete",
@@ -450,6 +451,7 @@ export function ChatView({
       role: "assistant",
       parts: [],
       text: "",
+      citations: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "streaming",
@@ -472,6 +474,7 @@ export function ChatView({
     abortRef.current = controller;
     let responseStarted = false;
     let finalAssistantId = optimisticAssistantId;
+    let finalConversationId = conversationId;
 
     try {
       const response = await fetch("/api/chat", {
@@ -501,7 +504,10 @@ export function ChatView({
       const headerModelId = response.headers.get("X-Model-Id");
       const headerModelLabel = decodeHeader(response.headers.get("X-Model-Label"));
       if (headerModelId) setAssignedModelId(headerModelId);
-      if (serverConversationId) setConversationId(serverConversationId);
+      if (serverConversationId) {
+        finalConversationId = serverConversationId;
+        setConversationId(serverConversationId);
+      }
       if (serverAssistantId) finalAssistantId = serverAssistantId;
 
       if (response.headers.get("X-Context-Trimmed") === "true") {
@@ -604,9 +610,17 @@ export function ChatView({
     } finally {
       setIsStreaming(false);
       abortRef.current = null;
-      if (regenerate && conversationId) {
+      // The server saves the message before closing the stream. Reload it so
+      // citation verification and the exact persisted text replace the
+      // optimistic copy. Regeneration uses the same path.
+      if (
+        responseStarted &&
+        !controller.signal.aborted &&
+        finalConversationId &&
+        !wasNewConversation
+      ) {
         setIsSyncing(true);
-        await syncConversationMessages(conversationId);
+        await syncConversationMessages(finalConversationId);
         setIsSyncing(false);
       }
     }

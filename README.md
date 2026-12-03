@@ -2,11 +2,11 @@
 
 **An open-source, self-hosted AI study workspace in development.**
 
-JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, course-scoped tools that list, search, and read those materials with page citations, grounded flashcard generation, spaced flashcard review, and generated multiple-choice quizzes with saved attempts. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
+JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, course-scoped tools that list, search, and read those materials with page citations, grounded flashcard generation, spaced flashcard review, generated multiple-choice quizzes with saved attempts, and tutor citations marked verified or unverified against the pages the tools actually retrieved. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
 
-The next milestone is citation rendering and source verification in tutor answers, then course-wide review progress.
+The next milestone is a course-wide review queue and progress, then deterministic math tools.
 
-> **Status:** Chat foundation, study shell, material upload, course-material tools, grounded flashcard generation, per-set flashcard review, and generated quizzes implemented. Citation verification is the next milestone. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation, study shell, material upload, course-material tools, grounded flashcard generation, per-set flashcard review, generated quizzes, and verified tutor citations implemented. Course-wide review progress is the next milestone. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -18,6 +18,7 @@ The next milestone is citation rendering and source verification in tutor answer
 - **Context and image limits.** Cap the context used by every chat and set the maximum images per message.
 - **Study shell.** Organize chats by course and switch between tutor, explain, quiz, and summary modes.
 - **Course materials.** Upload PDFs and UTF-8 text; chats in a course can list, search, and read extracted pages with citations.
+- **Verifiable citations.** Tutor answers render page citations as source chips and flag any page the tools did not actually retrieve.
 - **Grounded flashcards.** Generate validated cards from one material with page citations and daily caps.
 - **Spaced review.** Reveal each card, rate it again/hard/good/easy, and see what is due next.
 - **Generated quizzes.** Turn one material into a saved multiple-choice quiz with explanations and attempt history.
@@ -27,14 +28,13 @@ The next milestone is citation rendering and source verification in tutor answer
 
 ## Direction
 
-The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, course-scoped material tools with page citations, grounded flashcard generation, spaced flashcard review, and generated quizzes with saved attempts. The next steps are:
+The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, course-scoped material tools with page citations, grounded flashcard generation, spaced flashcard review, generated quizzes with saved attempts, and verified citation rendering in tutor answers. The next steps are:
 
-- **Citation verification.** Render and verify source citations in tutor answers.
 - **Review progress.** A course-wide due queue, streaks, and weak-topic surfacing.
 - **Math tools.** Deterministic function graphs, numeric checks, and unit conversion, with verified results separated from model reasoning.
 - **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
 
-Course-wide review progress, citation verification, and plot features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
+Course-wide review progress and plot features are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
 
 ## Design
 
@@ -68,25 +68,28 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 
 ## Features
 
-| Area       | What it does                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------------ |
-| Providers  | TOML-configured OpenAI, Anthropic, Google, OpenRouter, Ollama, or OpenAI-compatible endpoints          |
-| Models     | TOML catalogue with context window, vision support, deep-thinking support, fast/deep effort, default   |
-| Users      | Credentials accounts created with `pnpm user:create` or invite links; no roles or per-user model picks |
-| Access     | Credentials auth, invite-only signup, member-created single-use invite links                           |
-| Chat       | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, config model    |
-| Study      | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                  |
-| Materials  | Private PDF/text upload, page-aware extraction, course-scoped list/search/read tools, page citations   |
-| Flashcards | Grounded card generation from one material, page citations, deduplication, daily caps                  |
-| Review     | Reveal/rate cards, per-set due counts, and SM-2-style intervals from a pure scheduler                  |
-| Quizzes    | Grounded multiple-choice quizzes, saved attempts, score history, and per-question explanations         |
-| Folders    | Separate course folders and chat folders; each item can only move to a folder of its own type          |
-| Images     | Image attachments with a configured cap (5 by default) and vision checks                               |
-| Context    | Configured token budget per chat, estimated context meter, automatic trimming                          |
-| Thinking   | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                   |
-| Ops        | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                 |
+| Area       | What it does                                                                                               |
+| ---------- | ---------------------------------------------------------------------------------------------------------- |
+| Providers  | TOML-configured OpenAI, Anthropic, Google, OpenRouter, Ollama, or OpenAI-compatible endpoints              |
+| Models     | TOML catalogue with context window, vision support, deep-thinking support, fast/deep effort, default       |
+| Users      | Credentials accounts created with `pnpm user:create` or invite links; no roles or per-user model picks     |
+| Access     | Credentials auth, invite-only signup, member-created single-use invite links                               |
+| Chat       | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, config model        |
+| Study      | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                      |
+| Materials  | Private PDF/text upload, page-aware extraction, course-scoped list/search/read tools, page citations       |
+| Citations  | Tutor citation chips marked verified when the page was retrieved in the conversation, unverified otherwise |
+| Flashcards | Grounded card generation from one material, page citations, deduplication, daily caps                      |
+| Review     | Reveal/rate cards, per-set due counts, and SM-2-style intervals from a pure scheduler                      |
+| Quizzes    | Grounded multiple-choice quizzes, saved attempts, score history, and per-question explanations             |
+| Folders    | Separate course folders and chat folders; each item can only move to a folder of its own type              |
+| Images     | Image attachments with a configured cap (5 by default) and vision checks                                   |
+| Context    | Configured token budget per chat, estimated context meter, automatic trimming                              |
+| Thinking   | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                       |
+| Ops        | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                     |
 
 Material retrieval is opt-in. Set `material_tools_enabled = true` under `[app]` and `supports_tools = true` on a model that supports tool calling. Both default to `false`, so existing deployments do not send stored material to a provider until an operator enables it. Disabling retrieval stops new lookups; earlier assistant answers that quote material remain in chat history.
+
+Tutor answers render material citations as inline source chips. A chip is marked verified when its page was returned by a material tool in this conversation. A page the model cites without retrieving it is marked unverified. Verification covers the source page, not the claim: the answer is still model text and can misread the page.
 
 Flashcard and quiz generation are separately opt-in with `generation_enabled = true`. Both send one material's extracted pages to the configured default model, save only validated cards or questions, and enforce per-set, per-user per-day, and deployment per-day caps. Failed calls still count against the daily quotas because provider tokens may already have been spent. Generation is not retrieval yet: it uses the first pages that fit the context budget, so a very large document can be only partly covered.
 
@@ -320,6 +323,7 @@ Shipped:
 - [x] Grounded flashcard generation with validation, deduplication, and usage caps
 - [x] Flashcard review with again/hard/good/easy ratings and due dates
 - [x] Grounded multiple-choice quizzes with saved attempts
+- [x] Tutor citations rendered as verified or unverified source chips
 
 Next, in [docs/study-roadmap.md](docs/study-roadmap.md):
 

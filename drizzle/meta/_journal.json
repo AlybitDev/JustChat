@@ -64,6 +64,13 @@
       "when": 1796311188271,
       "tag": "0008_married_betty_brant",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796317990887,
+      "tag": "0009_living_chronomancer",
+      "breakpoints": true
     }
   ]
 }

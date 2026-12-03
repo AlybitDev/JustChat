@@ -87,7 +87,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** upload material, generate a study set, and review it.
 
-**Status:** In progress. Material upload, page-aware extraction, course-scoped material tools, flashcard generation, per-set flashcard review, and quiz generation shipped.
+**Status:** In progress. Material upload, page-aware extraction, course-scoped material tools, flashcard generation, per-set flashcard review, quiz generation, and verified tutor citations shipped.
 
 ### Deliverables
 
@@ -101,7 +101,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Card deduplication and per-set, per-user, per-day, and per-deployment caps.
 - [x] Review UI with reveal, again/hard/good/easy ratings, and a due count.
 - [x] Citation rendering on generated cards.
-- [ ] Citation rendering and source verification for tutor answers.
+- [x] Citation rendering and source verification for tutor answers.
 
 ### Acceptance criteria
 
@@ -115,6 +115,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Tests cover extraction, schemas, deduplication, context selection, cap limits, scheduler transitions, and quiz grading.
 - [x] A rating can only be saved for a card in the authenticated user's own set and course.
 - [x] A quiz attempt is graded and scoped to the authenticated user's own quiz and course.
+- [x] Tutor citations are marked verified only when the cited page was actually retrieved, and unverified otherwise.
 
 ### PR slices
 
@@ -123,7 +124,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 3. [x] `feat(study): add flashcard generation, persistence, and usage accounting`
 4. [x] `feat(study): add the flashcard review UI`
 5. [x] `feat(study): add quiz generation and attempts`
-6. [ ] `feat(study): cite material pages in tutor answers`
+6. [x] `feat(study): cite material pages in tutor answers`
 
 ## Phase 3 — Math toolkit
 

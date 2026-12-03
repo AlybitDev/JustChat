@@ -34,8 +34,8 @@ import {
 import {
   createMaterialDataMarker,
   estimateMaterialWrapperOverhead,
-  formatMaterialCitation,
 } from "@/lib/study/material-tools";
+import { formatMaterialCitation } from "@/lib/study/citations";
 import {
   generatedQuizSchema,
   prepareGeneratedQuestions,

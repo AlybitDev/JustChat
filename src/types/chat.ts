@@ -19,6 +19,18 @@ export type ChatPart =
   | { type: "text"; text: string }
   | { type: "image"; attachmentId: string; mimeType: string; filename: string };
 
+export const MESSAGE_CITATION_STATUSES = ["verified", "unverified"] as const;
+export type MessageCitationStatus = (typeof MESSAGE_CITATION_STATUSES)[number];
+
+export type MessageCitation = {
+  /** Exact text found in the answer, for example `[notes.pdf, p. 3]`. */
+  label: string;
+  filename: string;
+  pageNumber: number;
+  materialId: string | null;
+  status: MessageCitationStatus;
+};
+
 export type AttachmentMeta = {
   id: string;
   filename: string;
@@ -31,6 +43,7 @@ export type ChatMessage = {
   role: "user" | "assistant";
   parts: ChatPart[];
   text: string;
+  citations: MessageCitation[];
   modelLabel: string | null;
   thinkingMode: ThinkingMode;
   status: "streaming" | "complete" | "stopped" | "error";

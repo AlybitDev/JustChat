@@ -1,7 +1,9 @@
 import { z } from "zod";
 
+import { MAX_CITATION_LABEL_CHARS, MAX_CITATIONS_PER_MESSAGE } from "@/lib/study/citations";
 import { MAX_CARDS_PER_SET_LIMIT, MAX_QUIZ_CHOICES } from "@/lib/study/generation-limits";
 import { STUDY_MODES } from "@/lib/study/modes";
+import { MESSAGE_CITATION_STATUSES } from "@/types/chat";
 import { CARD_RATINGS, FOLDER_SCOPES, STUDY_SET_KINDS } from "@/types/study";
 
 export const loginSchema = z.object({
@@ -49,6 +51,36 @@ export const studyModeSchema = z.enum(STUDY_MODES);
 export const folderScopeSchema = z.enum(FOLDER_SCOPES);
 
 const noNulCharacter = (value: string) => !value.includes("\u0000");
+
+export const messageCitationSchema = z
+  .object({
+    label: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_CITATION_LABEL_CHARS)
+      .refine(noNulCharacter, "Citation label contains an invalid character"),
+    filename: z
+      .string()
+      .trim()
+      .min(1)
+      .max(160)
+      .refine(noNulCharacter, "Citation filename contains an invalid character"),
+    pageNumber: z.number().int().min(1).max(100_000),
+    materialId: z.string().uuid().nullable(),
+    status: z.enum(MESSAGE_CITATION_STATUSES),
+  })
+  .superRefine((citation, context) => {
+    if (citation.status === "verified" && !citation.materialId) {
+      context.addIssue({
+        code: "custom",
+        message: "A verified citation needs a material",
+        path: ["materialId"],
+      });
+    }
+  });
+
+export const messageCitationsSchema = z.array(messageCitationSchema).max(MAX_CITATIONS_PER_MESSAGE);
 
 export const folderNameSchema = z
   .string()
@@ -184,6 +216,7 @@ export const chatMessageResponseSchema = z.object({
   role: z.enum(["user", "assistant"]),
   parts: messagePartsSchema,
   text: z.string().max(MAX_STORED_TEXT_LENGTH),
+  citations: messageCitationsSchema.default([]),
   modelLabel: z.string().max(120).nullable(),
   thinkingMode: z.enum(["fast", "deep"]),
   status: z.enum(["streaming", "complete", "stopped", "error"]),

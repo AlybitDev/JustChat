@@ -9,6 +9,7 @@ import { z } from "zod";
 import { CHARS_PER_TOKEN_ESTIMATE, estimateModelMessagesTokens } from "@/lib/ai/tokens";
 import { getDb } from "@/lib/db";
 import { materialPages, materials } from "@/lib/db/schema";
+import { formatMaterialCitation, type RetrievedMaterialCitation } from "@/lib/study/citations";
 import {
   MATERIAL_SEARCH_RESULT_LIMIT,
   MATERIAL_TOOL_CONTEXT_RESERVE_TOKENS,
@@ -206,6 +207,11 @@ export type MaterialToolOptions = {
   dependencies?: MaterialToolDependencies;
   /** Total characters of tool output allowed in one model response. */
   maxResultChars?: number;
+  /**
+   * Called only for pages whose content was actually returned to the model.
+   * Search results count because their excerpts are visible to the answer.
+   */
+  onPageRetrieved?: (citation: RetrievedMaterialCitation) => void;
 };
 
 type MaterialToolError = { error: string } | Record<string, never>;
@@ -238,22 +244,6 @@ export function parseSearchTerms(query: string): string[] {
   }
 
   return terms;
-}
-
-function sanitizeCitationFilename(filename: string) {
-  const cleaned = filename
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
-    .replace(/[^\p{L}\p{N} .,'()\-]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 160);
-
-  return cleaned || "material";
-}
-
-/** Build the exact label the model must reuse when it cites a page. */
-export function formatMaterialCitation(filename: string, pageNumber: number): string {
-  return `[${sanitizeCitationFilename(filename)}, p. ${pageNumber}]`;
 }
 
 export function formatSearchExcerpt(
@@ -586,7 +576,17 @@ export function createCourseMaterialTools(
               results: results.slice(0, visible),
               ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
             });
-            if (result.ok) return result.value;
+            if (result.ok) {
+              for (const row of results.slice(0, visible)) {
+                options.onPageRetrieved?.({
+                  materialId: row.materialId,
+                  filename: row.filename,
+                  pageNumber: row.pageNumber,
+                  label: row.citation,
+                });
+              }
+              return result.value;
+            }
           }
 
           return resultBudgetError();
@@ -635,7 +635,15 @@ export function createCourseMaterialTools(
                 citation,
               }),
             });
-            if (result.ok) return result.value;
+            if (result.ok) {
+              options.onPageRetrieved?.({
+                materialId: page.materialId,
+                filename: page.filename,
+                pageNumber: page.pageNumber,
+                label: citation,
+              });
+              return result.value;
+            }
 
             if (contentLimit === 0) break;
             contentLimit = Math.max(

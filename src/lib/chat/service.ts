@@ -12,9 +12,9 @@ import {
   type Message,
   type ThinkingMode,
 } from "@/lib/db/schema";
-import { messagePartsSchema } from "@/lib/validators";
+import { messageCitationsSchema, messagePartsSchema } from "@/lib/validators";
 import type { StudyMode } from "@/lib/study/modes";
-import type { ChatMessage, ConversationSummary } from "@/types/chat";
+import type { ChatMessage, ConversationSummary, MessageCitation } from "@/types/chat";
 
 export type MessageWithAttachments = {
   message: Message;
@@ -134,6 +134,7 @@ export function toChatMessage({
     role: message.role === "assistant" ? "assistant" : "user",
     parts: message.parts,
     text: message.text,
+    citations: message.citations,
     modelLabel: message.modelLabel,
     thinkingMode: message.thinkingMode,
     status: message.status,
@@ -195,6 +196,7 @@ export async function addMessage(input: {
   role: "user" | "assistant";
   parts: Message["parts"];
   text: string;
+  citations?: MessageCitation[];
   modelId: string | null;
   modelLabel: string | null;
   thinkingMode: ThinkingMode;
@@ -204,6 +206,7 @@ export async function addMessage(input: {
 }) {
   const db = getDb();
   const parts = messagePartsSchema.parse(input.parts);
+  const citations = messageCitationsSchema.parse(input.citations ?? []);
   const [message] = await db
     .insert(messages)
     .values({
@@ -211,6 +214,7 @@ export async function addMessage(input: {
       conversationId: input.conversationId,
       role: input.role,
       parts,
+      citations,
       text: input.text,
       modelId: input.modelId,
       modelLabel: input.modelLabel,
