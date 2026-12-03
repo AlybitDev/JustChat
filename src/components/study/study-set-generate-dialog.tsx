@@ -70,6 +70,11 @@ export function StudySetGenerateDialog({
       if (!response.ok || !payload?.studySet) {
         throw new Error(payload?.error ?? `Could not generate the ${label}`);
       }
+      if (payload.studySet.kind !== kind) {
+        throw new Error(
+          `The server created a different study set. Refresh the page and try again.`,
+        );
+      }
 
       setOpen(false);
       toast.success(isQuiz ? "Quiz generated" : "Flashcards generated");
