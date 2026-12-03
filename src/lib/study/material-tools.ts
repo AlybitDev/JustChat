@@ -203,6 +203,9 @@ export type MaterialToolDependencies = {
   readMaterialPage: typeof readMaterialPageForTools;
 };
 
+/** Generic name for tool loops that are not material-specific (for example plots). */
+export const trimToolStepMessages = trimMaterialToolStepMessages;
+
 export type MaterialToolOptions = {
   dependencies?: MaterialToolDependencies;
   /** Total characters of tool output allowed in one model response. */

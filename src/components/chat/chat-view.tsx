@@ -26,6 +26,7 @@ import { toast } from "sonner";
 
 import { ContextMeter } from "@/components/chat/context-meter";
 import { Markdown } from "@/components/chat/markdown";
+import { PlotCard } from "@/components/chat/plot-card";
 import { Logo } from "@/components/logo";
 import { StudyModePicker } from "@/components/study/study-mode-picker";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
+import { getPlotToolBudget } from "@/lib/math/plot-spec";
 import { hasMaterialCitationLabel } from "@/lib/study/citations";
 import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
 import { STUDY_MODE_META, type StudyMode } from "@/lib/study/modes";
@@ -62,6 +64,8 @@ type ChatViewProps = {
 };
 
 type PendingAttachment = AttachmentMeta;
+
+const CONVERSATION_SYNC_TIMEOUT_MS = 8_000;
 
 function decodeHeader(value: string | null) {
   if (!value) return "";
@@ -149,8 +153,15 @@ function MessageItem({
       </div>
       <div className="min-w-0 flex-1">
         {message.text ? <Markdown citations={message.citations}>{message.text}</Markdown> : null}
+        {message.plots.length > 0 ? (
+          <div className="mt-3 space-y-3">
+            {message.plots.map((plot, index) => (
+              <PlotCard key={`${message.id}-plot-${index}`} plot={plot} />
+            ))}
+          </div>
+        ) : null}
         {!message.text && isStreaming ? <TypingDots /> : null}
-        {!message.text && !isStreaming ? (
+        {!message.text && !isStreaming && message.plots.length === 0 ? (
           <p className="text-muted-foreground text-sm">No response was saved.</p>
         ) : null}
         {isStreaming && message.text ? (
@@ -236,7 +247,6 @@ export function ChatView({
   const selectedModelId = assignedModelId ?? fallbackModelId;
   const [thinkingMode, setThinkingMode] = useState<ThinkingMode>("fast");
   const [isStreaming, setIsStreaming] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isNearBottom, setIsNearBottom] = useState(true);
@@ -247,6 +257,9 @@ export function ChatView({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const attachmentsTouchedRef = useRef(false);
+  const unsavedAssistantIdsRef = useRef<Set<string>>(new Set());
+  const sendSequenceRef = useRef(0);
+  const supersededReadbackRef = useRef(false);
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const modelUnavailable =
@@ -262,7 +275,22 @@ export function ChatView({
     courseId && settings.materialToolsEnabled && selectedModel?.supportsTools
       ? getMaterialToolResultBudget(baseContextLimit)
       : null;
-  const contextLimit = Math.max(1024, baseContextLimit - (materialBudget?.reserveTokens ?? 0));
+  const lastUserMessage = [...messages].reverse().find((message) => message.role === "user");
+  const pendingTurnTokens = estimateTextTokens(input) + attachments.length * IMAGE_TOKEN_ESTIMATE;
+  const latestTurnTokens =
+    pendingTurnTokens > 0
+      ? pendingTurnTokens
+      : lastUserMessage
+        ? estimateChatMessageTokens(lastUserMessage)
+        : 0;
+  const plotBudget = selectedModel?.supportsTools
+    ? getPlotToolBudget(baseContextLimit, (materialBudget?.reserveTokens ?? 0) + latestTurnTokens)
+    : { enabled: false, reserveTokens: 0 };
+  const plotReserveTokens = plotBudget.enabled ? plotBudget.reserveTokens : 0;
+  const contextLimit = Math.max(
+    1024,
+    baseContextLimit - (materialBudget?.reserveTokens ?? 0) - plotReserveTokens,
+  );
 
   const estimatedContext =
     messages.reduce((total, message) => total + estimateChatMessageTokens(message), 0) +
@@ -275,7 +303,6 @@ export function ChatView({
   const canSend =
     Boolean(selectedModel) &&
     !isStreaming &&
-    !isSyncing &&
     !isUploading &&
     (input.trim().length > 0 || attachments.length > 0);
 
@@ -383,13 +410,74 @@ export function ChatView({
     });
   }
 
-  async function syncConversationMessages(id: string) {
+  async function syncConversationMessages(
+    id: string,
+    expectedAssistantId?: string,
+    sendSequence?: number,
+  ) {
+    if (expectedAssistantId) {
+      // Mark the reply pending before the read. If the read fails or omits it,
+      // keep it visible and let a later read reconcile or confirm it.
+      unsavedAssistantIdsRef.current.add(expectedAssistantId);
+    }
+
     try {
-      const response = await fetch(`/api/conversations/${id}`);
+      const response = await fetch(`/api/conversations/${id}`, {
+        signal: AbortSignal.timeout(CONVERSATION_SYNC_TIMEOUT_MS),
+      });
       if (!response.ok) return;
       const parsed = conversationMessagesResponseSchema.safeParse(await response.json());
       if (!parsed.success) return;
-      setMessages(parsed.data.messages);
+      if (sendSequence !== undefined && sendSequenceRef.current !== sendSequence) {
+        // A newer send started while this read was in flight. Its optimistic
+        // messages take precedence; remember to retry if that send never starts
+        // its own readback.
+        supersededReadbackRef.current = true;
+        return;
+      }
+      if (
+        expectedAssistantId &&
+        !parsed.data.messages.some((message) => message.id === expectedAssistantId)
+      ) {
+        // Saving can fail after the streamed answer is visible. The reply was
+        // marked pending before the read and stays visible.
+        return;
+      }
+
+      const serverMessages = parsed.data.messages;
+      const serverIds = new Set(serverMessages.map((message) => message.id));
+      for (const id of unsavedAssistantIdsRef.current) {
+        if (serverIds.has(id)) unsavedAssistantIdsRef.current.delete(id);
+      }
+
+      setMessages((current) => {
+        const localOnly = current.filter(
+          (message) => unsavedAssistantIdsRef.current.has(message.id) && !serverIds.has(message.id),
+        );
+        if (localOnly.length === 0) return serverMessages;
+
+        // Keep locally visible replies at their turn positions. Saved messages
+        // use the database clock while optimistic ones use the client clock, so
+        // timestamp sorting could move an unsaved reply out of order.
+        const merged = [...serverMessages];
+        let anchorId: string | null = null;
+        for (const message of current) {
+          if (serverIds.has(message.id)) {
+            anchorId = message.id;
+            continue;
+          }
+          if (!unsavedAssistantIdsRef.current.has(message.id)) continue;
+
+          const anchorIndex = anchorId
+            ? merged.findIndex((candidate) => candidate.id === anchorId)
+            : -1;
+          merged.splice(anchorIndex === -1 ? 0 : anchorIndex + 1, 0, message);
+          anchorId = message.id;
+        }
+
+        return merged;
+      });
+      supersededReadbackRef.current = false;
     } catch {
       // Keep the optimistic view if the sync request fails.
     }
@@ -397,7 +485,7 @@ export function ChatView({
 
   async function send(options?: { regenerate?: boolean }) {
     const regenerate = options?.regenerate ?? false;
-    if (isStreaming || isSyncing || !selectedModel) return;
+    if (isStreaming || !selectedModel) return;
 
     const content = input.trim();
     if (!regenerate && !content && attachments.length === 0) return;
@@ -411,6 +499,7 @@ export function ChatView({
       return;
     }
 
+    const sendSequence = ++sendSequenceRef.current;
     const effectiveThinkingMode: ThinkingMode =
       thinkingMode === "deep" && selectedModel.supportsDeepThinking ? "deep" : "fast";
     const sentInput = input;
@@ -420,6 +509,7 @@ export function ChatView({
     const optimisticUserId = crypto.randomUUID();
     const optimisticAssistantId = `pending-${crypto.randomUUID()}`;
     const now = new Date().toISOString();
+    if (!regenerate) unsavedAssistantIdsRef.current.add(optimisticAssistantId);
 
     const optimisticParts: ChatPart[] = [];
     if (content) optimisticParts.push({ type: "text", text: content });
@@ -438,6 +528,7 @@ export function ChatView({
       parts: optimisticParts,
       text: content,
       citations: [],
+      plots: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "complete",
@@ -453,6 +544,7 @@ export function ChatView({
       parts: [],
       text: "",
       citations: [],
+      plots: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "streaming",
@@ -477,6 +569,7 @@ export function ChatView({
     let finalAssistantId = optimisticAssistantId;
     let finalConversationId = conversationId;
     let fullText = "";
+    let responsePlotsEnabled = false;
 
     try {
       const response = await fetch("/api/chat", {
@@ -505,12 +598,19 @@ export function ChatView({
       const serverAssistantId = response.headers.get("X-Assistant-Message-Id");
       const headerModelId = response.headers.get("X-Model-Id");
       const headerModelLabel = decodeHeader(response.headers.get("X-Model-Label"));
+      responsePlotsEnabled = response.headers.get("X-Plot-Tools") === "true";
       if (headerModelId) setAssignedModelId(headerModelId);
       if (serverConversationId) {
         finalConversationId = serverConversationId;
         setConversationId(serverConversationId);
       }
-      if (serverAssistantId) finalAssistantId = serverAssistantId;
+      if (serverAssistantId) {
+        finalAssistantId = serverAssistantId;
+        if (!regenerate) {
+          unsavedAssistantIdsRef.current.delete(optimisticAssistantId);
+          unsavedAssistantIdsRef.current.add(serverAssistantId);
+        }
+      }
 
       if (response.headers.get("X-Context-Trimmed") === "true") {
         toast.message("Older messages were trimmed to fit the context limit.");
@@ -576,11 +676,19 @@ export function ChatView({
       }
     } catch (sendError) {
       if (controller.signal.aborted) {
-        setMessages((current) =>
-          current.map((message) =>
-            message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
-          ),
-        );
+        // A stopped reply may or may not have been saved. Keep it pending so a
+        // later readback does not silently replace it with older history.
+        if (!regenerate) {
+          unsavedAssistantIdsRef.current.add(finalAssistantId);
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === finalAssistantId ? { ...message, status: "stopped" } : message,
+            ),
+          );
+        } else {
+          // The server keeps the prior answer when a regeneration stops.
+          setMessages(previousMessages);
+        }
         toast.message("Generation stopped");
         router.refresh();
       } else {
@@ -591,6 +699,10 @@ export function ChatView({
           setMessages(previousMessages);
           setInput(sentInput);
           setAttachments(sentAttachments);
+        } else if (regenerate) {
+          // The server keeps the prior answer when a replacement fails.
+          setMessages(previousMessages);
+          router.refresh();
         } else {
           setMessages((current) =>
             current.map((item) => {
@@ -608,23 +720,37 @@ export function ChatView({
         }
         toast.error(message);
       }
+
+      if (!responseStarted && finalConversationId && supersededReadbackRef.current) {
+        // The newer send failed before its own readback existed. Re-read with
+        // the current sequence so the restored history gets saved plot and
+        // citation metadata, while the merge still protects local-only replies.
+        void syncConversationMessages(finalConversationId, undefined, sendSequenceRef.current);
+      }
     } finally {
       setIsStreaming(false);
       abortRef.current = null;
       // The server saves the message before closing the stream. Reload it so
-      // citation verification and the exact persisted text replace the
-      // optimistic copy. Skip the extra fetch when the answer cannot carry a
-      // citation chip; regeneration always reloads.
+      // citation verification, plot specs, and the exact persisted text replace
+      // the optimistic copy. New conversations reload from the route change,
+      // and a stopped ordinary response may not be committed yet.
       if (
         responseStarted &&
         finalConversationId &&
         !wasNewConversation &&
         (regenerate ||
-          (!controller.signal.aborted && Boolean(courseId) && hasMaterialCitationLabel(fullText)))
+          supersededReadbackRef.current ||
+          (!controller.signal.aborted &&
+            (responsePlotsEnabled || (Boolean(courseId) && hasMaterialCitationLabel(fullText)))))
       ) {
-        setIsSyncing(true);
-        await syncConversationMessages(finalConversationId);
-        setIsSyncing(false);
+        // Do not block the composer on this read. A newer send invalidates the
+        // result through `sendSequence`; otherwise it reconciles plots,
+        // citations, and the exact persisted text.
+        void syncConversationMessages(
+          finalConversationId,
+          regenerate ? undefined : finalAssistantId,
+          sendSequence,
+        );
       }
     }
   }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { messagePlotsSchema } from "@/lib/math/plot-spec";
 import { messageCitationSchema, messageCitationsSchema } from "@/lib/study/citation-contract";
 import { MAX_CARDS_PER_SET_LIMIT, MAX_QUIZ_CHOICES } from "@/lib/study/generation-limits";
 import { STUDY_MODES } from "@/lib/study/modes";
@@ -188,6 +189,7 @@ export const chatMessageResponseSchema = z.object({
   parts: messagePartsSchema,
   text: z.string().max(MAX_STORED_TEXT_LENGTH),
   citations: messageCitationsSchema.default([]),
+  plots: messagePlotsSchema.default([]),
   modelLabel: z.string().max(120).nullable(),
   thinkingMode: z.enum(["fast", "deep"]),
   status: z.enum(["streaming", "complete", "stopped", "error"]),
