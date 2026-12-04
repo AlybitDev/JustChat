@@ -1,14 +1,25 @@
 import { describe, expect, it } from "vitest";
 
+import { MAX_EQUATION_EXPRESSION_LENGTH } from "./equation-check";
+import { MAX_EXPRESSION_VARIABLES } from "./expression";
 import {
   MAX_STEPS_PER_EXPLANATION,
   MAX_STEP_EXPLANATIONS_PER_MESSAGE,
+  MAX_STEP_EXPRESSION_LENGTH,
+  MAX_STEP_VARIABLES,
   messageStepExplanationsSchema,
   STEP_EXPLANATION_VERSION,
   stepExplanationInputSchema,
   stepExplanationSchema,
 } from "./step-contract";
 import { createStepExplanation, StepExplanationError } from "./steps";
+
+describe("step limits", () => {
+  it("stays aligned with the restricted evaluator", () => {
+    expect(MAX_STEP_VARIABLES).toBe(MAX_EXPRESSION_VARIABLES);
+    expect(MAX_STEP_EXPRESSION_LENGTH).toBe(MAX_EQUATION_EXPRESSION_LENGTH);
+  });
+});
 
 describe("stepExplanationInputSchema", () => {
   it("defaults substitution values and trims text", () => {
@@ -47,6 +58,35 @@ describe("stepExplanationInputSchema", () => {
             variables: { x: Number.POSITIVE_INFINITY },
           },
         ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects unstorable Unicode that PostgreSQL JSONB cannot hold", () => {
+    const baseStep = { label: "Identity", before: "x", after: "x", variables: { x: 1 } };
+
+    expect(
+      stepExplanationInputSchema.safeParse({
+        title: "Bad\u0000title",
+        steps: [baseStep],
+      }).success,
+    ).toBe(false);
+    expect(
+      stepExplanationInputSchema.safeParse({
+        title: "Bad label",
+        steps: [{ ...baseStep, label: "Bad\u0000label" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      stepExplanationInputSchema.safeParse({
+        title: "Bad variable",
+        steps: [{ ...baseStep, variables: { "x\u0000": 1 } }],
+      }).success,
+    ).toBe(false);
+    expect(
+      stepExplanationInputSchema.safeParse({
+        title: "Lone surrogate \uD800",
+        steps: [baseStep],
       }).success,
     ).toBe(false);
   });
@@ -99,6 +139,29 @@ describe("stepExplanationSchema", () => {
       stepExplanationSchema.safeParse({
         ...explanation,
         steps: [{ ...explanation.steps[0], tolerance: 0 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      stepExplanationSchema.safeParse({
+        ...explanation,
+        title: "Bad\u0000title",
+      }).success,
+    ).toBe(false);
+    expect(
+      stepExplanationSchema.safeParse({
+        ...explanation,
+        steps: [{ ...explanation.steps[0], label: "Bad\u0000label" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      stepExplanationSchema.safeParse({
+        ...explanation,
+        steps: [
+          {
+            ...explanation.steps[0],
+            values: [{ name: "x\u0000", value: 3 }],
+          },
+        ],
       }).success,
     ).toBe(false);
   });
@@ -219,7 +282,7 @@ describe("createStepExplanation", () => {
   });
 
   it("rejects duplicate variable names after normalization", () => {
-    expect(() =>
+    const duplicate = () =>
       createStepExplanation({
         title: "Duplicate",
         steps: [
@@ -230,20 +293,9 @@ describe("createStepExplanation", () => {
             variables: { x: 1, X: 2 },
           },
         ],
-      }),
-    ).toThrow(StepExplanationError);
-    expect(() =>
-      createStepExplanation({
-        title: "Duplicate",
-        steps: [
-          {
-            label: "Bad substitution",
-            before: "x",
-            after: "1",
-            variables: { x: 1, X: 2 },
-          },
-        ],
-      }),
-    ).toThrow(/Duplicate variable name/);
+      });
+
+    expect(duplicate).toThrow(StepExplanationError);
+    expect(duplicate).toThrow(/Duplicate variable name/);
   });
 });

@@ -48,9 +48,9 @@ export function StepExplanationCard({ explanation }: { explanation: StepExplanat
         <span className="text-xs opacity-80">{status}</span>
       </div>
 
-      <p className="mt-2 text-sm font-medium">{explanation.title}</p>
+      <p className="mt-2 text-sm font-medium break-words">{explanation.title}</p>
 
-      <ol className="mt-2 space-y-2">
+      <ol className="mt-2 list-none space-y-2">
         {explanation.steps.map((step, index) => (
           <li
             className={cn(
@@ -63,7 +63,7 @@ export function StepExplanationCard({ explanation }: { explanation: StepExplanat
           >
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="text-xs font-medium opacity-70">{index + 1}.</span>
-              <span className="font-medium">{step.label}</span>
+              <span className="font-medium break-words">{step.label}</span>
               <span
                 className={cn(
                   "ml-auto inline-flex items-center gap-1 text-[11px] font-medium",

@@ -66,7 +66,7 @@ Shipped so far:
 - Deterministic function plots: the model calls `plot_function` with a validated cartesian, parametric, polar, or expression-sampled scatter spec; the app stores the spec and renders a theme-aware, expandable chart.
 - Numeric equation checks: the model calls `check_equation` with both sides and finite substitutions; the app evaluates them with the restricted parser, stores the verified or failed result, and renders it separately from model reasoning.
 - Unit conversion and significant-figure helpers: the model calls `convert_units` or `significant_figures`; the app resolves units from a fixed registry, handles affine temperature conversions, counts and rounds decimal strings, and renders the stored result separately from model reasoning.
-- Step-by-step math explanations: the model calls `explain_steps` with ordered before/after rewrites; the app checks each step at substituted values with the restricted parser, stores the result, and renders verified and unverified steps separately from model prose.
+- Step-by-step math explanations: the model calls `explain_steps` with ordered before/after rewrites; the app checks each step at substituted values with the restricted parser, stores the result, and renders verified and unverified steps separately from model prose. Save at most one explanation per assistant message.
 
 Planned next:
 

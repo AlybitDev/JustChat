@@ -16,6 +16,7 @@ import {
   type StepCheck,
   type StepExplanation,
   type StepExplanationInput,
+  type StepRewriteInput,
 } from "@/lib/math/step-contract";
 
 export class StepExplanationError extends Error {
@@ -25,7 +26,7 @@ export class StepExplanationError extends Error {
   }
 }
 
-function createStepCheck(step: StepExplanationInput["steps"][number], index: number): StepCheck {
+function createStepCheck(step: StepRewriteInput, index: number): StepCheck {
   try {
     const check = createEquationCheck({
       left: step.before,

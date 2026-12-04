@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { compileExpression, ExpressionError } from "@/lib/math/expression";
 import { samplePlot } from "@/lib/math/plot-sampling";
+import { hasStorableUnicode } from "@/lib/storable-text";
 
 export const PLOT_KINDS = ["cartesian", "parametric", "polar", "scatter"] as const;
 export type PlotKind = (typeof PLOT_KINDS)[number];
@@ -16,23 +17,6 @@ export const DEFAULT_PLOT_SAMPLES = 400;
 export const MAX_PLOT_RANGE_ABS = 1_000_000;
 
 const UNSTORABLE_TEXT_MESSAGE = "Plot title contains an unsupported character.";
-
-function hasStorableUnicode(value: string): boolean {
-  if (value.includes("\u0000")) return false;
-
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code >= 0xd800 && code <= 0xdbff) {
-      const next = value.charCodeAt(index + 1);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
-      index += 1;
-    } else if (code >= 0xdc00 && code <= 0xdfff) {
-      return false;
-    }
-  }
-
-  return true;
-}
 
 const plotTitleTextSchema = z
   .string()

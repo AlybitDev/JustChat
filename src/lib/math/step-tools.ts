@@ -11,7 +11,7 @@ import {
 import { createStepExplanation, StepExplanationError } from "@/lib/math/steps";
 
 const STEP_EXPLANATION_TOOL_DESCRIPTION = [
-  "Create a verified step-by-step explanation for a math derivation.",
+  "Create an app-checked step-by-step explanation for a math derivation.",
   "Pass every step at once, in order. Each step has a short label and a before/after algebraic rewrite.",
   "The app substitutes the supplied finite values and checks that the before and after expressions agree.",
   'Use plain ASCII expressions, not LaTeX, and variables such as {"x": 2}. Use {} for constant arithmetic.',
