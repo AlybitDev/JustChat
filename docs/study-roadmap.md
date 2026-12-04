@@ -157,7 +157,8 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 1. [x] `feat(math): add the safe expression evaluator`
 2. [x] `feat(math): add function plots and plot specs`
 3. [x] `feat(math): add numeric equation checks`
-4. [x] `feat(math): add unit conversion helpers`
+4. [x] `feat(math): add unit conversion and significant figures`
+5. `feat(math): add step-by-step explanations`
 
 ## Phase 4 — Retrieval and citations
 

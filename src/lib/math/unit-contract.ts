@@ -53,7 +53,7 @@ export const unitConversionInputSchema = z.object({
     .max(MAX_SIGNIFICANT_FIGURES)
     .optional()
     .describe(
-      "Round the converted value to this many significant figures. Omit for general precision",
+      "Round the converted value to this many significant figures (1-12). Omit for general precision",
     ),
 });
 
@@ -74,7 +74,7 @@ export const significantFiguresInputSchema = z.object({
     .min(1)
     .max(MAX_SIGNIFICANT_FIGURES)
     .optional()
-    .describe("Round the value to this many significant figures. Omit to only count them"),
+    .describe("Round the value to this many significant figures (1-12). Omit to only count them"),
 });
 
 export type SignificantFiguresInput = z.infer<typeof significantFiguresInputSchema>;

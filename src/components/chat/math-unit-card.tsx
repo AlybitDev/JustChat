@@ -52,7 +52,7 @@ function SignificantFiguresCard({
   result: Extract<MathUnitResult, { kind: "significant_figures" }>;
 }) {
   const ambiguityNote = result.ambiguous
-    ? " Trailing zeros in a whole number without a decimal point are ambiguous, so they were not counted."
+    ? " Whole-number trailing zeros are ambiguous unless a decimal point or exponent is present."
     : "";
 
   return (
