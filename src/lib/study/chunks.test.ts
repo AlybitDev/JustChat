@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   chunkMaterialPages,
+  chunkMaterialPagesForStorage,
   detectSectionHeading,
   MAX_MATERIAL_CHUNKS,
   MATERIAL_CHUNK_MAX_CHARS,
   MaterialChunkingError,
+  MaterialChunkLimitError,
 } from "./chunks";
 
 function hasLoneSurrogate(value: string) {
@@ -85,6 +87,27 @@ describe("chunkMaterialPages", () => {
     expect(chunks.every((chunk) => chunk.section === "Long section")).toBe(true);
   });
 
+  it("keeps a punctuated heading attached to an oversized body", () => {
+    const content = `# Results!\n\n${"a".repeat(MATERIAL_CHUNK_MAX_CHARS + 1)}`;
+    const chunks = chunkMaterialPages([{ pageNumber: 1, content }]);
+
+    expect(chunks).toHaveLength(2);
+    expect(chunks[0]!.content.startsWith("# Results!")).toBe(true);
+    expect(chunks.every((chunk) => chunk.content !== "# Results!")).toBe(true);
+    expect(chunks.every((chunk) => chunk.section === "Results!")).toBe(true);
+  });
+
+  it("uses tabs and line breaks as split boundaries", () => {
+    const chunks = chunkMaterialPages([
+      {
+        pageNumber: 1,
+        content: `${"a".repeat(1_000)}\t${"b".repeat(1_000)}`,
+      },
+    ]);
+
+    expect(chunks.map((chunk) => chunk.content)).toEqual(["a".repeat(1_000), "b".repeat(1_000)]);
+  });
+
   it("splits an oversized paragraph without breaking a surrogate pair", () => {
     const content = `${"a".repeat(MATERIAL_CHUNK_MAX_CHARS - 1)}😀${"b".repeat(200)}`;
     const chunks = chunkMaterialPages([{ pageNumber: 1, content }]);
@@ -122,13 +145,17 @@ describe("chunkMaterialPages", () => {
     expect(chunkMaterialPages([])).toEqual([]);
   });
 
-  it("rejects a document with too many section chunks", () => {
+  it("stores a document over the chunk cap without rejecting it", () => {
     const content = Array.from(
       { length: MAX_MATERIAL_CHUNKS + 1 },
       (_, index) => `# Heading ${index}\n\nBody ${index}.`,
     ).join("\n\n");
 
-    expect(() => chunkMaterialPages([{ pageNumber: 1, content }])).toThrow(MaterialChunkingError);
+    expect(() => chunkMaterialPages([{ pageNumber: 1, content }])).toThrow(MaterialChunkLimitError);
+    expect(chunkMaterialPagesForStorage([{ pageNumber: 1, content }])).toEqual([]);
+    expect(chunkMaterialPagesForStorage([{ pageNumber: 1, content: "Short text." }])).toHaveLength(
+      1,
+    );
   });
 
   it("rejects a non-positive page number", () => {

@@ -218,35 +218,52 @@ export async function ensureCourseMaterialChunks(
     const materialPagesForChunking = pagesByMaterial.get(materialId);
     if (!materialPagesForChunking || materialPagesForChunking.length === 0) continue;
 
-    let chunks: MaterialChunk[];
     try {
-      chunks = chunkMaterialPages(materialPagesForChunking);
+      const chunks: MaterialChunk[] = chunkMaterialPages(materialPagesForChunking);
+      if (chunks.length === 0) continue;
+
+      const rows = await db.transaction(async (tx) => {
+        // Lock the parent so a concurrent delete cannot remove it between the
+        // check and the insert. If it is already gone, skip this material.
+        const [parent] = await tx
+          .select({ id: materials.id })
+          .from(materials)
+          .where(
+            and(
+              eq(materials.id, materialId),
+              eq(materials.userId, userId),
+              eq(materials.courseId, courseId),
+            ),
+          )
+          .limit(1)
+          .for("share");
+        if (!parent) return [];
+
+        return tx
+          .insert(materialChunks)
+          .values(
+            chunks.map((chunk) => ({
+              materialId,
+              pageNumber: chunk.pageNumber,
+              chunkIndex: chunk.chunkIndex,
+              section: chunk.section,
+              content: chunk.content,
+            })),
+          )
+          .onConflictDoNothing()
+          .returning({ id: materialChunks.id });
+      });
+
+      inserted += rows.length;
     } catch (error) {
       // Leave the material unchunked so the retrieval fallback still works.
+      // Log only the error type; never document content.
       console.error(
-        "[materials] could not chunk legacy material",
+        "[materials] could not index legacy material",
         materialId,
         error instanceof Error ? error.name : "unknown error",
       );
-      continue;
     }
-    if (chunks.length === 0) continue;
-
-    const rows = await db
-      .insert(materialChunks)
-      .values(
-        chunks.map((chunk) => ({
-          materialId,
-          pageNumber: chunk.pageNumber,
-          chunkIndex: chunk.chunkIndex,
-          section: chunk.section,
-          content: chunk.content,
-        })),
-      )
-      .onConflictDoNothing()
-      .returning({ id: materialChunks.id });
-
-    inserted += rows.length;
   }
 
   return inserted;

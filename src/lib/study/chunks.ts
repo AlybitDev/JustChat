@@ -22,6 +22,14 @@ export class MaterialChunkingError extends Error {
   }
 }
 
+/** The document is readable but exceeds the bounded retrieval index. */
+export class MaterialChunkLimitError extends MaterialChunkingError {
+  constructor(message: string) {
+    super(message);
+    this.name = "MaterialChunkLimitError";
+  }
+}
+
 export type MaterialPageText = {
   pageNumber: number;
   content: string;
@@ -153,6 +161,28 @@ function splitPageIntoBlocks(
  * boundary, and only then hard at the character limit. The hard cut never
  * separates a UTF-16 surrogate pair.
  */
+/**
+ * Take the longest prefix that fits, preferring any whitespace boundary
+ * (space, tab, or line break) in the last half of the window. A hard cut still
+ * avoids separating a UTF-16 surrogate pair.
+ */
+function splitAtBoundary(text: string, maxChars: number): [string, string] {
+  if (text.length <= maxChars) return [text, ""];
+
+  let cut = maxChars;
+  const lastCodeUnit = text.charCodeAt(cut - 1);
+  if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff) cut -= 1;
+
+  for (let index = cut - 1; index >= Math.floor(maxChars * HARD_SPLIT_MIN_RATIO); index -= 1) {
+    if (/\s/u.test(text[index]!)) {
+      cut = index;
+      break;
+    }
+  }
+
+  return [text.slice(0, cut).trimEnd(), text.slice(cut).trimStart()];
+}
+
 function splitOversizedBlock(text: string, maxChars: number): string[] {
   const pieces: string[] = [];
   let current = "";
@@ -164,32 +194,35 @@ function splitOversizedBlock(text: string, maxChars: number): string[] {
 
   for (const sentence of text.split(/(?<=[.!?])\s+/u)) {
     if (!sentence) continue;
+    let remaining = sentence;
 
-    const candidate = current ? `${current} ${sentence}` : sentence;
+    const candidate = current ? `${current} ${remaining}` : remaining;
     if (candidate.length <= maxChars) {
       current = candidate;
       continue;
     }
 
-    pushCurrent();
-    if (sentence.length <= maxChars) {
-      current = sentence;
-      continue;
+    if (current) {
+      // Reserve room in the current piece instead of emitting it alone. This
+      // keeps a heading attached to the first part of an oversized body.
+      const available = maxChars - current.length - 1;
+      if (available > 0) {
+        const [prefix, rest] = splitAtBoundary(remaining, available);
+        if (prefix) {
+          current = `${current} ${prefix}`;
+          remaining = rest;
+        }
+      }
+      pushCurrent();
     }
 
-    let rest = sentence;
-    while (rest.length > maxChars) {
-      let cut = maxChars;
-      const lastCodeUnit = rest.charCodeAt(cut - 1);
-      if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff) cut -= 1;
-
-      const lastSpace = rest.lastIndexOf(" ", cut);
-      if (lastSpace >= Math.floor(maxChars * HARD_SPLIT_MIN_RATIO)) cut = lastSpace;
-
-      pieces.push(rest.slice(0, cut).trimEnd());
-      rest = rest.slice(cut).trimStart();
+    while (remaining.length > maxChars) {
+      const [piece, rest] = splitAtBoundary(remaining, maxChars);
+      if (!piece) break;
+      pieces.push(piece);
+      remaining = rest;
     }
-    current = rest;
+    current = remaining;
   }
 
   pushCurrent();
@@ -261,10 +294,24 @@ export function chunkMaterialPages(pages: MaterialPageText[]): MaterialChunk[] {
   }
 
   if (chunks.length > MAX_MATERIAL_CHUNKS) {
-    throw new MaterialChunkingError(
-      "This material has too many sections to index. Split it and upload the parts separately.",
+    throw new MaterialChunkLimitError(
+      "This material has too many sections to index. It will stay searchable through page text.",
     );
   }
 
   return chunks;
+}
+
+/**
+ * Chunk a new upload without making the indexing cap an upload restriction.
+ * A document over the cap is stored with its pages and no chunks; the page
+ * scan fallback keeps it readable until the material is split.
+ */
+export function chunkMaterialPagesForStorage(pages: MaterialPageText[]): MaterialChunk[] {
+  try {
+    return chunkMaterialPages(pages);
+  } catch (error) {
+    if (error instanceof MaterialChunkLimitError) return [];
+    throw error;
+  }
 }
