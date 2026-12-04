@@ -1,24 +1,37 @@
-function isForeignKeyViolationAtDepth(
+/**
+ * Find a PostgreSQL error by SQLSTATE code, following Drizzle's `cause`
+ * chain. Drizzle wraps driver failures, so the original code is usually not on
+ * the top-level error.
+ */
+function findPostgresErrorAtDepth(
   error: unknown,
-  constraint: string | undefined,
+  code: string,
   depth: number,
-): boolean {
-  if (depth > 4 || typeof error !== "object" || error === null) return false;
+): Record<string, unknown> | null {
+  if (depth > 4 || typeof error !== "object" || error === null) return null;
 
-  if ("code" in error && error.code === "23503") {
-    if (!constraint) return true;
-    if ("constraint_name" in error && error.constraint_name === constraint) return true;
+  const candidate = error as Record<string, unknown>;
+  if (candidate.code === code) return candidate;
+
+  if ("cause" in candidate) {
+    return findPostgresErrorAtDepth(candidate.cause, code, depth + 1);
   }
 
-  // Drizzle wraps driver failures in DrizzleQueryError and keeps the original
-  // PostgreSQL error in `cause`.
-  if ("cause" in error) {
-    return isForeignKeyViolationAtDepth(error.cause, constraint, depth + 1);
-  }
-
-  return false;
+  return null;
 }
 
 export function isForeignKeyViolation(error: unknown, constraint?: string): boolean {
-  return isForeignKeyViolationAtDepth(error, constraint, 0);
+  const match = findPostgresErrorAtDepth(error, "23503", 0);
+  if (!match) return false;
+  if (!constraint) return true;
+  return match.constraint_name === constraint;
+}
+
+/**
+ * PostgreSQL rejects a query that references a column missing from the
+ * database with 42703 (`undefined_column`). This usually means the deployment
+ * has not applied the latest Drizzle migrations.
+ */
+export function isUndefinedColumn(error: unknown): boolean {
+  return findPostgresErrorAtDepth(error, "42703", 0) !== null;
 }

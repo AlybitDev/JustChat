@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z, ZodError, type ZodType } from "zod";
 
 import { ConfigError } from "@/lib/config/schema";
+import { isUndefinedColumn } from "@/lib/db/errors";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -77,6 +78,15 @@ export function handleRouteError(error: unknown) {
     return NextResponse.json(
       { error: error.issues[0]?.message ?? "Invalid input" },
       { status: 400 },
+    );
+  }
+  if (isUndefinedColumn(error)) {
+    console.error("[api] database schema is out of date");
+    return NextResponse.json(
+      {
+        error: "The database schema is out of date. Run pnpm db:migrate and restart the app.",
+      },
+      { status: 503 },
     );
   }
 
