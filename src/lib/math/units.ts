@@ -278,10 +278,13 @@ export class UnitMathError extends Error {
   }
 }
 
-type ParsedDecimal = {
+type DecimalValue = {
   sign: 1 | -1;
   digits: string;
   decimalPosition: number;
+};
+
+type ParsedDecimal = DecimalValue & {
   fractionalDigits: number;
   hasDecimalPoint: boolean;
   hasExponent: boolean;
@@ -378,6 +381,26 @@ function countSignificantFigures(parsed: ParsedDecimal): {
   };
 }
 
+function multiplyDecimals(left: DecimalValue, right: DecimalValue): DecimalValue {
+  const digits = (BigInt(left.digits) * BigInt(right.digits)).toString();
+  return {
+    sign: left.sign === right.sign ? 1 : -1,
+    digits,
+    decimalPosition:
+      digits.length +
+      left.decimalPosition +
+      right.decimalPosition -
+      left.digits.length -
+      right.digits.length,
+  };
+}
+
+function decimalToNumber(decimal: DecimalValue): number {
+  if (decimal.digits === "0") return 0;
+  const magnitude = Number(`${decimal.digits}e${decimal.decimalPosition - decimal.digits.length}`);
+  return decimal.sign === -1 ? -magnitude : magnitude;
+}
+
 function formatDecimalDigits(digits: string, exponent: number): string {
   const decimalPosition = digits.length + exponent;
   if (decimalPosition <= 0) {
@@ -396,7 +419,7 @@ function formatScientific(digits: string, exponent: number): string {
 }
 
 function roundToSignificantFigures(
-  parsed: ParsedDecimal,
+  parsed: DecimalValue,
   figures: number,
 ): { rounded: string; scientific: string | null } {
   const firstNonZero = parsed.digits.search(/[1-9]/);
@@ -475,6 +498,7 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
   }
 
   let converted: number;
+  let convertedDecimal: DecimalValue | null = null;
   let factor: number | null;
 
   if (from.dimension === "temperature") {
@@ -494,15 +518,20 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
       throw new UnitMathError("Units must measure the same dimension.");
     }
 
-    // Use the factor ratio directly instead of multiplying into a base unit
-    // first. A base-unit intermediate can overflow or underflow even when the
-    // final converted value is representable, including identity conversions.
+    // Multiply the decimal values directly instead of routing through a
+    // floating-point base unit. A base-unit intermediate can overflow or
+    // underflow even when the final value is representable, and binary
+    // multiplication can move an exact decimal boundary such as 1.005 * 100.
     const ratio = from.factor / to.factor;
     if (!Number.isFinite(ratio) || ratio <= 0) {
       throw new UnitMathError("The conversion result is outside the supported range.");
     }
 
-    converted = input.value * ratio;
+    convertedDecimal = multiplyDecimals(
+      parseDecimal(String(input.value)),
+      parseDecimal(String(ratio)),
+    );
+    converted = decimalToNumber(convertedDecimal);
     if (converted === 0 && input.value !== 0) {
       throw new UnitMathError("The conversion result is too small to represent.");
     }
@@ -518,6 +547,7 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
   }
 
   const outputValue = normalizeZero(converted);
+  const decimalValue = convertedDecimal ?? parseDecimal(String(outputValue));
   const significantFigures = input.significantFigures ?? null;
   let formatted: string;
   let scientific: string | null = null;
@@ -529,12 +559,9 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
         `Significant figures must be between 1 and ${MAX_SIGNIFICANT_FIGURES}.`,
       );
     }
-    // Round the raw converted value. Normalizing to general display precision
-    // first could round across a significant-figure boundary.
-    const rounded = roundToSignificantFigures(
-      parseDecimal(String(outputValue)),
-      significantFigures,
-    );
+    // Round the decimal conversion product. Normalizing to general display
+    // precision first could round across a significant-figure boundary.
+    const rounded = roundToSignificantFigures(decimalValue, significantFigures);
     formatted = rounded.rounded;
     scientific = rounded.scientific;
   } else {

@@ -281,7 +281,11 @@ export function ChatView({
   const sendSequenceRef = useRef(0);
   const supersededReadbackRef = useRef(false);
   const readbackSequenceRef = useRef(0);
-  const latestAppliedReadbackRef = useRef(0);
+  const latestAppliedReadbackRef = useRef({
+    sequence: 0,
+    lastMessageAt: 0,
+    messageCount: 0,
+  });
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const modelUnavailable =
@@ -464,10 +468,26 @@ export function ChatView({
         }
         return;
       }
-      if (readbackSequence <= latestAppliedReadbackRef.current) {
-        // Readbacks for the same send can finish out of order. Never replace a
-        // newer server snapshot with an older one, or a saved reply and its
-        // math cards can disappear until the next read or reload.
+      if (readbackSequence <= latestAppliedReadbackRef.current.sequence) {
+        // Requests can reach the server out of order, so this response may
+        // still contain a newer snapshot even though it started earlier. Only
+        // retry when its message set could be newer; otherwise it is simply a
+        // late response from before the snapshot already applied.
+        const discardedMessages = parsed.data.messages;
+        const discardedLast = discardedMessages.at(-1);
+        const discardedLastAt = discardedLast ? Date.parse(discardedLast.createdAt) : 0;
+        const discardedMayBeNewer =
+          discardedLastAt > latestAppliedReadbackRef.current.lastMessageAt ||
+          (discardedLastAt === latestAppliedReadbackRef.current.lastMessageAt &&
+            discardedMessages.length > latestAppliedReadbackRef.current.messageCount);
+
+        if (discardedMayBeNewer) {
+          if (abortRef.current === null) {
+            void syncConversationMessages(id, expectedAssistantId, sendSequenceRef.current);
+          } else {
+            supersededReadbackRef.current = true;
+          }
+        }
         return;
       }
       if (
@@ -481,7 +501,12 @@ export function ChatView({
 
       const serverMessages = parsed.data.messages;
       const serverIds = new Set(serverMessages.map((message) => message.id));
-      latestAppliedReadbackRef.current = readbackSequence;
+      const lastServerMessage = serverMessages.at(-1);
+      latestAppliedReadbackRef.current = {
+        sequence: readbackSequence,
+        lastMessageAt: lastServerMessage ? Date.parse(lastServerMessage.createdAt) : 0,
+        messageCount: serverMessages.length,
+      };
       for (const id of unsavedAssistantIdsRef.current) {
         if (serverIds.has(id)) unsavedAssistantIdsRef.current.delete(id);
       }

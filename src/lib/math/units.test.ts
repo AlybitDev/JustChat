@@ -182,6 +182,26 @@ describe("createUnitConversion", () => {
     expect(conversion.scientific).toBe("1.2 × 10^0");
   });
 
+  it("preserves exact decimal boundaries through common factor ratios", () => {
+    const centimeters = createUnitConversion({
+      value: 1.005,
+      from: "m",
+      to: "cm",
+      significantFigures: 3,
+    });
+    const millimeters = createUnitConversion({
+      value: 1.005,
+      from: "m",
+      to: "mm",
+      significantFigures: 3,
+    });
+
+    expect(centimeters.formatted).toBe("101");
+    expect(centimeters.scientific).toBe("1.01 × 10^2");
+    expect(millimeters.formatted).toBe("1010");
+    expect(millimeters.scientific).toBe("1.01 × 10^3");
+  });
+
   it("rejects non-finite values and invalid significant-figure counts", () => {
     expect(() => createUnitConversion({ value: Number.NaN, from: "m", to: "cm" })).toThrow(
       UnitMathError,
