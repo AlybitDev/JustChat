@@ -171,6 +171,13 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - Show citations in tutor answers and generated cards.
 - Keep the single-document in-context path as a fallback for small materials.
 
+### PR slices
+
+1. [x] `feat(study): chunk course materials with page and section metadata`
+2. [ ] `feat(study): search material chunks with Postgres full-text search`
+3. [ ] `feat(study): retrieve chunks in tutor answers`
+4. [ ] `feat(study): ground generated cards in retrieved chunks`
+
 ## Phase 5 — Scheduling and progress
 
 **Goal:** turn review into a habit.
