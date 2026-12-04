@@ -1,16 +1,16 @@
 import { Calculator } from "lucide-react";
 
-import type { MathUnitResult } from "@/lib/math/unit-contract";
 import { formatMathNumber } from "@/lib/math/number-format";
+import type { MathUnitResult, UnitDimension } from "@/lib/math/unit-contract";
 
-function dimensionLabel(dimension: string): string {
+function dimensionLabel(dimension: UnitDimension): string {
   return dimension.charAt(0).toUpperCase() + dimension.slice(1);
 }
 
 function ConversionCard({ result }: { result: Extract<MathUnitResult, { kind: "conversion" }> }) {
   const roundingNote =
     result.significantFigures === null
-      ? "No significant-figure rounding was applied."
+      ? "Displayed at general precision (up to 12 significant figures)."
       : `Rounded to ${result.significantFigures} significant ${
           result.significantFigures === 1 ? "figure" : "figures"
         }.`;
