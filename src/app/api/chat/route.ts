@@ -32,6 +32,8 @@ import { MAX_EQUATION_CHECKS_PER_MESSAGE, type EquationCheck } from "@/lib/math/
 import { createEquationCheckTools } from "@/lib/math/equation-check-tools";
 import { MAX_PLOTS_PER_MESSAGE, type PlotSpec } from "@/lib/math/plot-spec";
 import { createPlotTools } from "@/lib/math/plot-tools";
+import { MAX_STEP_EXPLANATIONS_PER_MESSAGE, type StepExplanation } from "@/lib/math/step-contract";
+import { createStepExplanationTools } from "@/lib/math/step-tools";
 import { BASE_MATH_TOOL_MAX_STEPS, getMathToolBudget } from "@/lib/math/tool-budget";
 import { createUnitTools } from "@/lib/math/unit-tools";
 import { MAX_UNIT_RESULTS_PER_MESSAGE, type MathUnitResult } from "@/lib/math/unit-contract";
@@ -329,6 +331,7 @@ export async function POST(request: Request) {
     const createdPlots: PlotSpec[] = [];
     const createdChecks: EquationCheck[] = [];
     const createdUnits: MathUnitResult[] = [];
+    const createdSteps: StepExplanation[] = [];
     const latestUserRow = rows.find(({ message }) => message.id === latestUserMessageId);
     const latestTurnTokens = latestUserRow
       ? estimatePartsTokens(latestUserRow.message.parts, true)
@@ -393,11 +396,21 @@ export async function POST(request: Request) {
           },
         })
       : null;
+    const stepTools = mathToolsEnabled
+      ? createStepExplanationTools({
+          onExplanationCreated: (explanation) => {
+            if (createdSteps.length < MAX_STEP_EXPLANATIONS_PER_MESSAGE) {
+              createdSteps.push(explanation);
+            }
+          },
+        })
+      : null;
     const tools = {
       ...(materialTools ?? {}),
       ...(plotTools ?? {}),
       ...(equationCheckTools ?? {}),
       ...(unitTools ?? {}),
+      ...(stepTools ?? {}),
     };
     const hasTools = Object.keys(tools).length > 0;
     // Math tools share the existing material or plot step ceiling. Their own
@@ -410,6 +423,7 @@ export async function POST(request: Request) {
         plots: mathToolsEnabled,
         equationChecks: mathToolsEnabled,
         unitConversions: mathToolsEnabled,
+        stepExplanations: mathToolsEnabled,
       }),
       messages: context.messages,
       maxOutputTokens: effectiveMaxOutputTokens,
@@ -464,6 +478,7 @@ export async function POST(request: Request) {
       const plots = createdPlots.slice(0, MAX_PLOTS_PER_MESSAGE);
       const mathChecks = createdChecks.slice(0, MAX_EQUATION_CHECKS_PER_MESSAGE);
       const mathUnits = createdUnits.slice(0, MAX_UNIT_RESULTS_PER_MESSAGE);
+      const mathSteps = createdSteps.slice(0, MAX_STEP_EXPLANATIONS_PER_MESSAGE);
 
       await addMessage({
         id: assistantMessageId,
@@ -475,6 +490,7 @@ export async function POST(request: Request) {
         plots,
         mathChecks,
         mathUnits,
+        mathSteps,
         replaceMessageId: previousAssistantId ?? undefined,
         modelId: resolved.model.id,
         modelLabel: resolved.model.displayName,

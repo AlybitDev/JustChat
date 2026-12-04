@@ -58,6 +58,15 @@ const UNIT_CONVERSIONS_PROMPT = [
   "Present the app's converted result rather than restating different arithmetic, and do not claim more precision than the significant figures support.",
 ].join(" ");
 
+const STEP_EXPLANATIONS_PROMPT = [
+  "When a derivation has several algebraic rewrites, call explain_steps once with the ordered steps instead of only describing them in prose.",
+  'Each step has a short label and a before/after expression. Use plain ASCII, not LaTeX, and finite values such as {"x": 2} for the substitution that checks the rewrite.',
+  "The app checks that before and after agree at the substituted values. It does not prove the rewrite for every value or the rest of the derivation.",
+  "Use explain_steps for rewrites such as factoring, expanding, or simplifying. Use check_equation for a proposed solution or a numeric result.",
+  "If a step comes back unverified, leave it visible as unverified and explain the issue in prose. Never describe a failed step as verified.",
+  "Call explain_steps once per answer with up to eight steps. A malformed call can be retried once.",
+].join(" ");
+
 export function buildSystemPrompt(
   mode: StudyMode,
   options: {
@@ -65,6 +74,7 @@ export function buildSystemPrompt(
     plots?: boolean;
     equationChecks?: boolean;
     unitConversions?: boolean;
+    stepExplanations?: boolean;
   } = {},
 ): string {
   let prompt = `${BASE_PROMPT} ${MODE_PROMPTS[mode]}`;
@@ -72,6 +82,7 @@ export function buildSystemPrompt(
   if (options.plots) prompt += ` ${PLOTS_PROMPT}`;
   if (options.equationChecks) prompt += ` ${EQUATION_CHECKS_PROMPT}`;
   if (options.unitConversions) prompt += ` ${UNIT_CONVERSIONS_PROMPT}`;
+  if (options.stepExplanations) prompt += ` ${STEP_EXPLANATIONS_PROMPT}`;
   return prompt;
 }
 

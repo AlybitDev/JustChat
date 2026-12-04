@@ -1,5 +1,6 @@
 import type { EquationCheck } from "@/lib/math/equation-check";
 import type { PlotSpec } from "@/lib/math/plot-spec";
+import type { StepExplanation } from "@/lib/math/step-contract";
 import type { MathUnitResult } from "@/lib/math/unit-contract";
 import type { StudyMode } from "@/lib/study/modes";
 import type { MessageCitation } from "@/lib/study/citation-contract";
@@ -41,6 +42,7 @@ export type ChatMessage = {
   plots: PlotSpec[];
   mathChecks: EquationCheck[];
   mathUnits: MathUnitResult[];
+  mathSteps: StepExplanation[];
   modelLabel: string | null;
   thinkingMode: ThinkingMode;
   status: "streaming" | "complete" | "stopped" | "error";

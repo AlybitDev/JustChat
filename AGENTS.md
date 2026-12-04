@@ -21,7 +21,7 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 
 ## 1. Project overview
 
-JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, generated flashcards and quizzes, per-set flashcard review, verified citation chips in tutor answers, deterministic function plots rendered from validated specs, numeric equation checks evaluated by the app, and deterministic unit conversion and significant-figure helpers. The remaining math toolkit adds step-by-step explanations that separate model reasoning from verified steps; later phases add retrieval and course-wide review progress. Do not describe planned study features as shipped.
+JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, generated flashcards and quizzes, per-set flashcard review, verified citation chips in tutor answers, deterministic function plots rendered from validated specs, numeric equation checks evaluated by the app, deterministic unit conversion and significant-figure helpers, and app-checked step-by-step math explanations. Later phases add retrieval and course-wide review progress. Do not describe planned study features as shipped.
 
 ### Product principles
 
@@ -66,10 +66,10 @@ Shipped so far:
 - Deterministic function plots: the model calls `plot_function` with a validated cartesian, parametric, polar, or expression-sampled scatter spec; the app stores the spec and renders a theme-aware, expandable chart.
 - Numeric equation checks: the model calls `check_equation` with both sides and finite substitutions; the app evaluates them with the restricted parser, stores the verified or failed result, and renders it separately from model reasoning.
 - Unit conversion and significant-figure helpers: the model calls `convert_units` or `significant_figures`; the app resolves units from a fixed registry, handles affine temperature conversions, counts and rounds decimal strings, and renders the stored result separately from model reasoning.
+- Step-by-step math explanations: the model calls `explain_steps` with ordered before/after rewrites; the app checks each step at substituted values with the restricted parser, stores the result, and renders verified and unverified steps separately from model prose.
 
 Planned next:
 
-- Step-by-step explanations that separate model reasoning from verified steps.
 - A course-wide due queue, streaks, and review progress.
 - Caps for material size, generations per deployment day, and a deployment-wide generation budget (partially shipped with flashcard and quiz caps).
 
@@ -81,7 +81,7 @@ OCR and handwriting recognition, image generation, autonomous agents and tool ma
 
 ### Current status
 
-The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, grounded flashcard generation with usage accounting, per-set flashcard review with due dates, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, and unit conversion with significant-figure helpers. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Step-by-step math explanations, retrieval, course-wide review progress, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, grounded flashcard generation with usage accounting, per-set flashcard review with due dates, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Retrieval, course-wide review progress, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -166,7 +166,7 @@ src/
       schema.ts                # strict TOML schema and env-key resolution
       index.ts                 # load once and sync into PostgreSQL
     study/                     # course, folder, and material ownership; extraction; material tools; mode metadata
-    math/                      # restricted evaluator, plots, numeric checks, unit conversion, and tool budget
+    math/                      # restricted evaluator, plots, checks, units, steps, and tool budget
     markdown/math.ts           # display math normalization
     subjects/                  # planned: physics, chemistry, biology, languages
     auth.ts                    # Auth.js config
@@ -193,21 +193,21 @@ justchat.example.toml          # template for deployment configuration
 
 ### Data model
 
-| Table            | Purpose                         | Key rules                                                                                                                          |
-| ---------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `users`          | Accounts                        | Email, Argon2id password hash; no roles or per-user model overrides.                                                               |
-| `providers`      | AI provider cache               | Synced from `justchat.toml`; encrypted key from an env var; disabled, never deleted.                                               |
-| `models`         | Model catalogue cache           | Synced from `justchat.toml`; unique `(provider_id, provider_model_id)`; one default.                                               |
-| `invites`        | Single-use signup links         | Only a SHA-256 token hash is stored; expiry and used state.                                                                        |
-| `folders`        | Course and chat groups          | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.                                                              |
-| `courses`        | Study containers                | Owner `user_id`; optional course `folder_id`; name; description; timestamps.                                                       |
-| `materials`      | Private source documents        | Owner `user_id`; course FK; filename; MIME type; size; page count; storage key.                                                    |
-| `material_pages` | Extracted page text             | Material FK; page number; content; unique `(material_id, page_number)`.                                                            |
-| `conversations`  | Chat threads                    | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.                                                    |
-| `messages`       | Chat messages                   | Conversation FK; role; JSONB parts; citation, plot, numeric-check, and unit-result metadata; model snapshot; thinking mode; usage. |
-| `attachments`    | Uploaded images                 | Owner and optional message FK; storage key; no public directory.                                                                   |
-| `app_settings`   | Deployment settings cache       | Invites, context/image caps, material tools, generation caps; synced from `justchat.toml`.                                         |
-| `audit_logs`     | Configuration actions (planned) | Actor, action, target, metadata, timestamp. No secrets.                                                                            |
+| Table            | Purpose                         | Key rules                                                                                                                                |
+| ---------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`          | Accounts                        | Email, Argon2id password hash; no roles or per-user model overrides.                                                                     |
+| `providers`      | AI provider cache               | Synced from `justchat.toml`; encrypted key from an env var; disabled, never deleted.                                                     |
+| `models`         | Model catalogue cache           | Synced from `justchat.toml`; unique `(provider_id, provider_model_id)`; one default.                                                     |
+| `invites`        | Single-use signup links         | Only a SHA-256 token hash is stored; expiry and used state.                                                                              |
+| `folders`        | Course and chat groups          | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.                                                                    |
+| `courses`        | Study containers                | Owner `user_id`; optional course `folder_id`; name; description; timestamps.                                                             |
+| `materials`      | Private source documents        | Owner `user_id`; course FK; filename; MIME type; size; page count; storage key.                                                          |
+| `material_pages` | Extracted page text             | Material FK; page number; content; unique `(material_id, page_number)`.                                                                  |
+| `conversations`  | Chat threads                    | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.                                                          |
+| `messages`       | Chat messages                   | Conversation FK; role; JSONB parts; citation, plot, numeric-check, unit-result, and step metadata; model snapshot; thinking mode; usage. |
+| `attachments`    | Uploaded images                 | Owner and optional message FK; storage key; no public directory.                                                                         |
+| `app_settings`   | Deployment settings cache       | Invites, context/image caps, material tools, generation caps; synced from `justchat.toml`.                                               |
+| `audit_logs`     | Configuration actions (planned) | Actor, action, target, metadata, timestamp. No secrets.                                                                                  |
 
 Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter tables only if database sessions or OAuth are introduced.
 
@@ -235,7 +235,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Resolve models on the server by database ID after sync. Never trust a client-supplied provider or model ID without checking that it is enabled.
 - Users do not choose models. New chats use the configured default; existing conversations keep their model and reject sends when it is disabled instead of silently switching providers. The server ignores any client-supplied model ID.
 - `supports_deep_thinking` is the capability gate. When it is false, the deep toggle is hidden and provider reasoning options are omitted. Fast/deep effort values are stored per model and mapped to provider-specific options in `src/lib/ai/reasoning.ts`.
-- `supports_tools` is the capability gate for tool calling. When it is false, the model receives no tools and no tool prompts. It enables the math tools (plots, numeric checks, unit conversion, and significant figures) by themselves when the model window has room for the math tool reserve. Course material tools additionally require `app.material_tools_enabled`. Both model capability and the material deployment gate default to `false`; enable them explicitly in `justchat.toml`.
+- `supports_tools` is the capability gate for tool calling. When it is false, the model receives no tools and no tool prompts. It enables the math tools (plots, numeric checks, unit conversion, significant figures, and step explanations) by themselves when the model window has room for the math tool reserve. Course material tools additionally require `app.material_tools_enabled`. Both model capability and the material deployment gate default to `false`; enable them explicitly in `justchat.toml`.
 - Provider API keys come from environment variables named by `api_key_env`. Never accept a key from TOML, a request body, or the client.
 - Test provider connections only from server code with a short timeout. There is no admin UI connection test.
 - A provider or model removed from the config must not break reads of existing conversations; only new sends are rejected.
@@ -300,6 +300,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Unit conversions use a fixed registry of unit names, symbols, dimensions, and factors. Reject unknown units, mismatched dimensions, non-finite values, and temperatures below absolute zero. Store the converted result and render it from stored data, never from model prose. Only temperature conversions are affine; do not add an offset to a linear unit.
 - Conversion arithmetic uses decimal products and quotients until the final display rounding. Never reduce a factor ratio to a binary float before deciding a significant figure.
 - Significant-figure helpers parse decimal strings so trailing zeros survive, count only the figures the notation supports, and reject a rounding request that would invent precision. Do not infer measurement precision from a JavaScript number that already lost its trailing zeros.
+- Step explanations verify each `before`/`after` rewrite with the restricted parser and the same fixed relative tolerance as numeric checks. Store the checked steps on the assistant message and render each verified or unverified step separately from model prose. A passing step covers only the substituted values, not the whole derivation or a symbolic proof.
 - The math tools share one context reserve and one provider-step ceiling. Their per-tool call caps are the only allowance; do not add earned provider steps.
 - Flashcard and quiz generation require `app.generation_enabled`. Use the configured default model, one material scoped to the user and course, and only the pages that fit the context budget.
 - Reserve a `usage_events` row (status `pending`) inside a transaction before calling the provider, so per-user and per-deployment daily caps cannot be raced. Mark it `succeeded` in the same transaction that saves cards or quiz questions, or `failed` on any error. Failed calls still count against the quota.
@@ -669,7 +670,7 @@ A PR is ready to merge only when:
 
 ## 12. Testing
 
-- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, scanned-PDF detection, TOML configuration validation, flashcard and quiz schemas, deduplication, quiz grading, citation parsing/linking/verification, spaced-repetition transitions, restricted math expression parsing with input, token, depth, and argument limits, plot spec validation, sampling, geometry, and tool limits, numeric equation-check evaluation and limits, and unit conversion, significant-figure counting, and rounding.
+- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, scanned-PDF detection, TOML configuration validation, flashcard and quiz schemas, deduplication, quiz grading, citation parsing/linking/verification, spaced-repetition transitions, restricted math expression parsing with input, token, depth, and argument limits, plot spec validation, sampling, geometry, and tool limits, numeric equation-check evaluation and limits, unit conversion, significant-figure counting and rounding, and step-explanation checking and limits.
 - **Integration tests (planned):** route handlers with a test database. Verify conversation, course, material, and study-set ownership, config sync and disabled-model behavior, invite redemption, provider key redaction, and generation caps.
 - **E2E tests (planned):** first-user bootstrap, TOML provider/model setup, sign-up/sign-in, user starts a chat, uploads material, generates a study set, and reviews cards. Use a mock provider.
 - **Never call a real AI provider from CI.** Inject a mock model or a test provider.

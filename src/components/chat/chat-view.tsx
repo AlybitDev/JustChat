@@ -29,6 +29,7 @@ import { EquationCheckCard } from "@/components/chat/equation-check-card";
 import { Markdown } from "@/components/chat/markdown";
 import { MathUnitCard } from "@/components/chat/math-unit-card";
 import { PlotCard } from "@/components/chat/plot-card";
+import { StepExplanationCard } from "@/components/chat/step-explanation-card";
 import { Logo } from "@/components/logo";
 import { StudyModePicker } from "@/components/study/study-mode-picker";
 import { Button } from "@/components/ui/button";
@@ -155,6 +156,13 @@ function MessageItem({
       </div>
       <div className="min-w-0 flex-1">
         {message.text ? <Markdown citations={message.citations}>{message.text}</Markdown> : null}
+        {message.mathSteps.length > 0 ? (
+          <div className="mt-3 space-y-3">
+            {message.mathSteps.map((explanation, index) => (
+              <StepExplanationCard explanation={explanation} key={`${message.id}-steps-${index}`} />
+            ))}
+          </div>
+        ) : null}
         {message.mathChecks.length > 0 ? (
           <div className="mt-3 space-y-3">
             {message.mathChecks.map((check, index) => (
@@ -181,7 +189,8 @@ function MessageItem({
         !isStreaming &&
         message.plots.length === 0 &&
         message.mathChecks.length === 0 &&
-        message.mathUnits.length === 0 ? (
+        message.mathUnits.length === 0 &&
+        message.mathSteps.length === 0 ? (
           <p className="text-muted-foreground text-sm">No response was saved.</p>
         ) : null}
         {isStreaming && message.text ? (
@@ -461,7 +470,7 @@ export function ChatView({
         supersededReadbackRef.current = true;
         if (abortRef.current === null) {
           // The newer send already finished without scheduling a readback.
-          // Retry now so its persisted checks, plots, units, and citations appear
+          // Retry now so its persisted checks, plots, units, steps, and citations appear
           // without waiting for another send or a page reload.
           void syncConversationMessages(id, undefined, sendSequenceRef.current);
         }
@@ -584,6 +593,7 @@ export function ChatView({
       plots: [],
       mathChecks: [],
       mathUnits: [],
+      mathSteps: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "complete",
@@ -602,6 +612,7 @@ export function ChatView({
       plots: [],
       mathChecks: [],
       mathUnits: [],
+      mathSteps: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "streaming",
@@ -790,9 +801,9 @@ export function ChatView({
       setIsStreaming(false);
       abortRef.current = null;
       // The server saves the message before closing the stream. Reload it so
-      // citation verification, plot, numeric-check, and unit metadata, and the exact
-      // persisted text replace the optimistic copy. New conversations reload
-      // from the route change, and a stopped ordinary response may not be
+      // citation verification, plot, numeric-check, unit, and step metadata, and
+      // the exact persisted text replace the optimistic copy. New conversations
+      // reload from the route change, and a stopped ordinary response may not be
       // committed yet.
       if (
         responseStarted &&
@@ -806,9 +817,9 @@ export function ChatView({
       ) {
         // Do not block the composer on this read. A newer send invalidates the
         // result through `sendSequence`; otherwise it reconciles checks, plots,
-        // units, citations, and the exact persisted text. A stopped send may not have
-        // a saved assistant row, so reconcile without requiring its ID and let
-        // the pending-message merge keep the local stopped reply visible.
+        // units, steps, citations, and the exact persisted text. A stopped send may
+        // not have a saved assistant row, so reconcile without requiring its ID and
+        // let the pending-message merge keep the local stopped reply visible.
         const expectSavedReply = !regenerate && !controller.signal.aborted;
         void syncConversationMessages(
           finalConversationId,
