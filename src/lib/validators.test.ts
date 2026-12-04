@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   chatSchema,
+  conversationTitleSchema,
   createCourseSchema,
   createFolderSchema,
   createQuizAttemptSchema,
@@ -9,6 +10,7 @@ import {
   hasModelContextRoom,
   messageCitationSchema,
   messageCitationsSchema,
+  registerSchema,
   studyModeSchema,
   updateConversationSchema,
   updateCourseSchema,
@@ -51,6 +53,13 @@ describe("course schemas", () => {
     ).toBe(false);
   });
 
+  it("rejects lone UTF-16 surrogates in course text", () => {
+    expect(createCourseSchema.safeParse({ name: "Algebra\uD800II" }).success).toBe(false);
+    expect(
+      createCourseSchema.safeParse({ name: "Algebra", description: "Notes\uDC00here" }).success,
+    ).toBe(false);
+  });
+
   it("does not inject defaults into an update", () => {
     const parsed = updateCourseSchema.parse({ description: "Eigenvalues" });
     expect(parsed).toEqual({ description: "Eigenvalues" });
@@ -70,9 +79,12 @@ describe("folder schemas", () => {
     );
   });
 
-  it("rejects empty or NUL names", () => {
+  it("rejects empty, NUL, or lone-surrogate names", () => {
     expect(createFolderSchema.safeParse({ name: "   ", scope: "chat" }).success).toBe(false);
     expect(createFolderSchema.safeParse({ name: "Ma\u0000ths", scope: "course" }).success).toBe(
+      false,
+    );
+    expect(createFolderSchema.safeParse({ name: "Ma\uD800ths", scope: "course" }).success).toBe(
       false,
     );
   });
@@ -103,6 +115,19 @@ describe("conversation update schema", () => {
   it("rejects an empty update", () => {
     expect(updateConversationSchema.safeParse({}).success).toBe(false);
   });
+
+  it("rejects unstorable title text", () => {
+    expect(conversationTitleSchema.safeParse({ title: "Bad\u0000title" }).success).toBe(false);
+    expect(conversationTitleSchema.safeParse({ title: "Bad\uD800title" }).success).toBe(false);
+    expect(updateConversationSchema.safeParse({ title: "Bad\u0000title" }).success).toBe(false);
+    expect(updateConversationSchema.safeParse({ title: "Bad\uDC00title" }).success).toBe(false);
+  });
+
+  it("accepts ordinary Unicode titles", () => {
+    expect(conversationTitleSchema.parse({ title: "  Grüße 数学 😀  " })).toEqual({
+      title: "Grüße 数学 😀",
+    });
+  });
 });
 
 describe("chat schema", () => {
@@ -120,6 +145,35 @@ describe("chat schema", () => {
       expect(studyModeSchema.parse(mode)).toBe(mode);
     }
     expect(studyModeSchema.safeParse("lecture").success).toBe(false);
+  });
+
+  it("rejects unstorable message text", () => {
+    expect(chatSchema.safeParse({ content: "hello\u0000world" }).success).toBe(false);
+    expect(chatSchema.safeParse({ content: "hello\uD800world" }).success).toBe(false);
+    expect(chatSchema.safeParse({ content: "hello\uDC00world" }).success).toBe(false);
+  });
+
+  it("accepts ordinary Unicode message text", () => {
+    expect(chatSchema.parse({ content: "Grüße 数学 😀" }).content).toBe("Grüße 数学 😀");
+  });
+});
+
+describe("registration schema", () => {
+  const base = {
+    email: "invitee@example.com",
+    password: "long-enough-password",
+    inviteToken: "invite-token-value-long-enough",
+  };
+
+  it("trims and accepts an ordinary Unicode name", () => {
+    expect(registerSchema.parse({ ...base, name: "  Ada Lovelace  " }).name).toBe("Ada Lovelace");
+    expect(registerSchema.parse({ ...base, name: "Grüße 数学 😀" }).name).toBe("Grüße 数学 😀");
+  });
+
+  it("rejects unstorable names", () => {
+    expect(registerSchema.safeParse({ ...base, name: "Bad\u0000Name" }).success).toBe(false);
+    expect(registerSchema.safeParse({ ...base, name: "Bad\uD800Name" }).success).toBe(false);
+    expect(registerSchema.safeParse({ ...base, name: "Bad\uDC00Name" }).success).toBe(false);
   });
 });
 
