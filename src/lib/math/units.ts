@@ -295,6 +295,9 @@ const MAX_DECIMAL_EXPONENT = 400;
 const ABSOLUTE_ZERO_TOLERANCE = 1e-9;
 // Keep plain output readable; longer magnitudes switch to scientific notation.
 const MAX_ROUNDED_PLAIN_LENGTH = 32;
+// Extra quotient digits guard rounding boundaries without turning the
+// conversion into a fixed-precision float operation.
+const DIVISION_DIGITS = 40;
 
 function displayUnitName(value: string): string {
   const trimmed = value.trim();
@@ -392,6 +395,55 @@ function multiplyDecimals(left: DecimalValue, right: DecimalValue): DecimalValue
       right.decimalPosition -
       left.digits.length -
       right.digits.length,
+  };
+}
+
+function scaledQuotient(numerator: bigint, denominator: bigint, scale: number): bigint {
+  if (scale >= 0) {
+    return (numerator * 10n ** BigInt(scale)) / denominator;
+  }
+  return numerator / (denominator * 10n ** BigInt(-scale));
+}
+
+/**
+ * Divide two decimal values and keep enough significant digits to decide a
+ * later significant-figure rounding. The quotient is not reduced to a float,
+ * so ratios such as 1 / 0.3048 preserve their exact decimal boundary.
+ */
+function divideDecimals(numerator: DecimalValue, denominator: DecimalValue): DecimalValue {
+  const numeratorDigits = numerator.digits.replace(/^0+/, "") || "0";
+  const denominatorDigits = denominator.digits.replace(/^0+/, "") || "0";
+  if (denominatorDigits === "0") {
+    throw new UnitMathError("Division by zero.");
+  }
+  if (numeratorDigits === "0") {
+    return { sign: 1, digits: "0", decimalPosition: 1 };
+  }
+
+  const numeratorInteger = BigInt(numeratorDigits);
+  const denominatorInteger = BigInt(denominatorDigits);
+  const exponent =
+    numerator.decimalPosition -
+    numerator.digits.length -
+    (denominator.decimalPosition - denominator.digits.length);
+
+  let scale = DIVISION_DIGITS - (numeratorDigits.length - denominatorDigits.length + 1);
+  let scaled = scaledQuotient(numeratorInteger, denominatorInteger, scale);
+
+  while (scaled.toString().length < DIVISION_DIGITS) {
+    scale += 1;
+    scaled = scaledQuotient(numeratorInteger, denominatorInteger, scale);
+  }
+  while (scaled.toString().length > DIVISION_DIGITS) {
+    scale -= 1;
+    scaled = scaledQuotient(numeratorInteger, denominatorInteger, scale);
+  }
+
+  const digits = scaled.toString();
+  return {
+    sign: numerator.sign === denominator.sign ? 1 : -1,
+    digits,
+    decimalPosition: digits.length + exponent - scale,
   };
 }
 
@@ -518,19 +570,19 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
       throw new UnitMathError("Units must measure the same dimension.");
     }
 
-    // Multiply the decimal values directly instead of routing through a
-    // floating-point base unit. A base-unit intermediate can overflow or
-    // underflow even when the final value is representable, and binary
-    // multiplication can move an exact decimal boundary such as 1.005 * 100.
+    // Divide the decimal value by the target factor after multiplying by the
+    // source factor. Reducing the ratio to a Number first would feed binary
+    // error into the rounding digit, for example 0.381 / 0.3048.
     const ratio = from.factor / to.factor;
     if (!Number.isFinite(ratio) || ratio <= 0) {
       throw new UnitMathError("The conversion result is outside the supported range.");
     }
 
-    convertedDecimal = multiplyDecimals(
+    const numerator = multiplyDecimals(
       parseDecimal(String(input.value)),
-      parseDecimal(String(ratio)),
+      parseDecimal(String(from.factor)),
     );
+    convertedDecimal = divideDecimals(numerator, parseDecimal(String(to.factor)));
     converted = decimalToNumber(convertedDecimal);
     if (converted === 0 && input.value !== 0) {
       throw new UnitMathError("The conversion result is too small to represent.");

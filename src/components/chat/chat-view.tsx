@@ -468,43 +468,44 @@ export function ChatView({
         }
         return;
       }
-      if (readbackSequence <= latestAppliedReadbackRef.current.sequence) {
-        // Requests can reach the server out of order, so this response may
-        // still contain a newer snapshot even though it started earlier. Only
-        // retry when its message set could be newer; otherwise it is simply a
-        // late response from before the snapshot already applied.
-        const discardedMessages = parsed.data.messages;
-        const discardedLast = discardedMessages.at(-1);
-        const discardedLastAt = discardedLast ? Date.parse(discardedLast.createdAt) : 0;
-        const discardedMayBeNewer =
-          discardedLastAt > latestAppliedReadbackRef.current.lastMessageAt ||
-          (discardedLastAt === latestAppliedReadbackRef.current.lastMessageAt &&
-            discardedMessages.length > latestAppliedReadbackRef.current.messageCount);
+      const serverMessages = parsed.data.messages;
+      const lastServerMessage = serverMessages.at(-1);
+      const lastMessageAt = lastServerMessage ? Date.parse(lastServerMessage.createdAt) : 0;
+      const applied = latestAppliedReadbackRef.current;
+      const isOlderSnapshot =
+        lastMessageAt < applied.lastMessageAt ||
+        (lastMessageAt === applied.lastMessageAt && serverMessages.length < applied.messageCount);
 
-        if (discardedMayBeNewer) {
-          if (abortRef.current === null) {
-            void syncConversationMessages(id, expectedAssistantId, sendSequenceRef.current);
-          } else {
-            supersededReadbackRef.current = true;
-          }
-        }
+      if (isOlderSnapshot) {
+        // The server can process requests out of order, so a higher request
+        // sequence can still return an older snapshot. Never replace a newer
+        // applied view with it.
         return;
       }
+
+      const isNewerSnapshot =
+        applied.sequence === 0 ||
+        lastMessageAt > applied.lastMessageAt ||
+        (lastMessageAt === applied.lastMessageAt && serverMessages.length > applied.messageCount);
+
+      if (!isNewerSnapshot && readbackSequence <= applied.sequence) {
+        // Same snapshot and no newer request order; there is nothing to apply.
+        return;
+      }
+
       if (
         expectedAssistantId &&
-        !parsed.data.messages.some((message) => message.id === expectedAssistantId)
+        !serverMessages.some((message) => message.id === expectedAssistantId)
       ) {
         // Saving can fail after the streamed answer is visible. The reply was
         // marked pending before the read and stays visible.
         return;
       }
 
-      const serverMessages = parsed.data.messages;
       const serverIds = new Set(serverMessages.map((message) => message.id));
-      const lastServerMessage = serverMessages.at(-1);
       latestAppliedReadbackRef.current = {
-        sequence: readbackSequence,
-        lastMessageAt: lastServerMessage ? Date.parse(lastServerMessage.createdAt) : 0,
+        sequence: Math.max(applied.sequence, readbackSequence),
+        lastMessageAt,
         messageCount: serverMessages.length,
       };
       for (const id of unsavedAssistantIdsRef.current) {

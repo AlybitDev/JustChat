@@ -202,6 +202,18 @@ describe("createUnitConversion", () => {
     expect(millimeters.scientific).toBe("1.01 × 10^3");
   });
 
+  it("divides decimal factors before rounding the quotient", () => {
+    const conversion = createUnitConversion({
+      value: 0.381,
+      from: "m",
+      to: "ft",
+      significantFigures: 2,
+    });
+
+    expect(conversion.formatted).toBe("1.3");
+    expect(conversion.scientific).toBe("1.3 × 10^0");
+  });
+
   it("rejects non-finite values and invalid significant-figure counts", () => {
     expect(() => createUnitConversion({ value: Number.NaN, from: "m", to: "cm" })).toThrow(
       UnitMathError,
