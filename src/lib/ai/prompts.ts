@@ -49,14 +49,29 @@ const EQUATION_CHECKS_PROMPT = [
   "Never call a result verified unless check_equation returned verified true. Explain a failed check instead of hiding it.",
 ].join(" ");
 
+const UNIT_CONVERSIONS_PROMPT = [
+  "When a measured value must be converted, call convert_units instead of doing the arithmetic yourself.",
+  "Use unit names or symbols of the same dimension, for example m, km, cm, in, ft, mi, kg, g, lb, s, min, h, K, celsius, fahrenheit, L, mL, m/s, km/h, mph, J, cal, kWh, Pa, atm, psi, N, W, Hz, rad, and deg.",
+  "Values below absolute zero are rejected. Do not switch dimensions or invent a unit.",
+  "When significant figures matter, pass significantFigures to convert_units, or call significant_figures to count or round a measured value. Pass measured values as strings to preserve trailing zeros.",
+  "Use at most four unit or significant-figure tools per answer in total.",
+  "Present the app's converted result rather than restating different arithmetic, and do not claim more precision than the significant figures support.",
+].join(" ");
+
 export function buildSystemPrompt(
   mode: StudyMode,
-  options: { courseMaterials?: boolean; plots?: boolean; equationChecks?: boolean } = {},
+  options: {
+    courseMaterials?: boolean;
+    plots?: boolean;
+    equationChecks?: boolean;
+    unitConversions?: boolean;
+  } = {},
 ): string {
   let prompt = `${BASE_PROMPT} ${MODE_PROMPTS[mode]}`;
   if (options.courseMaterials) prompt += ` ${COURSE_MATERIALS_PROMPT}`;
   if (options.plots) prompt += ` ${PLOTS_PROMPT}`;
   if (options.equationChecks) prompt += ` ${EQUATION_CHECKS_PROMPT}`;
+  if (options.unitConversions) prompt += ` ${UNIT_CONVERSIONS_PROMPT}`;
   return prompt;
 }
 

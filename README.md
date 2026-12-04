@@ -2,11 +2,11 @@
 
 **An open-source, self-hosted AI study workspace in development.**
 
-JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, course-scoped tools that list, search, and read those materials with page citations, grounded flashcard generation, spaced flashcard review, generated multiple-choice quizzes with saved attempts, tutor citations marked verified or unverified against the pages the tools actually retrieved, deterministic 2D function plots rendered from validated specifications, and numeric equation checks evaluated by the app. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
+JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, course-scoped tools that list, search, and read those materials with page citations, grounded flashcard generation, spaced flashcard review, generated multiple-choice quizzes with saved attempts, tutor citations marked verified or unverified against the pages the tools actually retrieved, deterministic 2D function plots rendered from validated specifications, numeric equation checks evaluated by the app, and deterministic unit conversion with significant-figure helpers. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
 
-The next milestone is unit conversion and significant-figure helpers, then full-text retrieval and a course-wide review queue.
+The next milestone is step-by-step explanations that separate model reasoning from verified steps, then full-text retrieval and a course-wide review queue.
 
-> **Status:** Chat foundation, study shell, material upload, course-material tools, grounded flashcard generation, per-set flashcard review, generated quizzes, verified tutor citations, deterministic function plots, and numeric equation checks implemented. Unit conversion is the next math-toolkit slice; retrieval and course-wide review progress remain planned. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation, study shell, material upload, course-material tools, grounded flashcard generation, per-set flashcard review, generated quizzes, verified tutor citations, deterministic function plots, numeric equation checks, and unit conversion with significant-figure helpers implemented. Step-by-step explanations are the next math-toolkit slice; retrieval and course-wide review progress remain planned. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -24,20 +24,21 @@ The next milestone is unit conversion and significant-figure helpers, then full-
 - **Generated quizzes.** Turn one material into a saved multiple-choice quiz with explanations and attempt history.
 - **Deterministic plots.** Ask for a function plot and get a theme-aware chart rendered from a validated expression spec, not a screenshot or model-drawn coordinates.
 - **Verified numeric checks.** Arithmetic and proposed solutions are checked by the app at substituted values, with verified and failed results shown separately from model reasoning.
+- **Deterministic unit conversion.** Convert values between compatible units and count or round significant figures in the app, with results shown separately from model reasoning.
 - **Math-ready chat.** Render inline and display LaTeX with KaTeX.
 - **Self-hosted.** PostgreSQL, local file storage, Docker Compose, and no required cloud services.
 - **Open source.** AGPL-3.0 licensed, no telemetry by default.
 
 ## Direction
 
-The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, course-scoped material tools with page citations, grounded flashcard generation, spaced flashcard review, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, and numeric equation checks. The next steps are:
+The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, course-scoped material tools with page citations, grounded flashcard generation, spaced flashcard review, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, and unit conversion with significant-figure helpers. The next steps are:
 
-- **Math tools.** Unit conversion and significant-figure helpers, with verified results separated from model reasoning.
+- **Math explanations.** Step-by-step explanations that separate model reasoning from verified steps.
 - **Retrieval.** Chunked materials with Postgres full-text search and cited excerpts across a course.
 - **Review progress.** A course-wide due queue, streaks, and weak-topic surfacing.
 - **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
 
-Retrieval, course-wide review progress, and unit conversion are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
+Step-by-step explanations, retrieval, and course-wide review progress are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
 
 ## Design
 
@@ -83,6 +84,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Citations   | Tutor citation chips marked verified when the page was retrieved in the conversation, unverified otherwise |
 | Plots       | Deterministic cartesian, parametric, polar, and scatter charts rendered from validated expression specs    |
 | Math checks | Numeric substitution checks evaluated by the app, with visible verified or failed results                  |
+| Units       | Deterministic same-dimension conversion and significant-figure counting/rounding, with stored result cards |
 | Flashcards  | Grounded card generation from one material, page citations, deduplication, daily caps                      |
 | Review      | Reveal/rate cards, per-set due counts, and SM-2-style intervals from a pure scheduler                      |
 | Quizzes     | Grounded multiple-choice quizzes, saved attempts, score history, and per-question explanations             |
@@ -94,9 +96,11 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 
 Material retrieval is opt-in. Set `material_tools_enabled = true` under `[app]` and `supports_tools = true` on a model that supports tool calling. Both default to `false`, so existing deployments do not send stored material to a provider until an operator enables it. Disabling retrieval stops new lookups; earlier assistant answers that quote material remain in chat history.
 
-Function plots and numeric equation checks only need `supports_tools = true` and enough context headroom for the math-tool reserve; they do not read course materials and are not gated by `material_tools_enabled`. When enabled, the model can call `plot_function` with a cartesian, parametric, polar, or expression-sampled scatter spec. The server validates the expressions, range, and sample count, stores the specification on the assistant message, and the browser renders the chart from that spec. Plots are not screenshots and do not contain model-authored coordinates.
+Function plots, numeric equation checks, unit conversion, and significant-figure helpers only need `supports_tools = true` and enough context headroom for the math-tool reserve; they do not read course materials and are not gated by `material_tools_enabled`. When enabled, the model can call `plot_function` with a cartesian, parametric, polar, or expression-sampled scatter spec. The server validates the expressions, range, and sample count, stores the specification on the assistant message, and the browser renders the chart from that spec. Plots are not screenshots and do not contain model-authored coordinates.
 
 For numeric checks, the model calls `check_equation` with both sides and finite values to substitute. The app compiles both sides with the same restricted expression parser used for plots and compares the results with a fixed relative tolerance. The verified or failed state is stored with the message and rendered as a check card, so the model cannot turn a wrong result into a verified one. A verified check covers only the substituted values: it is not a symbolic proof, a uniqueness check, or a CAS.
+
+For units, the model calls `convert_units` for compatible units and `significant_figures` to count or round a measured decimal. The app resolves units from a fixed registry, handles the Celsius, Fahrenheit, and Kelvin offsets, rejects unknown units, mismatched dimensions, non-finite values, and temperatures below absolute zero, and stores the result as a card. Significant-figure helpers accept strings so trailing zeros survive; a rounding request that would add precision is rejected instead of padded. A conversion covers only the units and value supplied, not the measurement's real-world accuracy.
 
 Tutor answers render material citations as inline source chips. A chip is marked verified when its page was returned by a material tool in the current answer, or when an earlier answer in the same conversation already cited that page as verified. If two materials normalize to the same filename and page, the answer that observed the conflict marks the label unverified, and later answers inherit that marker. A page the model cites without either history is marked unverified. Verification covers the source page, not the claim: the answer is still model text and can misread the page.
 
@@ -335,10 +339,11 @@ Shipped:
 - [x] Tutor citations rendered as verified or unverified source chips
 - [x] Deterministic function plots rendered from saved, validated specs
 - [x] Numeric equation checks with visible verified or failed results
+- [x] Deterministic unit conversion and significant-figure helpers
 
 Next, in [docs/study-roadmap.md](docs/study-roadmap.md):
 
-- [ ] Unit conversion and significant-figure helpers
+- [ ] Step-by-step explanations that separate model reasoning from verified steps
 - [ ] Full-text retrieval and study plans
 - [ ] A course-wide due queue and review progress
 - [ ] Physics, chemistry, biology, and language packs

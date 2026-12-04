@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { ContextMeter } from "@/components/chat/context-meter";
 import { EquationCheckCard } from "@/components/chat/equation-check-card";
 import { Markdown } from "@/components/chat/markdown";
+import { MathUnitCard } from "@/components/chat/math-unit-card";
 import { PlotCard } from "@/components/chat/plot-card";
 import { Logo } from "@/components/logo";
 import { StudyModePicker } from "@/components/study/study-mode-picker";
@@ -161,6 +162,13 @@ function MessageItem({
             ))}
           </div>
         ) : null}
+        {message.mathUnits.length > 0 ? (
+          <div className="mt-3 space-y-3">
+            {message.mathUnits.map((result, index) => (
+              <MathUnitCard key={`${message.id}-unit-${index}`} result={result} />
+            ))}
+          </div>
+        ) : null}
         {message.plots.length > 0 ? (
           <div className="mt-3 space-y-3">
             {message.plots.map((plot, index) => (
@@ -172,7 +180,8 @@ function MessageItem({
         {!message.text &&
         !isStreaming &&
         message.plots.length === 0 &&
-        message.mathChecks.length === 0 ? (
+        message.mathChecks.length === 0 &&
+        message.mathUnits.length === 0 ? (
           <p className="text-muted-foreground text-sm">No response was saved.</p>
         ) : null}
         {isStreaming && message.text ? (
@@ -271,6 +280,11 @@ export function ChatView({
   const unsavedAssistantIdsRef = useRef<Set<string>>(new Set());
   const sendSequenceRef = useRef(0);
   const supersededReadbackRef = useRef(false);
+  const readbackSequenceRef = useRef(0);
+  const latestAppliedReadbackRef = useRef({
+    sequence: 0,
+    lastMessageAt: 0,
+  });
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const modelUnavailable =
@@ -426,6 +440,7 @@ export function ChatView({
     expectedAssistantId?: string,
     sendSequence?: number,
   ) {
+    const readbackSequence = ++readbackSequenceRef.current;
     if (expectedAssistantId) {
       // Mark the reply pending before the read. If the read fails or omits it,
       // keep it visible and let a later read reconcile or confirm it.
@@ -446,23 +461,44 @@ export function ChatView({
         supersededReadbackRef.current = true;
         if (abortRef.current === null) {
           // The newer send already finished without scheduling a readback.
-          // Retry now so its persisted checks, plots, and citations appear
+          // Retry now so its persisted checks, plots, units, and citations appear
           // without waiting for another send or a page reload.
           void syncConversationMessages(id, undefined, sendSequenceRef.current);
         }
         return;
       }
+      const serverMessages = parsed.data.messages;
+      const lastServerMessage = serverMessages.at(-1);
+      const lastMessageAt = lastServerMessage ? Date.parse(lastServerMessage.createdAt) : 0;
+      const applied = latestAppliedReadbackRef.current;
+
+      if (lastMessageAt < applied.lastMessageAt) {
+        // The server can process requests out of order, so a higher request
+        // sequence can still return an older snapshot. Never replace a newer
+        // applied view with it.
+        return;
+      }
+
+      const isNewerSnapshot = applied.sequence === 0 || lastMessageAt > applied.lastMessageAt;
+      if (!isNewerSnapshot && readbackSequence <= applied.sequence) {
+        // Same snapshot and no newer request order; there is nothing to apply.
+        return;
+      }
+
       if (
         expectedAssistantId &&
-        !parsed.data.messages.some((message) => message.id === expectedAssistantId)
+        !serverMessages.some((message) => message.id === expectedAssistantId)
       ) {
         // Saving can fail after the streamed answer is visible. The reply was
         // marked pending before the read and stays visible.
         return;
       }
 
-      const serverMessages = parsed.data.messages;
       const serverIds = new Set(serverMessages.map((message) => message.id));
+      latestAppliedReadbackRef.current = {
+        sequence: Math.max(applied.sequence, readbackSequence),
+        lastMessageAt,
+      };
       for (const id of unsavedAssistantIdsRef.current) {
         if (serverIds.has(id)) unsavedAssistantIdsRef.current.delete(id);
       }
@@ -547,6 +583,7 @@ export function ChatView({
       citations: [],
       plots: [],
       mathChecks: [],
+      mathUnits: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "complete",
@@ -564,6 +601,7 @@ export function ChatView({
       citations: [],
       plots: [],
       mathChecks: [],
+      mathUnits: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "streaming",
@@ -752,7 +790,7 @@ export function ChatView({
       setIsStreaming(false);
       abortRef.current = null;
       // The server saves the message before closing the stream. Reload it so
-      // citation verification, plot and numeric-check metadata, and the exact
+      // citation verification, plot, numeric-check, and unit metadata, and the exact
       // persisted text replace the optimistic copy. New conversations reload
       // from the route change, and a stopped ordinary response may not be
       // committed yet.
@@ -768,7 +806,7 @@ export function ChatView({
       ) {
         // Do not block the composer on this read. A newer send invalidates the
         // result through `sendSequence`; otherwise it reconciles checks, plots,
-        // citations, and the exact persisted text. A stopped send may not have
+        // units, citations, and the exact persisted text. A stopped send may not have
         // a saved assistant row, so reconcile without requiring its ID and let
         // the pending-message merge keep the local stopped reply visible.
         const expectSavedReply = !regenerate && !controller.signal.aborted;

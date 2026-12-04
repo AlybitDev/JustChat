@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { messageEquationChecksSchema } from "@/lib/math/equation-check";
 import { messagePlotsSchema } from "@/lib/math/plot-spec";
+import { messageMathUnitsSchema } from "@/lib/math/unit-contract";
 import { messageCitationSchema, messageCitationsSchema } from "@/lib/study/citation-contract";
 import { MAX_CARDS_PER_SET_LIMIT, MAX_QUIZ_CHOICES } from "@/lib/study/generation-limits";
 import { STUDY_MODES } from "@/lib/study/modes";
@@ -192,6 +193,7 @@ export const chatMessageResponseSchema = z.object({
   citations: messageCitationsSchema.default([]),
   plots: messagePlotsSchema.default([]),
   mathChecks: messageEquationChecksSchema.default([]),
+  mathUnits: messageMathUnitsSchema.default([]),
   modelLabel: z.string().max(120).nullable(),
   thinkingMode: z.enum(["fast", "deep"]),
   status: z.enum(["streaming", "complete", "stopped", "error"]),

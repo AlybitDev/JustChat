@@ -14,6 +14,7 @@ import {
 } from "@/lib/db/schema";
 import { messageEquationChecksSchema, type EquationCheck } from "@/lib/math/equation-check";
 import { messagePlotsSchema, type PlotSpec } from "@/lib/math/plot-spec";
+import { messageMathUnitsSchema, type MathUnitResult } from "@/lib/math/unit-contract";
 import type { StudyMode } from "@/lib/study/modes";
 import { messageCitationsSchema, messagePartsSchema } from "@/lib/validators";
 import type { ChatMessage, ConversationSummary, MessageCitation } from "@/types/chat";
@@ -139,6 +140,7 @@ export function toChatMessage({
     citations: message.citations,
     plots: message.plots,
     mathChecks: message.mathChecks,
+    mathUnits: message.mathUnits,
     modelLabel: message.modelLabel,
     thinkingMode: message.thinkingMode,
     status: message.status,
@@ -203,6 +205,9 @@ export async function addMessage(input: {
   citations?: MessageCitation[];
   plots?: PlotSpec[];
   mathChecks?: EquationCheck[];
+  mathUnits?: MathUnitResult[];
+  /** Delete this prior assistant row in the same transaction as the insert. */
+  replaceMessageId?: string;
   modelId: string | null;
   modelLabel: string | null;
   thinkingMode: ThinkingMode;
@@ -215,25 +220,37 @@ export async function addMessage(input: {
   const citations = messageCitationsSchema.parse(input.citations ?? []);
   const plots = messagePlotsSchema.parse(input.plots ?? []);
   const mathChecks = messageEquationChecksSchema.parse(input.mathChecks ?? []);
-  const [message] = await db
-    .insert(messages)
-    .values({
-      id: input.id,
-      conversationId: input.conversationId,
-      role: input.role,
-      parts,
-      citations,
-      plots,
-      mathChecks,
-      text: input.text,
-      modelId: input.modelId,
-      modelLabel: input.modelLabel,
-      thinkingMode: input.thinkingMode,
-      status: input.status ?? "complete",
-      inputTokens: input.inputTokens ?? null,
-      outputTokens: input.outputTokens ?? null,
-    })
-    .returning();
+  const mathUnits = messageMathUnitsSchema.parse(input.mathUnits ?? []);
+  const values = {
+    id: input.id,
+    conversationId: input.conversationId,
+    role: input.role,
+    parts,
+    citations,
+    plots,
+    mathChecks,
+    mathUnits,
+    text: input.text,
+    modelId: input.modelId,
+    modelLabel: input.modelLabel,
+    thinkingMode: input.thinkingMode,
+    status: input.status ?? "complete",
+    inputTokens: input.inputTokens ?? null,
+    outputTokens: input.outputTokens ?? null,
+  };
+
+  if (input.replaceMessageId) {
+    const replaceMessageId = input.replaceMessageId;
+    const [message] = await db.transaction(async (tx) => {
+      const inserted = await tx.insert(messages).values(values).returning();
+      await tx.delete(messages).where(eq(messages.id, replaceMessageId));
+      return inserted;
+    });
+    if (!message) throw new Error("Could not save message");
+    return message;
+  }
+
+  const [message] = await db.insert(messages).values(values).returning();
   if (!message) throw new Error("Could not save message");
   return message;
 }

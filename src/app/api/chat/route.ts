@@ -33,6 +33,8 @@ import { createEquationCheckTools } from "@/lib/math/equation-check-tools";
 import { MAX_PLOTS_PER_MESSAGE, type PlotSpec } from "@/lib/math/plot-spec";
 import { createPlotTools } from "@/lib/math/plot-tools";
 import { BASE_MATH_TOOL_MAX_STEPS, getMathToolBudget } from "@/lib/math/tool-budget";
+import { createUnitTools } from "@/lib/math/unit-tools";
+import { MAX_UNIT_RESULTS_PER_MESSAGE, type MathUnitResult } from "@/lib/math/unit-contract";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
 import {
@@ -326,6 +328,7 @@ export async function POST(request: Request) {
     const retrievedCitations = new Map<string, RetrievedMaterialCitation>();
     const createdPlots: PlotSpec[] = [];
     const createdChecks: EquationCheck[] = [];
+    const createdUnits: MathUnitResult[] = [];
     const latestUserRow = rows.find(({ message }) => message.id === latestUserMessageId);
     const latestTurnTokens = latestUserRow
       ? estimatePartsTokens(latestUserRow.message.parts, true)
@@ -383,10 +386,18 @@ export async function POST(request: Request) {
           },
         })
       : null;
+    const unitTools = mathToolsEnabled
+      ? createUnitTools({
+          onResultCreated: (result) => {
+            if (createdUnits.length < MAX_UNIT_RESULTS_PER_MESSAGE) createdUnits.push(result);
+          },
+        })
+      : null;
     const tools = {
       ...(materialTools ?? {}),
       ...(plotTools ?? {}),
       ...(equationCheckTools ?? {}),
+      ...(unitTools ?? {}),
     };
     const hasTools = Object.keys(tools).length > 0;
     // Math tools share the existing material or plot step ceiling. Their own
@@ -398,6 +409,7 @@ export async function POST(request: Request) {
         courseMaterials: useMaterialTools,
         plots: mathToolsEnabled,
         equationChecks: mathToolsEnabled,
+        unitConversions: mathToolsEnabled,
       }),
       messages: context.messages,
       maxOutputTokens: effectiveMaxOutputTokens,
@@ -451,6 +463,7 @@ export async function POST(request: Request) {
         : [];
       const plots = createdPlots.slice(0, MAX_PLOTS_PER_MESSAGE);
       const mathChecks = createdChecks.slice(0, MAX_EQUATION_CHECKS_PER_MESSAGE);
+      const mathUnits = createdUnits.slice(0, MAX_UNIT_RESULTS_PER_MESSAGE);
 
       await addMessage({
         id: assistantMessageId,
@@ -461,6 +474,8 @@ export async function POST(request: Request) {
         citations,
         plots,
         mathChecks,
+        mathUnits,
+        replaceMessageId: previousAssistantId ?? undefined,
         modelId: resolved.model.id,
         modelLabel: resolved.model.displayName,
         thinkingMode: input.thinkingMode,
@@ -477,17 +492,6 @@ export async function POST(request: Request) {
           "[chat] failed to touch conversation",
           touchError instanceof Error ? touchError.name : "unknown error",
         );
-      }
-
-      if (previousAssistantId) {
-        try {
-          await db.delete(messages).where(eq(messages.id, previousAssistantId));
-        } catch (deleteError) {
-          console.error(
-            "[chat] failed to replace previous assistant message",
-            deleteError instanceof Error ? deleteError.name : "unknown error",
-          );
-        }
       }
     };
 
