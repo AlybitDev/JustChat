@@ -15,44 +15,6 @@ export const MAX_PLOT_SAMPLES = 800;
 export const DEFAULT_PLOT_SAMPLES = 400;
 export const MAX_PLOT_RANGE_ABS = 1_000_000;
 
-/** Context budget reserved for plot tool calls, specs, and prompt overhead. */
-export const PLOT_TOOL_CONTEXT_RESERVE_TOKENS = 2_500;
-
-/** Do not enable plots below this base context; there is no useful headroom. */
-export const PLOT_TOOL_MIN_CONTEXT_TOKENS = 4_000;
-
-/** Keep this much room for the current turn before reserving plot space. */
-export const PLOT_TOOL_HISTORY_FLOOR_TOKENS = 2_048;
-
-/**
- * Enable plots only when the model window can spare a useful result budget.
- * Small windows keep their previous admission path instead of losing headroom.
- */
-export function getPlotToolBudget(
-  baseContextLimit: number,
-  otherReserveTokens = 0,
-): {
-  enabled: boolean;
-  reserveTokens: number;
-} {
-  if (!Number.isFinite(baseContextLimit) || baseContextLimit < PLOT_TOOL_MIN_CONTEXT_TOKENS) {
-    return { enabled: false, reserveTokens: 0 };
-  }
-
-  const historyHeadroom =
-    baseContextLimit -
-    (Number.isFinite(otherReserveTokens) ? Math.max(0, otherReserveTokens) : 0) -
-    PLOT_TOOL_HISTORY_FLOOR_TOKENS;
-  if (historyHeadroom <= 0) {
-    return { enabled: false, reserveTokens: 0 };
-  }
-
-  return {
-    enabled: true,
-    reserveTokens: Math.min(PLOT_TOOL_CONTEXT_RESERVE_TOKENS, historyHeadroom),
-  };
-}
-
 const UNSTORABLE_TEXT_MESSAGE = "Plot title contains an unsupported character.";
 
 function hasStorableUnicode(value: string): boolean {

@@ -2,11 +2,11 @@
 
 **An open-source, self-hosted AI study workspace in development.**
 
-JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, course-scoped tools that list, search, and read those materials with page citations, grounded flashcard generation, spaced flashcard review, generated multiple-choice quizzes with saved attempts, tutor citations marked verified or unverified against the pages the tools actually retrieved, and deterministic 2D function plots rendered from validated specifications. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
+JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, course-scoped tools that list, search, and read those materials with page citations, grounded flashcard generation, spaced flashcard review, generated multiple-choice quizzes with saved attempts, tutor citations marked verified or unverified against the pages the tools actually retrieved, deterministic 2D function plots rendered from validated specifications, and numeric equation checks evaluated by the app. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
 
-The next milestone is numeric equation checks and unit conversion, then a course-wide review queue and progress.
+The next milestone is unit conversion and significant-figure helpers, then full-text retrieval and a course-wide review queue.
 
-> **Status:** Chat foundation, study shell, material upload, course-material tools, grounded flashcard generation, per-set flashcard review, generated quizzes, verified tutor citations, and deterministic function plots implemented. Numeric checks and unit conversion are the next math-toolkit slice; course-wide review progress remains planned. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation, study shell, material upload, course-material tools, grounded flashcard generation, per-set flashcard review, generated quizzes, verified tutor citations, deterministic function plots, and numeric equation checks implemented. Unit conversion is the next math-toolkit slice; retrieval and course-wide review progress remain planned. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -23,19 +23,21 @@ The next milestone is numeric equation checks and unit conversion, then a course
 - **Spaced review.** Reveal each card, rate it again/hard/good/easy, and see what is due next.
 - **Generated quizzes.** Turn one material into a saved multiple-choice quiz with explanations and attempt history.
 - **Deterministic plots.** Ask for a function plot and get a theme-aware chart rendered from a validated expression spec, not a screenshot or model-drawn coordinates.
+- **Verified numeric checks.** Arithmetic and proposed solutions are checked by the app at substituted values, with verified and failed results shown separately from model reasoning.
 - **Math-ready chat.** Render inline and display LaTeX with KaTeX.
 - **Self-hosted.** PostgreSQL, local file storage, Docker Compose, and no required cloud services.
 - **Open source.** AGPL-3.0 licensed, no telemetry by default.
 
 ## Direction
 
-The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, course-scoped material tools with page citations, grounded flashcard generation, spaced flashcard review, generated quizzes with saved attempts, verified citation rendering in tutor answers, and deterministic function plots. The next steps are:
+The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, course-scoped material tools with page citations, grounded flashcard generation, spaced flashcard review, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, and numeric equation checks. The next steps are:
 
-- **Math tools.** Numeric equation checks, unit conversion, and significant-figure helpers, with verified results separated from model reasoning.
+- **Math tools.** Unit conversion and significant-figure helpers, with verified results separated from model reasoning.
+- **Retrieval.** Chunked materials with Postgres full-text search and cited excerpts across a course.
 - **Review progress.** A course-wide due queue, streaks, and weak-topic surfacing.
 - **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
 
-Course-wide review progress, numeric checks, and unit conversion are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
+Retrieval, course-wide review progress, and unit conversion are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
 
 ## Design
 
@@ -69,29 +71,32 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 
 ## Features
 
-| Area       | What it does                                                                                               |
-| ---------- | ---------------------------------------------------------------------------------------------------------- |
-| Providers  | TOML-configured OpenAI, Anthropic, Google, OpenRouter, Ollama, or OpenAI-compatible endpoints              |
-| Models     | TOML catalogue with context window, vision support, deep-thinking support, fast/deep effort, default       |
-| Users      | Credentials accounts created with `pnpm user:create` or invite links; no roles or per-user model picks     |
-| Access     | Credentials auth, invite-only signup, member-created single-use invite links                               |
-| Chat       | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, config model        |
-| Study      | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                      |
-| Materials  | Private PDF/text upload, page-aware extraction, course-scoped list/search/read tools, page citations       |
-| Citations  | Tutor citation chips marked verified when the page was retrieved in the conversation, unverified otherwise |
-| Plots      | Deterministic cartesian, parametric, polar, and scatter charts rendered from validated expression specs    |
-| Flashcards | Grounded card generation from one material, page citations, deduplication, daily caps                      |
-| Review     | Reveal/rate cards, per-set due counts, and SM-2-style intervals from a pure scheduler                      |
-| Quizzes    | Grounded multiple-choice quizzes, saved attempts, score history, and per-question explanations             |
-| Folders    | Separate course folders and chat folders; each item can only move to a folder of its own type              |
-| Images     | Image attachments with a configured cap (5 by default) and vision checks                                   |
-| Context    | Configured token budget per chat, estimated context meter, automatic trimming                              |
-| Thinking   | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                       |
-| Ops        | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                     |
+| Area        | What it does                                                                                               |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| Providers   | TOML-configured OpenAI, Anthropic, Google, OpenRouter, Ollama, or OpenAI-compatible endpoints              |
+| Models      | TOML catalogue with context window, vision support, deep-thinking support, fast/deep effort, default       |
+| Users       | Credentials accounts created with `pnpm user:create` or invite links; no roles or per-user model picks     |
+| Access      | Credentials auth, invite-only signup, member-created single-use invite links                               |
+| Chat        | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, config model        |
+| Study       | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                      |
+| Materials   | Private PDF/text upload, page-aware extraction, course-scoped list/search/read tools, page citations       |
+| Citations   | Tutor citation chips marked verified when the page was retrieved in the conversation, unverified otherwise |
+| Plots       | Deterministic cartesian, parametric, polar, and scatter charts rendered from validated expression specs    |
+| Math checks | Numeric substitution checks evaluated by the app, with visible verified or failed results                  |
+| Flashcards  | Grounded card generation from one material, page citations, deduplication, daily caps                      |
+| Review      | Reveal/rate cards, per-set due counts, and SM-2-style intervals from a pure scheduler                      |
+| Quizzes     | Grounded multiple-choice quizzes, saved attempts, score history, and per-question explanations             |
+| Folders     | Separate course folders and chat folders; each item can only move to a folder of its own type              |
+| Images      | Image attachments with a configured cap (5 by default) and vision checks                                   |
+| Context     | Configured token budget per chat, estimated context meter, automatic trimming                              |
+| Thinking    | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                       |
+| Ops         | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                     |
 
 Material retrieval is opt-in. Set `material_tools_enabled = true` under `[app]` and `supports_tools = true` on a model that supports tool calling. Both default to `false`, so existing deployments do not send stored material to a provider until an operator enables it. Disabling retrieval stops new lookups; earlier assistant answers that quote material remain in chat history.
 
-Function plots only need `supports_tools = true` and enough context headroom for the plot reserve; they do not read course materials and are not gated by `material_tools_enabled`. When enabled, the model can call `plot_function` with a cartesian, parametric, polar, or expression-sampled scatter spec. The server validates the expressions, range, and sample count, stores the specification on the assistant message, and the browser renders the chart from that spec. Plots are not screenshots and do not contain model-authored coordinates.
+Function plots and numeric equation checks only need `supports_tools = true` and enough context headroom for the math-tool reserve; they do not read course materials and are not gated by `material_tools_enabled`. When enabled, the model can call `plot_function` with a cartesian, parametric, polar, or expression-sampled scatter spec. The server validates the expressions, range, and sample count, stores the specification on the assistant message, and the browser renders the chart from that spec. Plots are not screenshots and do not contain model-authored coordinates.
+
+For numeric checks, the model calls `check_equation` with both sides and finite values to substitute. The app compiles both sides with the same restricted expression parser used for plots and compares the results with a fixed relative tolerance. The verified or failed state is stored with the message and rendered as a check card, so the model cannot turn a wrong result into a verified one. A verified check covers only the substituted values: it is not a symbolic proof, a uniqueness check, or a CAS.
 
 Tutor answers render material citations as inline source chips. A chip is marked verified when its page was returned by a material tool in the current answer, or when an earlier answer in the same conversation already cited that page as verified. If two materials normalize to the same filename and page, the answer that observed the conflict marks the label unverified, and later answers inherit that marker. A page the model cites without either history is marked unverified. Verification covers the source page, not the claim: the answer is still model text and can misread the page.
 
@@ -329,12 +334,13 @@ Shipped:
 - [x] Grounded multiple-choice quizzes with saved attempts
 - [x] Tutor citations rendered as verified or unverified source chips
 - [x] Deterministic function plots rendered from saved, validated specs
+- [x] Numeric equation checks with visible verified or failed results
 
 Next, in [docs/study-roadmap.md](docs/study-roadmap.md):
 
-- [ ] A course-wide due queue and review progress
-- [ ] Numeric equation checks and unit conversion
+- [ ] Unit conversion and significant-figure helpers
 - [ ] Full-text retrieval and study plans
+- [ ] A course-wide due queue and review progress
 - [ ] Physics, chemistry, biology, and language packs
 
 ### Phase 5 — Hardening and self-hosting

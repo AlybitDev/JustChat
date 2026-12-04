@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlotSpec } from "./plot-spec";
-import { createPlotTools, PLOT_TOOL_MAX_STEPS } from "./plot-tools";
+import { createPlotTools } from "./plot-tools";
 
 const executeOptions = { toolCallId: "test", messages: [], context: {} };
 
@@ -93,9 +93,5 @@ describe("createPlotTools", () => {
     expect(results.slice(0, 4).every((result) => result && "plot" in result)).toBe(true);
     expect(results[4]).toMatchObject({ error: expect.stringContaining("At most 4 plots") });
     expect(created).toHaveLength(4);
-  });
-
-  it("keeps the loop bound generous enough for four plots and an answer", () => {
-    expect(PLOT_TOOL_MAX_STEPS).toBeGreaterThan(4);
   });
 });

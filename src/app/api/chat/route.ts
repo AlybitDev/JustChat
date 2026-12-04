@@ -28,8 +28,11 @@ import {
 import { getDb } from "@/lib/db";
 import { isForeignKeyViolation } from "@/lib/db/errors";
 import { attachments, messages, type MessagePart } from "@/lib/db/schema";
-import { getPlotToolBudget, MAX_PLOTS_PER_MESSAGE, type PlotSpec } from "@/lib/math/plot-spec";
-import { createPlotTools, PLOT_TOOL_MAX_STEPS } from "@/lib/math/plot-tools";
+import { MAX_EQUATION_CHECKS_PER_MESSAGE, type EquationCheck } from "@/lib/math/equation-check";
+import { createEquationCheckTools } from "@/lib/math/equation-check-tools";
+import { MAX_PLOTS_PER_MESSAGE, type PlotSpec } from "@/lib/math/plot-spec";
+import { createPlotTools } from "@/lib/math/plot-tools";
+import { getMathToolBudget, MAX_MATH_TOOL_STEPS } from "@/lib/math/tool-budget";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
 import {
@@ -322,22 +325,23 @@ export async function POST(request: Request) {
     }
     const retrievedCitations = new Map<string, RetrievedMaterialCitation>();
     const createdPlots: PlotSpec[] = [];
+    const createdChecks: EquationCheck[] = [];
     const latestUserRow = rows.find(({ message }) => message.id === latestUserMessageId);
     const latestTurnTokens = latestUserRow
       ? estimatePartsTokens(latestUserRow.message.parts, true)
       : 0;
-    // Keep the existing admission path for the current turn. Plots only get a
-    // reserve when material history, the latest turn, and the history floor
-    // still leave room.
-    const plotBudget = getPlotToolBudget(baseContextLimit, contextReserveTokens + latestTurnTokens);
-    const plotToolsEnabled = resolved.model.supportsTools && plotBudget.enabled;
-    const plotReserveTokens = plotToolsEnabled ? plotBudget.reserveTokens : 0;
+    // Keep the existing admission path for the current turn. Math tools only
+    // get a reserve when material history, the latest turn, and the history
+    // floor still leave room.
+    const mathBudget = getMathToolBudget(baseContextLimit, contextReserveTokens + latestTurnTokens);
+    const mathToolsEnabled = resolved.model.supportsTools && mathBudget.enabled;
+    const mathReserveTokens = mathToolsEnabled ? mathBudget.reserveTokens : 0;
     const context = await buildChatContext({
       rows,
       latestUserMessageId,
       maxContextTokens: settings.maxContextTokens,
       model: effectiveModel,
-      reserveTokens: contextReserveTokens + plotReserveTokens,
+      reserveTokens: contextReserveTokens + mathReserveTokens,
     });
 
     const providerOptions = buildReasoningProviderOptions({
@@ -365,24 +369,37 @@ export async function POST(request: Request) {
             },
           )
         : null;
-    const plotTools = plotToolsEnabled
+    const plotTools = mathToolsEnabled
       ? createPlotTools({
           onPlotCreated: (plot) => {
             if (createdPlots.length < MAX_PLOTS_PER_MESSAGE) createdPlots.push(plot);
           },
         })
       : null;
-    const tools = { ...(materialTools ?? {}), ...(plotTools ?? {}) };
+    const equationCheckTools = mathToolsEnabled
+      ? createEquationCheckTools({
+          onCheckCreated: (check) => {
+            if (createdChecks.length < MAX_EQUATION_CHECKS_PER_MESSAGE) createdChecks.push(check);
+          },
+        })
+      : null;
+    const tools = {
+      ...(materialTools ?? {}),
+      ...(plotTools ?? {}),
+      ...(equationCheckTools ?? {}),
+    };
     const hasTools = Object.keys(tools).length > 0;
-    const toolMaxSteps = Math.max(
-      materialTools ? MATERIAL_TOOL_MAX_STEPS : 0,
-      plotTools ? PLOT_TOOL_MAX_STEPS : 0,
-    );
+    const materialSteps = materialTools ? MATERIAL_TOOL_MAX_STEPS : 0;
+    const mathSteps = mathToolsEnabled ? MAX_MATH_TOOL_STEPS : 0;
+    // Both bounds include one final-answer step, so subtract the overlap when
+    // material and math tools are available in the same answer.
+    const toolMaxSteps = materialSteps + mathSteps - (materialSteps > 0 && mathSteps > 0 ? 1 : 0);
     const result = streamText({
       model: resolved.languageModel,
       system: buildSystemPrompt(mode, {
         courseMaterials: useMaterialTools,
-        plots: plotToolsEnabled,
+        plots: mathToolsEnabled,
+        equationChecks: mathToolsEnabled,
       }),
       messages: context.messages,
       maxOutputTokens: effectiveMaxOutputTokens,
@@ -397,7 +414,7 @@ export async function POST(request: Request) {
                 messages,
                 Math.min(
                   baseContextLimit,
-                  context.contextLimit + (materialBudget?.resultTokens ?? 0) + plotReserveTokens,
+                  context.contextLimit + (materialBudget?.resultTokens ?? 0) + mathReserveTokens,
                 ),
               ),
             }),
@@ -435,6 +452,7 @@ export async function POST(request: Request) {
           )
         : [];
       const plots = createdPlots.slice(0, MAX_PLOTS_PER_MESSAGE);
+      const mathChecks = createdChecks.slice(0, MAX_EQUATION_CHECKS_PER_MESSAGE);
 
       await addMessage({
         id: assistantMessageId,
@@ -444,6 +462,7 @@ export async function POST(request: Request) {
         text: storedText,
         citations,
         plots,
+        mathChecks,
         modelId: resolved.model.id,
         modelLabel: resolved.model.displayName,
         thinkingMode: input.thinkingMode,
@@ -559,7 +578,7 @@ export async function POST(request: Request) {
         "X-User-Message-Id": userMessageId ?? "",
         "X-Model-Id": resolved.model.id,
         "X-Model-Label": encodeURIComponent(resolved.model.displayName),
-        "X-Plot-Tools": plotToolsEnabled ? "true" : "false",
+        "X-Math-Tools": mathToolsEnabled ? "true" : "false",
         "X-Context-Limit": String(context.contextLimit),
         "X-Context-Tokens": String(context.estimatedTokens),
         "X-Context-Trimmed": context.trimmed ? "true" : "false",

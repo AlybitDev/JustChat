@@ -130,7 +130,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** make JustChat genuinely useful for math practice, not just math text.
 
-**Status:** In progress. The safe expression evaluator and deterministic function plots shipped.
+**Status:** In progress. The safe expression evaluator, deterministic function plots, and numeric equation checks shipped.
 
 ### Deliverables
 
@@ -138,7 +138,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] A `plot_function` tool that returns a plot specification, not an image.
 - [x] A plot renderer for `y = f(x)`, parametric, polar, and scatter plots.
 - [x] Plot cards in chat that re-render with the theme and can be expanded.
-- [ ] Numeric checks for equations and solutions, with a visible verified/unverified state.
+- [x] Numeric checks for equations and solutions, with a visible verified/unverified state.
 - [ ] Unit conversion and significant-figure helpers.
 - [ ] Step-by-step explanations that separate model reasoning from verified steps.
 
@@ -147,14 +147,14 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] The model cannot execute arbitrary code or choose unbounded sample counts.
 - [x] Invalid expressions return a safe error instead of crashing the stream.
 - [x] A plot spec can be stored, reloaded, and re-rendered without the original model response.
-- [ ] Verified results are visually distinct from unverified reasoning.
+- [x] Verified results are visually distinct from unverified reasoning.
 - [x] Unit tests cover parsing, limits, sampling, and error cases.
 
 ### PR slices
 
 1. [x] `feat(math): add the safe expression evaluator`
 2. [x] `feat(math): add function plots and plot specs`
-3. `feat(math): add numeric equation checks`
+3. [x] `feat(math): add numeric equation checks`
 4. `feat(math): add unit conversion helpers`
 
 ## Phase 4 — Retrieval and citations

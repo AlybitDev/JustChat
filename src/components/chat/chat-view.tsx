@@ -25,6 +25,7 @@ import {
 import { toast } from "sonner";
 
 import { ContextMeter } from "@/components/chat/context-meter";
+import { EquationCheckCard } from "@/components/chat/equation-check-card";
 import { Markdown } from "@/components/chat/markdown";
 import { PlotCard } from "@/components/chat/plot-card";
 import { Logo } from "@/components/logo";
@@ -37,7 +38,7 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
-import { getPlotToolBudget } from "@/lib/math/plot-spec";
+import { getMathToolBudget } from "@/lib/math/tool-budget";
 import { hasMaterialCitationLabel } from "@/lib/study/citations";
 import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
 import { STUDY_MODE_META, type StudyMode } from "@/lib/study/modes";
@@ -153,6 +154,13 @@ function MessageItem({
       </div>
       <div className="min-w-0 flex-1">
         {message.text ? <Markdown citations={message.citations}>{message.text}</Markdown> : null}
+        {message.mathChecks.length > 0 ? (
+          <div className="mt-3 space-y-3">
+            {message.mathChecks.map((check, index) => (
+              <EquationCheckCard check={check} key={`${message.id}-check-${index}`} />
+            ))}
+          </div>
+        ) : null}
         {message.plots.length > 0 ? (
           <div className="mt-3 space-y-3">
             {message.plots.map((plot, index) => (
@@ -161,7 +169,10 @@ function MessageItem({
           </div>
         ) : null}
         {!message.text && isStreaming ? <TypingDots /> : null}
-        {!message.text && !isStreaming && message.plots.length === 0 ? (
+        {!message.text &&
+        !isStreaming &&
+        message.plots.length === 0 &&
+        message.mathChecks.length === 0 ? (
           <p className="text-muted-foreground text-sm">No response was saved.</p>
         ) : null}
         {isStreaming && message.text ? (
@@ -283,13 +294,13 @@ export function ChatView({
       : lastUserMessage
         ? estimateChatMessageTokens(lastUserMessage)
         : 0;
-  const plotBudget = selectedModel?.supportsTools
-    ? getPlotToolBudget(baseContextLimit, (materialBudget?.reserveTokens ?? 0) + latestTurnTokens)
+  const mathBudget = selectedModel?.supportsTools
+    ? getMathToolBudget(baseContextLimit, (materialBudget?.reserveTokens ?? 0) + latestTurnTokens)
     : { enabled: false, reserveTokens: 0 };
-  const plotReserveTokens = plotBudget.enabled ? plotBudget.reserveTokens : 0;
+  const mathReserveTokens = mathBudget.enabled ? mathBudget.reserveTokens : 0;
   const contextLimit = Math.max(
     1024,
-    baseContextLimit - (materialBudget?.reserveTokens ?? 0) - plotReserveTokens,
+    baseContextLimit - (materialBudget?.reserveTokens ?? 0) - mathReserveTokens,
   );
 
   const estimatedContext =
@@ -529,6 +540,7 @@ export function ChatView({
       text: content,
       citations: [],
       plots: [],
+      mathChecks: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "complete",
@@ -545,6 +557,7 @@ export function ChatView({
       text: "",
       citations: [],
       plots: [],
+      mathChecks: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "streaming",
@@ -569,7 +582,7 @@ export function ChatView({
     let finalAssistantId = optimisticAssistantId;
     let finalConversationId = conversationId;
     let fullText = "";
-    let responsePlotsEnabled = false;
+    let responseMathToolsEnabled = false;
 
     try {
       const response = await fetch("/api/chat", {
@@ -598,7 +611,7 @@ export function ChatView({
       const serverAssistantId = response.headers.get("X-Assistant-Message-Id");
       const headerModelId = response.headers.get("X-Model-Id");
       const headerModelLabel = decodeHeader(response.headers.get("X-Model-Label"));
-      responsePlotsEnabled = response.headers.get("X-Plot-Tools") === "true";
+      responseMathToolsEnabled = response.headers.get("X-Math-Tools") === "true";
       if (headerModelId) setAssignedModelId(headerModelId);
       if (serverConversationId) {
         finalConversationId = serverConversationId;
@@ -731,9 +744,10 @@ export function ChatView({
       setIsStreaming(false);
       abortRef.current = null;
       // The server saves the message before closing the stream. Reload it so
-      // citation verification, plot specs, and the exact persisted text replace
-      // the optimistic copy. New conversations reload from the route change,
-      // and a stopped ordinary response may not be committed yet.
+      // citation verification, plot and numeric-check metadata, and the exact
+      // persisted text replace the optimistic copy. New conversations reload
+      // from the route change, and a stopped ordinary response may not be
+      // committed yet.
       if (
         responseStarted &&
         finalConversationId &&
@@ -741,10 +755,11 @@ export function ChatView({
         (regenerate ||
           supersededReadbackRef.current ||
           (!controller.signal.aborted &&
-            (responsePlotsEnabled || (Boolean(courseId) && hasMaterialCitationLabel(fullText)))))
+            (responseMathToolsEnabled ||
+              (Boolean(courseId) && hasMaterialCitationLabel(fullText)))))
       ) {
         // Do not block the composer on this read. A newer send invalidates the
-        // result through `sendSequence`; otherwise it reconciles plots,
+        // result through `sendSequence`; otherwise it reconciles checks, plots,
         // citations, and the exact persisted text.
         void syncConversationMessages(
           finalConversationId,

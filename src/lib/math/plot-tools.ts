@@ -10,9 +10,6 @@ import {
   type PlotSpec,
 } from "@/lib/math/plot-spec";
 
-/** Model steps allowed for a plot-only tool loop: four plots plus a final answer. */
-export const PLOT_TOOL_MAX_STEPS = 6;
-
 const PLOT_TOOL_DESCRIPTION = [
   "Create a 2D mathematical plot from a validated expression specification.",
   "Call this when a graph would help the learner understand a function, curve, or set of points.",

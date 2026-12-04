@@ -1,3 +1,4 @@
+import type { EquationCheck } from "@/lib/math/equation-check";
 import type { PlotSpec } from "@/lib/math/plot-spec";
 import type { StudyMode } from "@/lib/study/modes";
 import type { MessageCitation } from "@/lib/study/citation-contract";
@@ -37,6 +38,7 @@ export type ChatMessage = {
   text: string;
   citations: MessageCitation[];
   plots: PlotSpec[];
+  mathChecks: EquationCheck[];
   modelLabel: string | null;
   thinkingMode: ThinkingMode;
   status: "streaming" | "complete" | "stopped" | "error";

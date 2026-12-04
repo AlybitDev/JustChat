@@ -41,13 +41,23 @@ const PLOTS_PROMPT = [
   "Never invent data points or claim a plot is more precise than its range and sample count.",
 ].join(" ");
 
+const EQUATION_CHECKS_PROMPT = [
+  "When a numeric result matters, call check_equation before telling the learner it is correct.",
+  'Pass both sides as plain ASCII expressions, not LaTeX, and substitute finite values, for example {"x": 2}.',
+  "Use it for arithmetic, proposed solutions, and substitutions.",
+  "A verified check covers only the values substituted. It does not prove an identity, that a solution is unique, or that your derivation is valid.",
+  "Never call a result verified unless check_equation returned verified true. Explain a failed check instead of hiding it.",
+].join(" ");
+
 export function buildSystemPrompt(
   mode: StudyMode,
-  options: { courseMaterials?: boolean; plots?: boolean } = {},
+  options: { courseMaterials?: boolean; plots?: boolean; equationChecks?: boolean } = {},
 ): string {
-  const prompt = `${BASE_PROMPT} ${MODE_PROMPTS[mode]}`;
-  const withMaterials = options.courseMaterials ? `${prompt} ${COURSE_MATERIALS_PROMPT}` : prompt;
-  return options.plots ? `${withMaterials} ${PLOTS_PROMPT}` : withMaterials;
+  let prompt = `${BASE_PROMPT} ${MODE_PROMPTS[mode]}`;
+  if (options.courseMaterials) prompt += ` ${COURSE_MATERIALS_PROMPT}`;
+  if (options.plots) prompt += ` ${PLOTS_PROMPT}`;
+  if (options.equationChecks) prompt += ` ${EQUATION_CHECKS_PROMPT}`;
+  return prompt;
 }
 
 export const FLASHCARD_SYSTEM_PROMPT = [
