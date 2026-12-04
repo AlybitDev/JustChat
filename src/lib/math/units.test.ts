@@ -85,6 +85,18 @@ describe("createUnitConversion", () => {
     );
   });
 
+  it("preserves exact temperature boundaries", () => {
+    const conversion = createUnitConversion({
+      value: 274.155,
+      from: "kelvin",
+      to: "celsius",
+      significantFigures: 3,
+    });
+
+    expect(conversion.formatted).toBe("1.01");
+    expect(conversion.scientific).toBe("1.01 × 10^0");
+  });
+
   it("uses exact speed factors at rounding boundaries", () => {
     const conversion = createUnitConversion({
       value: 1.25,

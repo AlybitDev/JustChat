@@ -23,6 +23,12 @@ import {
 
 export * from "@/lib/math/unit-contract";
 
+type DecimalValue = {
+  sign: 1 | -1;
+  digits: string;
+  decimalPosition: number;
+};
+
 type LinearUnitDefinition = {
   symbol: string;
   dimension: Exclude<UnitDimension, "temperature">;
@@ -33,8 +39,8 @@ type LinearUnitDefinition = {
 type TemperatureUnitDefinition = {
   symbol: string;
   dimension: "temperature";
-  toKelvin: (value: number) => number;
-  fromKelvin: (value: number) => number;
+  toKelvin: (value: DecimalValue) => DecimalValue;
+  fromKelvin: (value: DecimalValue) => DecimalValue;
   aliases: readonly string[];
 };
 
@@ -51,8 +57,8 @@ function linear(
 
 function temperature(
   symbol: string,
-  toKelvin: (value: number) => number,
-  fromKelvin: (value: number) => number,
+  toKelvin: (value: DecimalValue) => DecimalValue,
+  fromKelvin: (value: DecimalValue) => DecimalValue,
   aliases: readonly string[] = [],
 ): TemperatureUnitDefinition {
   return { symbol, dimension: "temperature", toKelvin, fromKelvin, aliases };
@@ -105,14 +111,28 @@ const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
   ),
   temperature(
     "°C",
-    (value) => value + 273.15,
-    (value) => value - 273.15,
+    (value) => addDecimals(value, parseDecimal("273.15")),
+    (value) => addDecimals(value, parseDecimal("-273.15")),
     ["celsius", "degree celsius", "degrees celsius", "degc", "c"],
   ),
   temperature(
     "°F",
-    (value) => ((value - 32) * 5) / 9 + 273.15,
-    (value) => ((value - 273.15) * 9) / 5 + 32,
+    (value) =>
+      addDecimals(
+        divideDecimals(
+          multiplyDecimals(addDecimals(value, parseDecimal("-32")), parseDecimal("5")),
+          parseDecimal("9"),
+        ),
+        parseDecimal("273.15"),
+      ),
+    (value) =>
+      addDecimals(
+        multiplyDecimals(
+          divideDecimals(addDecimals(value, parseDecimal("-273.15")), parseDecimal("5")),
+          parseDecimal("9"),
+        ),
+        parseDecimal("32"),
+      ),
     ["fahrenheit", "degree fahrenheit", "degrees fahrenheit", "degf", "f"],
   ),
 
@@ -279,12 +299,6 @@ export class UnitMathError extends Error {
   }
 }
 
-type DecimalValue = {
-  sign: 1 | -1;
-  digits: string;
-  decimalPosition: number;
-};
-
 type ParsedDecimal = DecimalValue & {
   fractionalDigits: number;
   hasDecimalPoint: boolean;
@@ -293,7 +307,6 @@ type ParsedDecimal = DecimalValue & {
 
 const DECIMAL_PATTERN = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/;
 const MAX_DECIMAL_EXPONENT = 400;
-const ABSOLUTE_ZERO_TOLERANCE = 1e-9;
 // Keep plain output readable; longer magnitudes switch to scientific notation.
 const MAX_ROUNDED_PLAIN_LENGTH = 32;
 // Extra quotient digits guard rounding boundaries without turning the
@@ -396,6 +409,28 @@ function multiplyDecimals(left: DecimalValue, right: DecimalValue): DecimalValue
       right.decimalPosition -
       left.digits.length -
       right.digits.length,
+  };
+}
+
+function addDecimals(left: DecimalValue, right: DecimalValue): DecimalValue {
+  const leftExponent = left.decimalPosition - left.digits.length;
+  const rightExponent = right.decimalPosition - right.digits.length;
+  const exponent = Math.min(leftExponent, rightExponent);
+  const leftInteger =
+    BigInt(left.digits) * 10n ** BigInt(leftExponent - exponent) * BigInt(left.sign);
+  const rightInteger =
+    BigInt(right.digits) * 10n ** BigInt(rightExponent - exponent) * BigInt(right.sign);
+  const sum = leftInteger + rightInteger;
+
+  if (sum === 0n) {
+    return { sign: 1, digits: "0", decimalPosition: 1 };
+  }
+
+  const digits = (sum < 0n ? -sum : sum).toString();
+  return {
+    sign: sum < 0n ? -1 : 1,
+    digits,
+    decimalPosition: digits.length + exponent,
   };
 }
 
@@ -559,12 +594,12 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
       throw new UnitMathError("Units must measure the same dimension.");
     }
 
-    const kelvin = from.toKelvin(input.value);
-    if (kelvin < -ABSOLUTE_ZERO_TOLERANCE) {
+    const kelvin = from.toKelvin(parseDecimal(String(input.value)));
+    if (kelvin.sign === -1 && kelvin.digits !== "0") {
       throw new UnitMathError("The temperature is below absolute zero.");
     }
-    const safeKelvin = Math.abs(kelvin) < ABSOLUTE_ZERO_TOLERANCE ? 0 : kelvin;
-    converted = to.fromKelvin(safeKelvin);
+    convertedDecimal = to.fromKelvin(kelvin);
+    converted = decimalToNumber(convertedDecimal);
     factor = null;
   } else {
     if (to.dimension === "temperature") {
