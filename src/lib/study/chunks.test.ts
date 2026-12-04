@@ -97,6 +97,15 @@ describe("chunkMaterialPages", () => {
     expect(chunks.every((chunk) => chunk.section === "Results!")).toBe(true);
   });
 
+  it("keeps a short following sentence intact instead of filling the previous piece", () => {
+    const first = `${"a".repeat(MATERIAL_CHUNK_MAX_CHARS - 10)}.`;
+    const chunks = chunkMaterialPages([{ pageNumber: 1, content: `${first} Short ending.` }]);
+
+    expect(chunks).toHaveLength(2);
+    expect(chunks[0]!.content).toBe(first);
+    expect(chunks[1]!.content).toBe("Short ending.");
+  });
+
   it("uses tabs and line breaks as split boundaries", () => {
     const chunks = chunkMaterialPages([
       {

@@ -203,6 +203,14 @@ function splitOversizedBlock(text: string, maxChars: number): string[] {
     }
 
     if (current) {
+      // A whole next sentence fits on its own; keep it intact instead of
+      // cutting it just to fill the current piece.
+      if (remaining.length <= maxChars) {
+        pushCurrent();
+        current = remaining;
+        continue;
+      }
+
       // Reserve room in the current piece instead of emitting it alone. This
       // keeps a heading attached to the first part of an oversized body.
       const available = maxChars - current.length - 1;
