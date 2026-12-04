@@ -14,6 +14,7 @@ import {
 } from "@/lib/db/schema";
 import { messageEquationChecksSchema, type EquationCheck } from "@/lib/math/equation-check";
 import { messagePlotsSchema, type PlotSpec } from "@/lib/math/plot-spec";
+import { messageMathUnitsSchema, type MathUnitResult } from "@/lib/math/unit-contract";
 import type { StudyMode } from "@/lib/study/modes";
 import { messageCitationsSchema, messagePartsSchema } from "@/lib/validators";
 import type { ChatMessage, ConversationSummary, MessageCitation } from "@/types/chat";
@@ -139,6 +140,7 @@ export function toChatMessage({
     citations: message.citations,
     plots: message.plots,
     mathChecks: message.mathChecks,
+    mathUnits: message.mathUnits,
     modelLabel: message.modelLabel,
     thinkingMode: message.thinkingMode,
     status: message.status,
@@ -203,6 +205,7 @@ export async function addMessage(input: {
   citations?: MessageCitation[];
   plots?: PlotSpec[];
   mathChecks?: EquationCheck[];
+  mathUnits?: MathUnitResult[];
   modelId: string | null;
   modelLabel: string | null;
   thinkingMode: ThinkingMode;
@@ -215,6 +218,7 @@ export async function addMessage(input: {
   const citations = messageCitationsSchema.parse(input.citations ?? []);
   const plots = messagePlotsSchema.parse(input.plots ?? []);
   const mathChecks = messageEquationChecksSchema.parse(input.mathChecks ?? []);
+  const mathUnits = messageMathUnitsSchema.parse(input.mathUnits ?? []);
   const [message] = await db
     .insert(messages)
     .values({
@@ -225,6 +229,7 @@ export async function addMessage(input: {
       citations,
       plots,
       mathChecks,
+      mathUnits,
       text: input.text,
       modelId: input.modelId,
       modelLabel: input.modelLabel,

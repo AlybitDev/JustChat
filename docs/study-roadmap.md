@@ -130,7 +130,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** make JustChat genuinely useful for math practice, not just math text.
 
-**Status:** In progress. The safe expression evaluator, deterministic function plots, and numeric equation checks shipped.
+**Status:** In progress. The safe expression evaluator, deterministic function plots, numeric equation checks, and unit conversion with significant-figure helpers shipped.
 
 ### Deliverables
 
@@ -139,7 +139,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] A plot renderer for `y = f(x)`, parametric, polar, and scatter plots.
 - [x] Plot cards in chat that re-render with the theme and can be expanded.
 - [x] Numeric checks for equations and solutions, with a visible verified/unverified state.
-- [ ] Unit conversion and significant-figure helpers.
+- [x] Unit conversion and significant-figure helpers.
 - [ ] Step-by-step explanations that separate model reasoning from verified steps.
 
 ### Acceptance criteria
@@ -148,14 +148,16 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Invalid expressions return a safe error instead of crashing the stream.
 - [x] A plot spec can be stored, reloaded, and re-rendered without the original model response.
 - [x] Verified results are visually distinct from unverified reasoning.
-- [x] Unit tests cover parsing, limits, sampling, and error cases.
+- [x] Unit conversions reject unknown units, mismatched dimensions, non-finite values, and temperatures below absolute zero.
+- [x] Significant-figure helpers preserve trailing zeros from strings and reject rounding that would invent precision.
+- [x] Unit tests cover parsing, limits, sampling, conversion, rounding, and error cases.
 
 ### PR slices
 
 1. [x] `feat(math): add the safe expression evaluator`
 2. [x] `feat(math): add function plots and plot specs`
 3. [x] `feat(math): add numeric equation checks`
-4. `feat(math): add unit conversion helpers`
+4. [x] `feat(math): add unit conversion helpers`
 
 ## Phase 4 — Retrieval and citations
 
