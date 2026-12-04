@@ -9,6 +9,7 @@ import { z } from "zod";
 export const UNIT_CONVERSION_VERSION = 1;
 export const MAX_UNIT_RESULTS_PER_MESSAGE = 4;
 export const MAX_UNIT_NAME_LENGTH = 32;
+/** Maximum significant figures the app will round to or display at general precision. Counting may report more digits from a long input. */
 export const MAX_SIGNIFICANT_FIGURES = 12;
 export const MAX_SIGNIFICANT_FIGURES_INPUT_LENGTH = 64;
 

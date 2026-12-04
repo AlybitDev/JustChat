@@ -290,6 +290,7 @@ type ParsedDecimal = {
 const DECIMAL_PATTERN = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/;
 const MAX_DECIMAL_EXPONENT = 400;
 const ABSOLUTE_ZERO_TOLERANCE = 1e-9;
+// Keep plain output readable; longer magnitudes switch to scientific notation.
 const MAX_ROUNDED_PLAIN_LENGTH = 32;
 
 function displayUnitName(value: string): string {

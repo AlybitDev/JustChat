@@ -26,7 +26,7 @@ const CONVERT_UNITS_DESCRIPTION = [
 const SIGNIFICANT_FIGURES_DESCRIPTION = [
   "Count significant figures in a measured decimal value and optionally round it.",
   'Pass value as a string to preserve trailing zeros, for example "0.00450".',
-  "Set roundTo to round to fewer significant figures. The app rejects a roundTo larger than the counted figures because that would invent precision.",
+  "Set roundTo to round to that many significant figures. The app rejects a roundTo larger than the counted figures because that would invent precision.",
   "Use this before presenting a final measured value or when checking a learner's significant figures.",
   `Call at most ${MAX_UNIT_RESULTS_PER_MESSAGE} unit or significant-figure tools per answer in total.`,
 ].join(" ");
