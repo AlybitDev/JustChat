@@ -280,6 +280,8 @@ export function ChatView({
   const unsavedAssistantIdsRef = useRef<Set<string>>(new Set());
   const sendSequenceRef = useRef(0);
   const supersededReadbackRef = useRef(false);
+  const readbackSequenceRef = useRef(0);
+  const latestAppliedReadbackRef = useRef(0);
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const modelUnavailable =
@@ -435,6 +437,7 @@ export function ChatView({
     expectedAssistantId?: string,
     sendSequence?: number,
   ) {
+    const readbackSequence = ++readbackSequenceRef.current;
     if (expectedAssistantId) {
       // Mark the reply pending before the read. If the read fails or omits it,
       // keep it visible and let a later read reconcile or confirm it.
@@ -461,6 +464,12 @@ export function ChatView({
         }
         return;
       }
+      if (readbackSequence <= latestAppliedReadbackRef.current) {
+        // Readbacks for the same send can finish out of order. Never replace a
+        // newer server snapshot with an older one, or a saved reply and its
+        // math cards can disappear until the next read or reload.
+        return;
+      }
       if (
         expectedAssistantId &&
         !parsed.data.messages.some((message) => message.id === expectedAssistantId)
@@ -472,6 +481,7 @@ export function ChatView({
 
       const serverMessages = parsed.data.messages;
       const serverIds = new Set(serverMessages.map((message) => message.id));
+      latestAppliedReadbackRef.current = readbackSequence;
       for (const id of unsavedAssistantIdsRef.current) {
         if (serverIds.has(id)) unsavedAssistantIdsRef.current.delete(id);
       }

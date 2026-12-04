@@ -158,6 +158,30 @@ describe("createUnitConversion", () => {
     );
   });
 
+  it("preserves identity conversions at the edges of the number range", () => {
+    expect(createUnitConversion({ value: 1e308, from: "km", to: "km" }).outputValue).toBe(1e308);
+    expect(createUnitConversion({ value: 1e-310, from: "eV", to: "eV" }).outputValue).toBe(1e-310);
+  });
+
+  it("rejects results that overflow or underflow the number range", () => {
+    expect(() => createUnitConversion({ value: 1e308, from: "km", to: "m" })).toThrow(
+      "outside the supported range",
+    );
+    expect(() => createUnitConversion({ value: 1e-310, from: "eV", to: "J" })).toThrow("too small");
+  });
+
+  it("rounds the raw value before applying general display precision", () => {
+    const conversion = createUnitConversion({
+      value: 1.249999999999,
+      from: "m",
+      to: "m",
+      significantFigures: 2,
+    });
+
+    expect(conversion.formatted).toBe("1.2");
+    expect(conversion.scientific).toBe("1.2 × 10^0");
+  });
+
   it("rejects non-finite values and invalid significant-figure counts", () => {
     expect(() => createUnitConversion({ value: Number.NaN, from: "m", to: "cm" })).toThrow(
       UnitMathError,

@@ -494,8 +494,20 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
       throw new UnitMathError("Units must measure the same dimension.");
     }
 
-    converted = (input.value * from.factor) / to.factor;
-    factor = Number((from.factor / to.factor).toPrecision(MAX_SIGNIFICANT_FIGURES));
+    // Use the factor ratio directly instead of multiplying into a base unit
+    // first. A base-unit intermediate can overflow or underflow even when the
+    // final converted value is representable, including identity conversions.
+    const ratio = from.factor / to.factor;
+    if (!Number.isFinite(ratio) || ratio <= 0) {
+      throw new UnitMathError("The conversion result is outside the supported range.");
+    }
+
+    converted = input.value * ratio;
+    if (converted === 0 && input.value !== 0) {
+      throw new UnitMathError("The conversion result is too small to represent.");
+    }
+
+    factor = Number(ratio.toPrecision(MAX_SIGNIFICANT_FIGURES));
     if (!Number.isFinite(factor) || factor <= 0) {
       throw new UnitMathError("The conversion result is outside the supported range.");
     }
@@ -505,18 +517,11 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
     throw new UnitMathError("The conversion result is outside the supported range.");
   }
 
-  // Drop binary floating-point noise from chained factors, for example
-  // 0.001 / 1e-6 becoming 1000.0000000000001. Display precision is still
-  // controlled by `significantFigures`.
-  const normalizedConverted = Number(converted.toPrecision(MAX_SIGNIFICANT_FIGURES));
-  if (!Number.isFinite(normalizedConverted)) {
-    throw new UnitMathError("The conversion result is outside the supported range.");
-  }
-
-  const outputValue = normalizeZero(normalizedConverted);
+  const outputValue = normalizeZero(converted);
   const significantFigures = input.significantFigures ?? null;
   let formatted: string;
   let scientific: string | null = null;
+  let storedOutputValue = outputValue;
 
   if (significantFigures !== null) {
     if (significantFigures < 1 || significantFigures > MAX_SIGNIFICANT_FIGURES) {
@@ -524,6 +529,8 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
         `Significant figures must be between 1 and ${MAX_SIGNIFICANT_FIGURES}.`,
       );
     }
+    // Round the raw converted value. Normalizing to general display precision
+    // first could round across a significant-figure boundary.
     const rounded = roundToSignificantFigures(
       parseDecimal(String(outputValue)),
       significantFigures,
@@ -531,7 +538,14 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
     formatted = rounded.rounded;
     scientific = rounded.scientific;
   } else {
-    formatted = formatGeneral(outputValue);
+    // Drop binary floating-point noise from chained factors, for example
+    // 0.001 / 1e-6 becoming 1000.0000000000001.
+    const normalized = Number(outputValue.toPrecision(MAX_SIGNIFICANT_FIGURES));
+    if (!Number.isFinite(normalized)) {
+      throw new UnitMathError("The conversion result is outside the supported range.");
+    }
+    storedOutputValue = normalizeZero(normalized);
+    formatted = formatGeneral(storedOutputValue);
   }
 
   return unitConversionResultSchema.parse({
@@ -541,7 +555,7 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
     from: from.symbol,
     to: to.symbol,
     inputValue: normalizeZero(input.value),
-    outputValue,
+    outputValue: storedOutputValue,
     factor: factor === null ? null : normalizeZero(factor),
     significantFigures,
     formatted,

@@ -29,14 +29,14 @@ function ConversionCard({ result }: { result: Extract<MathUnitResult, { kind: "c
       </div>
 
       <div className="mt-2 font-mono text-[13px] break-words">
-        {formatMathNumber(result.inputValue)} {result.from} = {result.formatted} {result.to}
+        {formatMathNumber(result.inputValue)} {result.from} → {result.formatted} {result.to}
       </div>
 
       {result.scientific &&
       result.scientific !== result.formatted &&
       !result.scientific.endsWith("× 10^0") ? (
         <div className="mt-1 font-mono text-xs opacity-80">
-          = {result.scientific} {result.to}
+          ≈ {result.scientific} {result.to}
         </div>
       ) : null}
 
@@ -54,7 +54,7 @@ function SignificantFiguresCard({
   result: Extract<MathUnitResult, { kind: "significant_figures" }>;
 }) {
   const ambiguityNote = result.ambiguous
-    ? " Whole-number trailing zeros are ambiguous unless a decimal point or exponent is present."
+    ? " A bare zero or whole-number trailing zeros can have ambiguous precision, so only clearly significant digits were counted."
     : "";
 
   return (
