@@ -12,7 +12,7 @@ import { requireUserPage } from "@/lib/auth/session";
 import { listCourseConversations } from "@/lib/chat/service";
 import { getCourse, toCourseSummary } from "@/lib/study/courses";
 import { listFolders } from "@/lib/study/folders";
-import { listCourseMaterials } from "@/lib/study/materials";
+import { ensureCourseMaterialChunks, listCourseMaterials } from "@/lib/study/materials";
 import { STUDY_MODES, STUDY_MODE_META } from "@/lib/study/modes";
 import { countGenerationsSince, listCourseStudySets } from "@/lib/study/study-sets";
 import { startOfUtcDay } from "@/lib/study/usage";
@@ -32,8 +32,11 @@ export default async function CoursePage({ params }: PageProps) {
   const course = await getCourse(user.id, parsedId.data);
   if (!course) notFound();
 
-  const [conversations, folders, materials, studySets, settings, generationsUsed] =
+  const [, conversations, folders, materials, studySets, settings, generationsUsed] =
     await Promise.all([
+      // Index materials uploaded before chunking existed. The first batch is
+      // capped; the retrieval layer also backfills before searching.
+      ensureCourseMaterialChunks(user.id, course.id),
       listCourseConversations(user.id, course.id),
       listFolders(user.id),
       listCourseMaterials(user.id, course.id),

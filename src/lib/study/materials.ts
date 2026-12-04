@@ -1,20 +1,25 @@
 import "server-only";
 
-import { and, count, desc, eq, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, notExists, sum } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import { getDb } from "@/lib/db";
 import {
   attachments,
   courses,
+  materialChunks,
   materialPages,
   materials,
   users,
   type Material,
 } from "@/lib/db/schema";
 import { getUserStorageLimitBytes } from "@/lib/storage";
+import { chunkMaterialPages, type MaterialChunk } from "@/lib/study/chunks";
 import { MAX_MATERIALS_PER_COURSE } from "@/lib/study/material-limits";
 import type { MaterialSummary } from "@/types/study";
+
+/** Cap backfill work so opening a legacy course does not stall indefinitely. */
+const CHUNK_BACKFILL_BATCH_SIZE = 10;
 
 export function toMaterialSummary(material: Material): MaterialSummary {
   return {
@@ -62,6 +67,7 @@ export async function createMaterial(input: {
   pageCount: number;
   storageKey: string;
   pages: string[];
+  chunks: MaterialChunk[];
 }): Promise<Material> {
   const db = getDb();
 
@@ -130,6 +136,18 @@ export async function createMaterial(input: {
       })),
     );
 
+    if (input.chunks.length > 0) {
+      await tx.insert(materialChunks).values(
+        input.chunks.map((chunk) => ({
+          materialId: material.id,
+          pageNumber: chunk.pageNumber,
+          chunkIndex: chunk.chunkIndex,
+          section: chunk.section,
+          content: chunk.content,
+        })),
+      );
+    }
+
     await tx
       .update(courses)
       .set({ updatedAt: new Date() })
@@ -137,6 +155,101 @@ export async function createMaterial(input: {
 
     return material;
   });
+}
+
+/**
+ * Build chunks for materials uploaded before chunking existed. The unique
+ * `(material, page, chunk)` index and `onConflictDoNothing` make this safe to
+ * run concurrently. A bounded batch keeps a large legacy course manageable.
+ */
+export async function ensureCourseMaterialChunks(
+  userId: string,
+  courseId: string,
+  limit = CHUNK_BACKFILL_BATCH_SIZE,
+): Promise<number> {
+  const db = getDb();
+  const missing = await db
+    .select({ id: materials.id })
+    .from(materials)
+    .where(
+      and(
+        eq(materials.userId, userId),
+        eq(materials.courseId, courseId),
+        notExists(
+          db
+            .select({ id: materialChunks.id })
+            .from(materialChunks)
+            .where(eq(materialChunks.materialId, materials.id)),
+        ),
+      ),
+    )
+    .orderBy(asc(materials.createdAt), asc(materials.id))
+    .limit(Math.max(1, limit));
+
+  if (missing.length === 0) return 0;
+
+  const materialIds = missing.map((material) => material.id);
+  const pages = await db
+    .select({
+      materialId: materialPages.materialId,
+      pageNumber: materialPages.pageNumber,
+      content: materialPages.content,
+    })
+    .from(materialPages)
+    .innerJoin(materials, eq(materialPages.materialId, materials.id))
+    .where(
+      and(
+        inArray(materialPages.materialId, materialIds),
+        eq(materials.userId, userId),
+        eq(materials.courseId, courseId),
+      ),
+    )
+    .orderBy(asc(materialPages.materialId), asc(materialPages.pageNumber));
+
+  const pagesByMaterial = new Map<string, Array<{ pageNumber: number; content: string }>>();
+  for (const page of pages) {
+    const list = pagesByMaterial.get(page.materialId) ?? [];
+    list.push({ pageNumber: page.pageNumber, content: page.content });
+    pagesByMaterial.set(page.materialId, list);
+  }
+
+  let inserted = 0;
+  for (const materialId of materialIds) {
+    const materialPagesForChunking = pagesByMaterial.get(materialId);
+    if (!materialPagesForChunking || materialPagesForChunking.length === 0) continue;
+
+    let chunks: MaterialChunk[];
+    try {
+      chunks = chunkMaterialPages(materialPagesForChunking);
+    } catch (error) {
+      // Leave the material unchunked so the retrieval fallback still works.
+      console.error(
+        "[materials] could not chunk legacy material",
+        materialId,
+        error instanceof Error ? error.name : "unknown error",
+      );
+      continue;
+    }
+    if (chunks.length === 0) continue;
+
+    const rows = await db
+      .insert(materialChunks)
+      .values(
+        chunks.map((chunk) => ({
+          materialId,
+          pageNumber: chunk.pageNumber,
+          chunkIndex: chunk.chunkIndex,
+          section: chunk.section,
+          content: chunk.content,
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ id: materialChunks.id });
+
+    inserted += rows.length;
+  }
+
+  return inserted;
 }
 
 export async function deleteMaterial(

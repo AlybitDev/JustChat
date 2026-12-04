@@ -99,6 +99,13 @@
       "when": 1796405561231,
       "tag": "0013_colossal_stone_men",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796420941123,
+      "tag": "0014_gray_jackal",
+      "breakpoints": true
     }
   ]
 }

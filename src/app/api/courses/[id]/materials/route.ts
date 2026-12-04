@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { ApiError, handleRouteError } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
+import { chunkMaterialPages, MaterialChunkingError, type MaterialChunk } from "@/lib/study/chunks";
 import { getCourse } from "@/lib/study/courses";
 import {
   extractMaterial,
@@ -80,6 +81,18 @@ export async function POST(request: Request, context: RouteContext) {
       throw error;
     }
 
+    let chunks: MaterialChunk[];
+    try {
+      chunks = chunkMaterialPages(
+        extracted.pages.map((content, index) => ({ pageNumber: index + 1, content })),
+      );
+    } catch (error) {
+      if (error instanceof MaterialChunkingError) {
+        throw new ApiError(400, error.message);
+      }
+      throw error;
+    }
+
     const filename = sanitizeMaterialFilename(file.name, extracted.mimeType);
     const { storageKey } = await storeMaterial({
       userId: user.id,
@@ -97,6 +110,7 @@ export async function POST(request: Request, context: RouteContext) {
         pageCount: extracted.pageCount,
         storageKey,
         pages: extracted.pages,
+        chunks,
       });
 
       return NextResponse.json({ material: toMaterialSummary(material) }, { status: 201 });

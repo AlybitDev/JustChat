@@ -58,6 +58,7 @@ Shipped so far:
 - One-level course folders and chat folders. Course folders contain only courses; chat folders contain only chats.
 - KaTeX rendering for inline and display math, including normalized one-line display equations.
 - Private PDF/text course materials with page-aware extraction and scanned-PDF rejection.
+- Page-aware material chunks with heading-derived section labels and a Postgres full-text index, built on upload and lazily backfilled for older materials. Retrieval wiring is in progress.
 - Course-scoped tools to list, search, and read extracted material pages, with page citations and prompt-injection defenses.
 - Grounded flashcard generation validated with Zod, deduplicated, capped per set and per day, and persisted with page citations.
 - Flashcard review with reveal, again/hard/good/easy ratings, per-card due dates from a pure scheduler, and a per-set due count.
@@ -193,21 +194,22 @@ justchat.example.toml          # template for deployment configuration
 
 ### Data model
 
-| Table            | Purpose                         | Key rules                                                                                                                                |
-| ---------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`          | Accounts                        | Email, Argon2id password hash; no roles or per-user model overrides.                                                                     |
-| `providers`      | AI provider cache               | Synced from `justchat.toml`; encrypted key from an env var; disabled, never deleted.                                                     |
-| `models`         | Model catalogue cache           | Synced from `justchat.toml`; unique `(provider_id, provider_model_id)`; one default.                                                     |
-| `invites`        | Single-use signup links         | Only a SHA-256 token hash is stored; expiry and used state.                                                                              |
-| `folders`        | Course and chat groups          | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.                                                                    |
-| `courses`        | Study containers                | Owner `user_id`; optional course `folder_id`; name; description; timestamps.                                                             |
-| `materials`      | Private source documents        | Owner `user_id`; course FK; filename; MIME type; size; page count; storage key.                                                          |
-| `material_pages` | Extracted page text             | Material FK; page number; content; unique `(material_id, page_number)`.                                                                  |
-| `conversations`  | Chat threads                    | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.                                                          |
-| `messages`       | Chat messages                   | Conversation FK; role; JSONB parts; citation, plot, numeric-check, unit-result, and step metadata; model snapshot; thinking mode; usage. |
-| `attachments`    | Uploaded images                 | Owner and optional message FK; storage key; no public directory.                                                                         |
-| `app_settings`   | Deployment settings cache       | Invites, context/image caps, material tools, generation caps; synced from `justchat.toml`.                                               |
-| `audit_logs`     | Configuration actions (planned) | Actor, action, target, metadata, timestamp. No secrets.                                                                                  |
+| Table             | Purpose                         | Key rules                                                                                                                                |
+| ----------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`           | Accounts                        | Email, Argon2id password hash; no roles or per-user model overrides.                                                                     |
+| `providers`       | AI provider cache               | Synced from `justchat.toml`; encrypted key from an env var; disabled, never deleted.                                                     |
+| `models`          | Model catalogue cache           | Synced from `justchat.toml`; unique `(provider_id, provider_model_id)`; one default.                                                     |
+| `invites`         | Single-use signup links         | Only a SHA-256 token hash is stored; expiry and used state.                                                                              |
+| `folders`         | Course and chat groups          | Owner `user_id`; `scope` is `course` or `chat`; name; one level only.                                                                    |
+| `courses`         | Study containers                | Owner `user_id`; optional course `folder_id`; name; description; timestamps.                                                             |
+| `materials`       | Private source documents        | Owner `user_id`; course FK; filename; MIME type; size; page count; storage key.                                                          |
+| `material_pages`  | Extracted page text             | Material FK; page number; content; unique `(material_id, page_number)`.                                                                  |
+| `material_chunks` | Retrieval chunks                | Material FK; page number; chunk index; nullable section; content; generated `tsvector` with a GIN index; unique per page and index.      |
+| `conversations`   | Chat threads                    | Owner `user_id`; optional `course_id` and chat `folder_id`; `mode`; timestamps.                                                          |
+| `messages`        | Chat messages                   | Conversation FK; role; JSONB parts; citation, plot, numeric-check, unit-result, and step metadata; model snapshot; thinking mode; usage. |
+| `attachments`     | Uploaded images                 | Owner and optional message FK; storage key; no public directory.                                                                         |
+| `app_settings`    | Deployment settings cache       | Invites, context/image caps, material tools, generation caps; synced from `justchat.toml`.                                               |
+| `audit_logs`      | Configuration actions (planned) | Actor, action, target, metadata, timestamp. No secrets.                                                                                  |
 
 Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter tables only if database sessions or OAuth are introduced.
 
