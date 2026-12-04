@@ -173,6 +173,24 @@ export async function ensureCourseMaterialChunks(
   courseId: string,
   limit = CHUNK_BACKFILL_BATCH_SIZE,
 ): Promise<number> {
+  try {
+    return await backfillCourseMaterialChunks(userId, courseId, limit);
+  } catch (error) {
+    // Course pages await this before rendering. Backfill is an optimization,
+    // so a setup-query failure must not take the page down.
+    console.error(
+      "[materials] could not start legacy chunk backfill",
+      error instanceof Error ? error.name : "unknown error",
+    );
+    return 0;
+  }
+}
+
+async function backfillCourseMaterialChunks(
+  userId: string,
+  courseId: string,
+  limit: number,
+): Promise<number> {
   const db = getDb();
   const missing = await db
     .select({ id: materials.id })
@@ -275,6 +293,7 @@ export async function ensureCourseMaterialChunks(
                 eq(materials.id, materialId),
                 eq(materials.userId, userId),
                 eq(materials.courseId, courseId),
+                isNull(materials.chunksSkippedAt),
               ),
             );
         } catch (markError) {

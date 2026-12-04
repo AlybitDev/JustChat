@@ -87,6 +87,16 @@ describe("chunkMaterialPages", () => {
     expect(chunks.every((chunk) => chunk.section === "Long section")).toBe(true);
   });
 
+  it("keeps a punctuated heading with a sentence that fits without it", () => {
+    const content = `# Results!\n\n${"a".repeat(MATERIAL_CHUNK_MAX_CHARS - 9)}`;
+    const chunks = chunkMaterialPages([{ pageNumber: 1, content }]);
+
+    expect(chunks).toHaveLength(2);
+    expect(chunks[0]!.content.startsWith("# Results!")).toBe(true);
+    expect(chunks.every((chunk) => chunk.content !== "# Results!")).toBe(true);
+    expect(chunks.every((chunk) => chunk.section === "Results!")).toBe(true);
+  });
+
   it("keeps a punctuated heading attached to an oversized body", () => {
     const content = `# Results!\n\n${"a".repeat(MATERIAL_CHUNK_MAX_CHARS + 1)}`;
     const chunks = chunkMaterialPages([{ pageNumber: 1, content }]);

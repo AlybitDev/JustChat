@@ -45,6 +45,7 @@ export type MaterialChunk = {
 type SectionBlock = {
   text: string;
   section: string | null;
+  startsWithHeading: boolean;
 };
 
 type ChunkDraft = {
@@ -116,16 +117,22 @@ function splitPageIntoBlocks(
   let section = initialSection;
   let pendingHeading: string | null = null;
   let paragraph: string[] = [];
+  let paragraphStartsWithHeading = false;
 
   const flushParagraph = () => {
     const text = paragraph.join("\n").trim();
-    if (text) blocks.push({ text, section });
+    if (text) blocks.push({ text, section, startsWithHeading: paragraphStartsWithHeading });
     paragraph = [];
+    paragraphStartsWithHeading = false;
   };
 
   const flushPendingHeading = () => {
     if (!pendingHeading) return;
-    blocks.push({ text: pendingHeading, section: section ?? pendingHeading });
+    blocks.push({
+      text: pendingHeading,
+      section: section ?? pendingHeading,
+      startsWithHeading: true,
+    });
     pendingHeading = null;
   };
 
@@ -146,6 +153,7 @@ function splitPageIntoBlocks(
 
     if (pendingHeading) {
       paragraph.push(pendingHeading);
+      paragraphStartsWithHeading = true;
       pendingHeading = null;
     }
     paragraph.push(line);
@@ -183,9 +191,11 @@ function splitAtBoundary(text: string, maxChars: number): [string, string] {
   return [text.slice(0, cut).trimEnd(), text.slice(cut).trimStart()];
 }
 
-function splitOversizedBlock(text: string, maxChars: number): string[] {
+function splitOversizedBlock(text: string, maxChars: number, startsWithHeading: boolean): string[] {
   const pieces: string[] = [];
   let current = "";
+  let needsBody = startsWithHeading;
+  let sentenceIndex = 0;
 
   const pushCurrent = () => {
     if (current) pieces.push(current);
@@ -194,25 +204,27 @@ function splitOversizedBlock(text: string, maxChars: number): string[] {
 
   for (const sentence of text.split(/(?<=[.!?])\s+/u)) {
     if (!sentence) continue;
+    sentenceIndex += 1;
     let remaining = sentence;
 
     const candidate = current ? `${current} ${remaining}` : remaining;
     if (candidate.length <= maxChars) {
       current = candidate;
+      if (sentenceIndex > 1) needsBody = false;
       continue;
     }
 
     if (current) {
       // A whole next sentence fits on its own; keep it intact instead of
-      // cutting it just to fill the current piece.
-      if (remaining.length <= maxChars) {
+      // cutting it just to fill the current piece. A heading is the exception:
+      // give it a piece of the first body sentence so it never stands alone.
+      if (remaining.length <= maxChars && !needsBody) {
         pushCurrent();
         current = remaining;
         continue;
       }
 
-      // Reserve room in the current piece instead of emitting it alone. This
-      // keeps a heading attached to the first part of an oversized body.
+      // Reserve room in the current piece instead of emitting it alone.
       const available = maxChars - current.length - 1;
       if (available > 0) {
         const [prefix, rest] = splitAtBoundary(remaining, available);
@@ -221,6 +233,7 @@ function splitOversizedBlock(text: string, maxChars: number): string[] {
           remaining = rest;
         }
       }
+      needsBody = false;
       pushCurrent();
     }
 
@@ -275,7 +288,7 @@ export function chunkMaterialPages(pages: MaterialPageText[]): MaterialChunk[] {
     for (const block of split.blocks) {
       const pieces =
         block.text.length > MATERIAL_CHUNK_MAX_CHARS
-          ? splitOversizedBlock(block.text, MATERIAL_CHUNK_MAX_CHARS)
+          ? splitOversizedBlock(block.text, MATERIAL_CHUNK_MAX_CHARS, block.startsWithHeading)
           : [block.text];
 
       for (const piece of pieces) {
