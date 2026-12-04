@@ -4,6 +4,7 @@ import { messageEquationChecksSchema } from "@/lib/math/equation-check";
 import { messagePlotsSchema } from "@/lib/math/plot-spec";
 import { messageStepExplanationsSchema } from "@/lib/math/step-contract";
 import { messageMathUnitsSchema } from "@/lib/math/unit-contract";
+import { hasStorableUnicode } from "@/lib/storable-text";
 import { messageCitationSchema, messageCitationsSchema } from "@/lib/study/citation-contract";
 import { MAX_CARDS_PER_SET_LIMIT, MAX_QUIZ_CHOICES } from "@/lib/study/generation-limits";
 import { STUDY_MODES } from "@/lib/study/modes";
@@ -17,7 +18,12 @@ export const loginSchema = z.object({
 });
 
 export const registerSchema = z.object({
-  name: z.string().trim().min(1, "Enter your name").max(80),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter your name")
+    .max(80)
+    .refine(hasStorableUnicode, "Name contains an unsupported character"),
   email: z.string().trim().toLowerCase().email("Enter a valid email address"),
   password: z.string().min(12, "Use at least 12 characters").max(200, "Password is too long"),
   inviteToken: z.string().min(20, "Invite token is missing").max(200),
@@ -46,7 +52,12 @@ export const chatSchema = z.object({
   // not reject an otherwise valid message.
   courseId: z.string().trim().max(100).optional().nullable(),
   mode: z.string().trim().max(32).optional(),
-  content: z.string().max(100_000).optional().default(""),
+  content: z
+    .string()
+    .max(100_000)
+    .refine(hasStorableUnicode, "The message contains an unsupported character")
+    .optional()
+    .default(""),
   attachmentIds: z.array(z.string().uuid()).max(20).optional().default([]),
   thinkingMode: z.enum(["fast", "deep"]).optional().default("fast"),
   regenerate: z.boolean().optional().default(false),
@@ -55,14 +66,12 @@ export const chatSchema = z.object({
 export const studyModeSchema = z.enum(STUDY_MODES);
 export const folderScopeSchema = z.enum(FOLDER_SCOPES);
 
-const noNulCharacter = (value: string) => !value.includes("\u0000");
-
 export const folderNameSchema = z
   .string()
   .trim()
   .min(1, "Enter a folder name")
   .max(80)
-  .refine(noNulCharacter, "Folder name contains an invalid character");
+  .refine(hasStorableUnicode, "Folder name contains an unsupported character");
 
 export const createFolderSchema = z.object({
   name: folderNameSchema,
@@ -82,12 +91,12 @@ export const courseNameSchema = z
   .trim()
   .min(1, "Enter a course name")
   .max(120)
-  .refine(noNulCharacter, "Course name contains an invalid character");
+  .refine(hasStorableUnicode, "Course name contains an unsupported character");
 export const courseDescriptionSchema = z
   .string()
   .trim()
   .max(1_000)
-  .refine(noNulCharacter, "Description contains an invalid character");
+  .refine(hasStorableUnicode, "Description contains an unsupported character");
 
 export const createCourseSchema = z.object({
   name: courseNameSchema,
@@ -109,13 +118,20 @@ export const updateCourseSchema = z
     },
   );
 
+const conversationTitleTextSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a title")
+  .max(120)
+  .refine(hasStorableUnicode, "Title contains an unsupported character");
+
 export const conversationTitleSchema = z.object({
-  title: z.string().trim().min(1, "Enter a title").max(120),
+  title: conversationTitleTextSchema,
 });
 
 export const updateConversationSchema = z
   .object({
-    title: z.string().trim().min(1, "Enter a title").max(120).optional(),
+    title: conversationTitleTextSchema.optional(),
     folderId: z.string().uuid().nullable().optional(),
   })
   .refine((value) => value.title !== undefined || value.folderId !== undefined, {
