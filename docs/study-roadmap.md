@@ -174,9 +174,8 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 ### PR slices
 
 1. [x] `feat(study): chunk course materials with page and section metadata`
-2. [ ] `feat(study): search material chunks with Postgres full-text search`
-3. [ ] `feat(study): retrieve chunks in tutor answers`
-4. [ ] `feat(study): ground generated cards in retrieved chunks`
+2. [x] `feat(study): rank course material search with full-text chunks`
+3. [ ] `feat(study): ground generated cards in retrieved chunks`
 
 ## Phase 5 — Scheduling and progress
 
