@@ -15,10 +15,10 @@ export const MATH_TOOL_MIN_CONTEXT_TOKENS = 4_000;
 export const MATH_TOOL_HISTORY_FLOOR_TOKENS = 2_048;
 
 /**
- * Step ceiling for a math-only tool loop. This is the pre-existing plot-tool
- * bound: four plots, a final answer, and one buffer. Numeric-check and
- * unit-conversion attempts are separately capped by their tools, so the new
- * tools do not raise the provider-step ceiling of an existing plot workflow.
+ * Step ceiling for a math-only tool loop. This is the pre-existing six-step
+ * bound: a small number of tool calls plus the final answer and one buffer.
+ * Numeric-check and unit-conversion calls are separately capped by their
+ * tools, so adding them does not raise the provider-step ceiling.
  *
  * Do not add an earned-step allowance here: math tools intentionally share the
  * existing plot/material ceiling, and the per-tool call caps are the only

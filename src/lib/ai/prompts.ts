@@ -54,6 +54,7 @@ const UNIT_CONVERSIONS_PROMPT = [
   "Use unit names or symbols of the same dimension, for example m, km, cm, in, ft, mi, kg, g, lb, s, min, h, K, celsius, fahrenheit, L, mL, m/s, km/h, mph, J, cal, kWh, Pa, atm, psi, N, W, Hz, rad, and deg.",
   "Values below absolute zero are rejected. Do not switch dimensions or invent a unit.",
   "When significant figures matter, pass significantFigures to convert_units, or call significant_figures to count or round a measured value. Pass measured values as strings to preserve trailing zeros.",
+  "Use at most four unit or significant-figure tools per answer in total.",
   "Present the app's converted result rather than restating different arithmetic, and do not claim more precision than the significant figures support.",
 ].join(" ");
 

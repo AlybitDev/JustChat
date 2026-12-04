@@ -63,6 +63,7 @@ describe("buildSystemPrompt", () => {
     expect(math).toContain("check_equation");
     expect(math).toContain("convert_units");
     expect(math).toContain("significant_figures");
+    expect(math).toContain("at most four unit");
     expect(math).toContain("does not prove an identity");
     expect(math).toContain("invent a unit");
   });
