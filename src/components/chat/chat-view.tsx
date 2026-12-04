@@ -40,6 +40,7 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
+import { stoppedChatPath } from "@/lib/chat/navigation";
 import { getMathToolBudget } from "@/lib/math/tool-budget";
 import { hasMaterialCitationLabel } from "@/lib/study/citations";
 import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
@@ -285,6 +286,7 @@ export function ChatView({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const stoppedByUserRef = useRef(false);
   const attachmentsTouchedRef = useRef(false);
   const unsavedAssistantIdsRef = useRef<Set<string>>(new Set());
   const sendSequenceRef = useRef(0);
@@ -632,6 +634,7 @@ export function ChatView({
     setIsNearBottom(true);
 
     const controller = new AbortController();
+    stoppedByUserRef.current = false;
     abortRef.current = controller;
     let responseStarted = false;
     let finalAssistantId = optimisticAssistantId;
@@ -746,6 +749,10 @@ export function ChatView({
       }
     } catch (sendError) {
       if (controller.signal.aborted) {
+        // Component cleanup also aborts the controller. Only treat the abort
+        // as a user stop when the stop button requested it; otherwise the
+        // user has already navigated away and must not be redirected back.
+        if (!stoppedByUserRef.current) return;
         // A stopped reply may or may not have been saved. Keep it pending so a
         // later readback does not silently replace it with older history.
         if (!regenerate) {
@@ -760,6 +767,13 @@ export function ChatView({
           setMessages(previousMessages);
         }
         toast.message("Generation stopped");
+        const stoppedPath = stoppedChatPath({
+          regenerate,
+          wasNewConversation,
+          conversationId: finalConversationId,
+          stoppedByUser: stoppedByUserRef.current,
+        });
+        if (stoppedPath) router.replace(stoppedPath);
         router.refresh();
       } else {
         const message =
@@ -831,6 +845,7 @@ export function ChatView({
   }
 
   function stop() {
+    stoppedByUserRef.current = true;
     abortRef.current?.abort();
   }
 
