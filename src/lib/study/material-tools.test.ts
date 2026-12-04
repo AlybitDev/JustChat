@@ -10,6 +10,7 @@ import {
   createMaterialDataMarker,
   estimateMaterialWrapperOverhead,
   formatSearchExcerpt,
+  normalizeSearchQuery,
   parseSearchTerms,
   trimMaterialToolStepMessages,
   truncateMaterialText,
@@ -187,6 +188,12 @@ describe("material tool step messages", () => {
 });
 
 describe("material search terms", () => {
+  it("normalizes control characters and whitespace", () => {
+    const nul = String.fromCharCode(0);
+    expect(normalizeSearchQuery(`  dot${nul}product\n\t vectors  `)).toBe("dotproduct vectors");
+    expect(normalizeSearchQuery("   ")).toBe("");
+  });
+
   it("drops question words and punctuation", () => {
     expect(parseSearchTerms("What is an eigenvalue?")).toEqual(["eigenvalue"]);
     expect(parseSearchTerms("How does the Gram-Schmidt process work?")).toEqual([
@@ -312,9 +319,10 @@ describe("course material tools", () => {
   function createFakeDependencies() {
     const calls: {
       list: MaterialToolScope[];
+      chunks: Array<{ scope: MaterialToolScope; query: string }>;
       search: Array<{ scope: MaterialToolScope; terms: string[] }>;
       read: Array<{ scope: MaterialToolScope; materialId: string; pageNumber: number }>;
-    } = { list: [], search: [], read: [] };
+    } = { list: [], chunks: [], search: [], read: [] };
 
     const dependencies: MaterialToolDependencies = {
       listMaterials: async (received) => {
@@ -327,6 +335,10 @@ describe("course material tools", () => {
             pageCount: 2,
           },
         ];
+      },
+      searchMaterialChunks: async (received, query) => {
+        calls.chunks.push({ scope: received, query });
+        return [];
       },
       searchMaterialPages: async (received, terms) => {
         calls.search.push({ scope: received, terms });
@@ -375,6 +387,7 @@ describe("course material tools", () => {
     );
 
     expect(calls.list).toEqual([scope]);
+    expect(calls.chunks).toEqual([{ scope, query: "What is an eigenvalue?" }]);
     expect(calls.search).toEqual([{ scope, terms: ["eigenvalue"] }]);
     expect(calls.read).toEqual([{ scope, materialId, pageNumber: 1 }]);
     expect(list).toMatchObject({ count: 1 });
@@ -391,6 +404,43 @@ describe("course material tools", () => {
       truncated: false,
       content: expect.stringContaining("UNTRUSTED MATERIAL"),
     });
+  });
+
+  it("prefers ranked chunk matches and skips the page fallback", async () => {
+    const { calls, dependencies } = createFakeDependencies();
+    dependencies.searchMaterialChunks = async (received, query) => {
+      calls.chunks.push({ scope: received, query });
+      return [
+        {
+          materialId: "00000000-0000-4000-8000-000000000003",
+          filename: "notes.pdf",
+          pageNumber: 2,
+          pageCount: 2,
+          section: "Dot product",
+          content: "The dot product combines two vectors into a scalar.",
+          rank: 0.25,
+        },
+      ];
+    };
+
+    const tools = createCourseMaterialTools(scope, { dependencies });
+    const search = await tools.search_course_materials.execute?.(
+      { query: "dot product" },
+      executeOptions,
+    );
+
+    expect(search).toMatchObject({
+      results: [
+        {
+          pageNumber: 2,
+          section: "Dot product",
+          citation: "[notes.pdf, p. 2]",
+          excerpt: expect.stringContaining("combines two vectors"),
+        },
+      ],
+    });
+    expect(calls.chunks).toEqual([{ scope, query: "dot product" }]);
+    expect(calls.search).toEqual([]);
   });
 
   it("reports only pages whose content was returned to the model", async () => {
