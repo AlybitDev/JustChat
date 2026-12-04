@@ -238,6 +238,8 @@ pnpm test
 pnpm build
 ```
 
+If chat requests fail after pulling a new version, run `pnpm db:migrate` and restart the app. A schema that is behind the committed migrations now returns a clear "database schema is out of date" error instead of a generic failure. The Docker app container runs migrations on startup, but local, bare-metal, and custom deployments must run the command themselves.
+
 ## Configuration
 
 | Variable                               | Required    | Description                                                                    |
