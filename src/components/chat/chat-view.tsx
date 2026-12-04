@@ -444,6 +444,12 @@ export function ChatView({
         // messages take precedence; remember to retry if that send never starts
         // its own readback.
         supersededReadbackRef.current = true;
+        if (abortRef.current === null) {
+          // The newer send already finished without scheduling a readback.
+          // Retry now so its persisted checks, plots, and citations appear
+          // without waiting for another send or a page reload.
+          void syncConversationMessages(id, undefined, sendSequenceRef.current);
+        }
         return;
       }
       if (
