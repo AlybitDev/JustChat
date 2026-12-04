@@ -40,6 +40,7 @@ import {
   getContextLimit,
   IMAGE_TOKEN_ESTIMATE,
 } from "@/lib/ai/tokens";
+import { stoppedChatPath } from "@/lib/chat/navigation";
 import { getMathToolBudget } from "@/lib/math/tool-budget";
 import { hasMaterialCitationLabel } from "@/lib/study/citations";
 import { getMaterialToolResultBudget } from "@/lib/study/material-limits";
@@ -760,6 +761,12 @@ export function ChatView({
           setMessages(previousMessages);
         }
         toast.message("Generation stopped");
+        const stoppedPath = stoppedChatPath({
+          regenerate,
+          wasNewConversation,
+          conversationId: finalConversationId,
+        });
+        if (stoppedPath) router.replace(stoppedPath);
         router.refresh();
       } else {
         const message =
