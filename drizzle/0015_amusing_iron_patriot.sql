@@ -1,0 +1,1 @@
+ALTER TABLE "materials" ADD COLUMN "chunks_skipped_at" timestamp with time zone;

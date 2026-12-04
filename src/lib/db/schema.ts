@@ -213,6 +213,9 @@ export const materials = pgTable(
     sizeBytes: integer("size_bytes").notNull(),
     pageCount: integer("page_count").notNull(),
     storageKey: text("storage_key").notNull(),
+    // Set when the document is readable but permanently exceeds the chunk
+    // index cap. It still uses the page-search fallback.
+    chunksSkippedAt: timestamp("chunks_skipped_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

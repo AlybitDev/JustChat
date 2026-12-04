@@ -161,9 +161,15 @@ describe("chunkMaterialPages", () => {
     ).join("\n\n");
 
     expect(() => chunkMaterialPages([{ pageNumber: 1, content }])).toThrow(MaterialChunkLimitError);
-    expect(chunkMaterialPagesForStorage([{ pageNumber: 1, content }])).toEqual([]);
-    expect(chunkMaterialPagesForStorage([{ pageNumber: 1, content: "Short text." }])).toHaveLength(
-      1,
+    expect(chunkMaterialPagesForStorage([{ pageNumber: 1, content }])).toEqual({
+      chunks: [],
+      skipped: true,
+    });
+    expect(chunkMaterialPagesForStorage([{ pageNumber: 1, content: "Short text." }])).toMatchObject(
+      {
+        skipped: false,
+        chunks: [{ pageNumber: 1, chunkIndex: 0 }],
+      },
     );
   });
 

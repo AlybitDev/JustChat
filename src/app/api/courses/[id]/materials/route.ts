@@ -81,7 +81,7 @@ export async function POST(request: Request, context: RouteContext) {
       throw error;
     }
 
-    const chunks = chunkMaterialPagesForStorage(
+    const { chunks, skipped } = chunkMaterialPagesForStorage(
       extracted.pages.map((content, index) => ({ pageNumber: index + 1, content })),
     );
 
@@ -103,6 +103,7 @@ export async function POST(request: Request, context: RouteContext) {
         storageKey,
         pages: extracted.pages,
         chunks,
+        chunksSkipped: skipped,
       });
 
       return NextResponse.json({ material: toMaterialSummary(material) }, { status: 201 });

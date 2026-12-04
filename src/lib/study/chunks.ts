@@ -315,11 +315,14 @@ export function chunkMaterialPages(pages: MaterialPageText[]): MaterialChunk[] {
  * A document over the cap is stored with its pages and no chunks; the page
  * scan fallback keeps it readable until the material is split.
  */
-export function chunkMaterialPagesForStorage(pages: MaterialPageText[]): MaterialChunk[] {
+export function chunkMaterialPagesForStorage(pages: MaterialPageText[]): {
+  chunks: MaterialChunk[];
+  skipped: boolean;
+} {
   try {
-    return chunkMaterialPages(pages);
+    return { chunks: chunkMaterialPages(pages), skipped: false };
   } catch (error) {
-    if (error instanceof MaterialChunkLimitError) return [];
+    if (error instanceof MaterialChunkLimitError) return { chunks: [], skipped: true };
     throw error;
   }
 }

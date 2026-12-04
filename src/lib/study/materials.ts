@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, inArray, notExists, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, notExists, sum } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import { getDb } from "@/lib/db";
@@ -14,7 +14,11 @@ import {
   type Material,
 } from "@/lib/db/schema";
 import { getUserStorageLimitBytes } from "@/lib/storage";
-import { chunkMaterialPages, type MaterialChunk } from "@/lib/study/chunks";
+import {
+  chunkMaterialPages,
+  MaterialChunkLimitError,
+  type MaterialChunk,
+} from "@/lib/study/chunks";
 import { MAX_MATERIALS_PER_COURSE } from "@/lib/study/material-limits";
 import type { MaterialSummary } from "@/types/study";
 
@@ -68,6 +72,7 @@ export async function createMaterial(input: {
   storageKey: string;
   pages: string[];
   chunks: MaterialChunk[];
+  chunksSkipped: boolean;
 }): Promise<Material> {
   const db = getDb();
 
@@ -123,6 +128,7 @@ export async function createMaterial(input: {
         sizeBytes: input.sizeBytes,
         pageCount: input.pageCount,
         storageKey: input.storageKey,
+        chunksSkippedAt: input.chunksSkipped ? new Date() : null,
       })
       .returning();
 
@@ -175,6 +181,7 @@ export async function ensureCourseMaterialChunks(
       and(
         eq(materials.userId, userId),
         eq(materials.courseId, courseId),
+        isNull(materials.chunksSkippedAt),
         notExists(
           db
             .select({ id: materialChunks.id })
@@ -256,6 +263,29 @@ export async function ensureCourseMaterialChunks(
 
       inserted += rows.length;
     } catch (error) {
+      if (error instanceof MaterialChunkLimitError) {
+        // This document will always exceed the cap. Remember that so later
+        // batches move on to other legitimately unchunked materials.
+        try {
+          await db
+            .update(materials)
+            .set({ chunksSkippedAt: new Date() })
+            .where(
+              and(
+                eq(materials.id, materialId),
+                eq(materials.userId, userId),
+                eq(materials.courseId, courseId),
+              ),
+            );
+        } catch (markError) {
+          console.error(
+            "[materials] could not record the chunk skip",
+            materialId,
+            markError instanceof Error ? markError.name : "unknown error",
+          );
+        }
+      }
+
       // Leave the material unchunked so the retrieval fallback still works.
       // Log only the error type; never document content.
       console.error(
