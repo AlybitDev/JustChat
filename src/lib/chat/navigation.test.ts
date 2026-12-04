@@ -2,15 +2,29 @@ import { describe, expect, it } from "vitest";
 
 import { stoppedChatPath } from "./navigation";
 
+const conversationId = "0c6ae38f-ecf7-4ba0-be60-8f5726562d12";
+
 describe("stoppedChatPath", () => {
   it("opens the saved conversation when a new chat is stopped", () => {
     expect(
       stoppedChatPath({
         regenerate: false,
         wasNewConversation: true,
-        conversationId: "0c6ae38f-ecf7-4ba0-be60-8f5726562d12",
+        conversationId,
+        stoppedByUser: true,
       }),
     ).toBe("/c/0c6ae38f-ecf7-4ba0-be60-8f5726562d12");
+  });
+
+  it("does not redirect when component cleanup aborts the stream", () => {
+    expect(
+      stoppedChatPath({
+        regenerate: false,
+        wasNewConversation: true,
+        conversationId,
+        stoppedByUser: false,
+      }),
+    ).toBeNull();
   });
 
   it("keeps an existing conversation on its current route", () => {
@@ -18,7 +32,8 @@ describe("stoppedChatPath", () => {
       stoppedChatPath({
         regenerate: false,
         wasNewConversation: false,
-        conversationId: "0c6ae38f-ecf7-4ba0-be60-8f5726562d12",
+        conversationId,
+        stoppedByUser: true,
       }),
     ).toBeNull();
   });
@@ -28,7 +43,8 @@ describe("stoppedChatPath", () => {
       stoppedChatPath({
         regenerate: true,
         wasNewConversation: true,
-        conversationId: "0c6ae38f-ecf7-4ba0-be60-8f5726562d12",
+        conversationId,
+        stoppedByUser: true,
       }),
     ).toBeNull();
   });
@@ -39,6 +55,7 @@ describe("stoppedChatPath", () => {
         regenerate: false,
         wasNewConversation: true,
         conversationId: null,
+        stoppedByUser: true,
       }),
     ).toBeNull();
   });
