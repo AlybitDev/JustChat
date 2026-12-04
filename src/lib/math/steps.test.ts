@@ -85,6 +85,12 @@ describe("stepExplanationInputSchema", () => {
     ).toBe(false);
     expect(
       stepExplanationInputSchema.safeParse({
+        title: "Empty variable",
+        steps: [{ ...baseStep, variables: { "  ": 1 } }],
+      }).success,
+    ).toBe(false);
+    expect(
+      stepExplanationInputSchema.safeParse({
         title: "Lone surrogate \uD800",
         steps: [baseStep],
       }).success,

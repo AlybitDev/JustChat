@@ -78,7 +78,13 @@ export const stepExplanationInputSchema = z
   .superRefine((explanation, context) => {
     explanation.steps.forEach((step, index) => {
       for (const name of Object.keys(step.variables)) {
-        if (!hasStorableUnicode(name)) {
+        if (name.trim().length === 0) {
+          context.addIssue({
+            code: "custom",
+            path: ["steps", index, "variables"],
+            message: "Variable names cannot be empty.",
+          });
+        } else if (!hasStorableUnicode(name)) {
           context.addIssue({
             code: "custom",
             path: ["steps", index, "variables"],
