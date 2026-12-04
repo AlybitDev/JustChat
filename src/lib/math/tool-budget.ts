@@ -1,8 +1,8 @@
 /**
  * Context budget shared by the deterministic math tools. Plots, numeric
- * equation checks, unit conversions, and significant-figure helpers are
- * enabled together because they return small structured results and none of
- * them reads private course material.
+ * equation checks, unit conversions, significant-figure helpers, and step
+ * explanations are enabled together because they return small structured
+ * results and none of them reads private course material.
  */
 
 /** Context budget reserved for math tool calls, results, and prompt overhead. */
@@ -17,8 +17,9 @@ export const MATH_TOOL_HISTORY_FLOOR_TOKENS = 2_048;
 /**
  * Step ceiling for a math-only tool loop. This is the pre-existing six-step
  * bound: a small number of tool calls plus the final answer and one buffer.
- * Numeric-check and unit-conversion calls are separately capped by their
- * tools, so adding them does not raise the provider-step ceiling.
+ * Numeric-check, unit-conversion, and step-explanation calls are separately
+ * capped by their tools, so adding them does not raise the provider-step
+ * ceiling.
  *
  * Do not add an earned-step allowance here: math tools intentionally share the
  * existing plot/material ceiling, and the per-tool call caps are the only

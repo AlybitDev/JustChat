@@ -56,7 +56,7 @@ When generation is enabled, the configured default model receives one material's
 
 When material tools are enabled, a course chat can send material filenames, excerpts, and page text to the configured model provider. Leave `material_tools_enabled = false` to prevent new lookups. Assistant messages that already quote material remain in chat history and are still sent as context, so disabling retrieval does not scrub earlier answers.
 
-Function plots do not read material, so they require only `supports_tools = true` and enough context headroom for the plot reserve. Plot specifications are validated on the server, stored on the assistant message, and re-rendered in the browser from the expressions and range. The plot tool does not add an app-level setting and does not send uploaded files to the provider.
+Deterministic math tools do not read material, so they require only `supports_tools = true` and enough context headroom for the math-tool reserve. Plot specifications are validated on the server, stored on the assistant message, and re-rendered in the browser from the expressions and range. Numeric checks, unit conversions, significant-figure helpers, and step explanations are evaluated by the app and stored on the assistant message. The math tools do not add an app-level setting and do not send uploaded files to the provider.
 
 ## Providers
 
@@ -92,25 +92,25 @@ deep_thinking_effort = "high"
 default = true
 ```
 
-| Key                      | Default  | Meaning                                                             |
-| ------------------------ | -------- | ------------------------------------------------------------------- |
-| `provider`               | required | `name` of a provider in this file.                                  |
-| `provider_model_id`      | required | Native model ID used for API calls.                                 |
-| `display_name`           | required | Name shown in the app and stored on messages.                       |
-| `context_window`         | `128000` | Provider context window.                                            |
-| `max_output_tokens`      | `8192`   | Output budget per response.                                         |
-| `supports_vision`        | `false`  | Allow image attachments.                                            |
-| `supports_deep_thinking` | `false`  | Show the fast/deep toggle and pass reasoning options.               |
-| `supports_tools`         | `false`  | Enable tool calling, including course material and math plot tools. |
-| `fast_thinking_effort`   | `"low"`  | `minimal`, `low`, `medium`, `high`, or `max`.                       |
-| `deep_thinking_effort`   | `"high"` | `minimal`, `low`, `medium`, `high`, or `max`.                       |
-| `enabled`                | `true`   | Include the model in the available catalogue.                       |
-| `default`                | `false`  | Exactly one enabled model must set this to `true`.                  |
-| `sort_order`             | `0`      | Lower numbers appear first.                                         |
+| Key                      | Default  | Meaning                                                                      |
+| ------------------------ | -------- | ---------------------------------------------------------------------------- |
+| `provider`               | required | `name` of a provider in this file.                                           |
+| `provider_model_id`      | required | Native model ID used for API calls.                                          |
+| `display_name`           | required | Name shown in the app and stored on messages.                                |
+| `context_window`         | `128000` | Provider context window.                                                     |
+| `max_output_tokens`      | `8192`   | Output budget per response.                                                  |
+| `supports_vision`        | `false`  | Allow image attachments.                                                     |
+| `supports_deep_thinking` | `false`  | Show the fast/deep toggle and pass reasoning options.                        |
+| `supports_tools`         | `false`  | Enable tool calling, including course material and deterministic math tools. |
+| `fast_thinking_effort`   | `"low"`  | `minimal`, `low`, `medium`, `high`, or `max`.                                |
+| `deep_thinking_effort`   | `"high"` | `minimal`, `low`, `medium`, `high`, or `max`.                                |
+| `enabled`                | `true`   | Include the model in the available catalogue.                                |
+| `default`                | `false`  | Exactly one enabled model must set this to `true`.                           |
+| `sort_order`             | `0`      | Lower numbers appear first.                                                  |
 
 `context_window` must leave at least 1280 tokens beyond `max_output_tokens`.
 
-Enable `supports_tools` only for models that accept tool definitions. The route does not retry with a different model or a tool-free fallback when a provider rejects tools. A tool-capable model receives the math plot tool without any app-level opt-in. Course material tools additionally require `material_tools_enabled = true`.
+Enable `supports_tools` only for models that accept tool definitions. The route does not retry with a different model or a tool-free fallback when a provider rejects tools. A tool-capable model receives the deterministic math tools without any app-level opt-in. Course material tools additionally require `material_tools_enabled = true`.
 
 ## What happens on sync
 

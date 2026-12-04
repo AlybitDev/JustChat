@@ -130,7 +130,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** make JustChat genuinely useful for math practice, not just math text.
 
-**Status:** In progress. The safe expression evaluator, deterministic function plots, numeric equation checks, and unit conversion with significant-figure helpers shipped.
+**Status:** Shipped. The safe expression evaluator, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and step-by-step explanations are in place.
 
 ### Deliverables
 
@@ -140,7 +140,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Plot cards in chat that re-render with the theme and can be expanded.
 - [x] Numeric checks for equations and solutions, with a visible verified/unverified state.
 - [x] Unit conversion and significant-figure helpers.
-- [ ] Step-by-step explanations that separate model reasoning from verified steps.
+- [x] Step-by-step explanations that separate model reasoning from verified steps.
 
 ### Acceptance criteria
 
@@ -150,7 +150,8 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] Verified results are visually distinct from unverified reasoning.
 - [x] Unit conversions reject unknown units, mismatched dimensions, non-finite values, and temperatures below absolute zero.
 - [x] Significant-figure helpers preserve trailing zeros from strings and reject rounding that would invent precision.
-- [x] Unit tests cover parsing, limits, sampling, conversion, rounding, and error cases.
+- [x] Step explanations check each rewrite with the restricted evaluator, store the per-step result, and keep failed steps visible as unverified.
+- [x] Unit tests cover parsing, limits, sampling, conversion, rounding, step checking, and error cases.
 
 ### PR slices
 
@@ -158,7 +159,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 2. [x] `feat(math): add function plots and plot specs`
 3. [x] `feat(math): add numeric equation checks`
 4. [x] `feat(math): add unit conversion and significant figures`
-5. `feat(math): add step-by-step explanations`
+5. [x] `feat(math): add step-by-step explanations`
 
 ## Phase 4 — Retrieval and citations
 

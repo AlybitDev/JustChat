@@ -15,6 +15,7 @@ import {
 
 import type { EquationCheck } from "@/lib/math/equation-check";
 import type { PlotSpec } from "@/lib/math/plot-spec";
+import type { StepExplanation } from "@/lib/math/step-contract";
 import type { MathUnitResult } from "@/lib/math/unit-contract";
 import { STUDY_MODES } from "@/lib/study/modes";
 import type { MessageCitation } from "@/types/chat";
@@ -410,6 +411,10 @@ export const messages = pgTable(
       .default(sql`'[]'::jsonb`),
     mathUnits: jsonb("math_units")
       .$type<MathUnitResult[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    mathSteps: jsonb("math_steps")
+      .$type<StepExplanation[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
     text: text("text").notNull().default(""),
