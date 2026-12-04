@@ -19,16 +19,28 @@ export const MATH_TOOL_HISTORY_FLOOR_TOKENS = 2_048;
  */
 export const MAX_MATH_TOOL_STEPS = 10;
 
-const MATH_TOOL_NAMES = new Set(["plot_function", "check_equation"]);
+const MATH_TOOL_RESULT_KEYS: Readonly<Record<string, string>> = {
+  plot_function: "plot",
+  check_equation: "check",
+};
 
 export type ToolLoopStep = {
-  toolCalls: ReadonlyArray<{ toolName: string }>;
+  toolResults: ReadonlyArray<{ toolName: string; output: unknown }>;
 };
+
+function isSuccessfulMathResult(result: { toolName: string; output: unknown }): boolean {
+  const resultKey = MATH_TOOL_RESULT_KEYS[result.toolName];
+  if (!resultKey || typeof result.output !== "object" || result.output === null) {
+    return false;
+  }
+  return Object.hasOwn(result.output, resultKey);
+}
 
 /**
  * Bound a combined material/math tool loop without granting the larger math
- * budget to a reply that never uses a math tool. Material-only work stops at
- * the material limit; once a math tool is used, the combined allowance opens.
+ * budget to a reply that never completes a math tool call. Material-only work
+ * stops at the material limit; once a math result succeeds, the combined
+ * allowance opens. A safe error result does not unlock it.
  */
 export function shouldStopToolLoop(
   steps: readonly ToolLoopStep[],
@@ -39,9 +51,7 @@ export function shouldStopToolLoop(
   if (materialSteps <= 0) return steps.length >= mathSteps;
   if (mathSteps <= 0) return steps.length >= materialSteps;
 
-  const usedMath = steps.some((step) =>
-    step.toolCalls.some((call) => MATH_TOOL_NAMES.has(call.toolName)),
-  );
+  const usedMath = steps.some((step) => step.toolResults.some(isSuccessfulMathResult));
   return steps.length >= (usedMath ? materialSteps + mathSteps - 1 : materialSteps);
 }
 

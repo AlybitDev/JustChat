@@ -49,7 +49,15 @@ describe("getMathToolBudget", () => {
 
 describe("shouldStopToolLoop", () => {
   const step = (...toolNames: string[]) => ({
-    toolCalls: toolNames.map((toolName) => ({ toolName })),
+    toolResults: toolNames.map((toolName) => ({
+      toolName,
+      output:
+        toolName === "plot_function"
+          ? { plot: { kind: "cartesian" } }
+          : toolName === "check_equation"
+            ? { check: { verified: true } }
+            : { ok: true },
+    })),
   });
 
   it("keeps material-only replies at the material step limit", () => {
@@ -83,5 +91,20 @@ describe("shouldStopToolLoop", () => {
 
     expect(shouldStopToolLoop(materialOnly.slice(0, 7), 8, 0)).toBe(false);
     expect(shouldStopToolLoop(materialOnly, 8, 0)).toBe(true);
+  });
+
+  it("does not open the combined limit for an errored math result", () => {
+    const erroredMath = {
+      toolResults: [
+        { toolName: "check_equation", output: { error: "Unknown variable: x." } },
+        { toolName: "plot_function", output: { error: "Invalid expression." } },
+      ],
+    };
+    const materialOnly = [
+      erroredMath,
+      ...Array.from({ length: 7 }, () => step("read_material_page")),
+    ];
+
+    expect(shouldStopToolLoop(materialOnly, 8, 10)).toBe(true);
   });
 });
