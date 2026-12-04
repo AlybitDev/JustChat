@@ -768,10 +768,13 @@ export function ChatView({
       ) {
         // Do not block the composer on this read. A newer send invalidates the
         // result through `sendSequence`; otherwise it reconciles checks, plots,
-        // citations, and the exact persisted text.
+        // citations, and the exact persisted text. A stopped send may not have
+        // a saved assistant row, so reconcile without requiring its ID and let
+        // the pending-message merge keep the local stopped reply visible.
+        const expectSavedReply = !regenerate && !controller.signal.aborted;
         void syncConversationMessages(
           finalConversationId,
-          regenerate ? undefined : finalAssistantId,
+          expectSavedReply ? finalAssistantId : undefined,
           sendSequence,
         );
       }
