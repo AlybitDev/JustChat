@@ -32,7 +32,9 @@ function ConversionCard({ result }: { result: Extract<MathUnitResult, { kind: "c
         {formatMathNumber(result.inputValue)} {result.from} = {result.formatted} {result.to}
       </div>
 
-      {result.scientific && result.scientific !== result.formatted ? (
+      {result.scientific &&
+      result.scientific !== result.formatted &&
+      !result.scientific.endsWith("× 10^0") ? (
         <div className="mt-1 font-mono text-xs opacity-80">
           = {result.scientific} {result.to}
         </div>

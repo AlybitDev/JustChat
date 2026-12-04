@@ -84,6 +84,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Citations   | Tutor citation chips marked verified when the page was retrieved in the conversation, unverified otherwise |
 | Plots       | Deterministic cartesian, parametric, polar, and scatter charts rendered from validated expression specs    |
 | Math checks | Numeric substitution checks evaluated by the app, with visible verified or failed results                  |
+| Units       | Deterministic same-dimension conversion and significant-figure counting/rounding, with stored result cards |
 | Flashcards  | Grounded card generation from one material, page citations, deduplication, daily caps                      |
 | Review      | Reveal/rate cards, per-set due counts, and SM-2-style intervals from a pure scheduler                      |
 | Quizzes     | Grounded multiple-choice quizzes, saved attempts, score history, and per-question explanations             |
