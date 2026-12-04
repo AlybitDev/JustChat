@@ -74,6 +74,17 @@ describe("chunkMaterialPages", () => {
     }
   });
 
+  it("keeps a heading attached to an oversized body", () => {
+    const content = `# Long section\n\n${"a".repeat(MATERIAL_CHUNK_MAX_CHARS + 200)}`;
+    const chunks = chunkMaterialPages([{ pageNumber: 1, content }]);
+
+    expect(chunks).toHaveLength(2);
+    expect(chunks[0]!.content.startsWith("# Long section")).toBe(true);
+    expect(chunks[0]!.content.length).toBeGreaterThan("# Long section".length);
+    expect(chunks.every((chunk) => chunk.content !== "# Long section")).toBe(true);
+    expect(chunks.every((chunk) => chunk.section === "Long section")).toBe(true);
+  });
+
   it("splits an oversized paragraph without breaking a surrogate pair", () => {
     const content = `${"a".repeat(MATERIAL_CHUNK_MAX_CHARS - 1)}😀${"b".repeat(200)}`;
     const chunks = chunkMaterialPages([{ pageNumber: 1, content }]);

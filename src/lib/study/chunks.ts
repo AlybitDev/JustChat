@@ -94,9 +94,10 @@ export function detectSectionHeading(line: string): string | null {
 }
 
 /**
- * Turn one page into blocks at paragraph boundaries, promoting heading lines to
- * their own blocks. A heading updates the section for following blocks until
- * the next heading, including across page boundaries.
+ * Turn one page into blocks at paragraph boundaries. A heading starts the next
+ * block instead of becoming a block by itself, so a heading never loses its
+ * body when the following paragraph has to be split. A heading updates the
+ * section for following blocks until the next heading, including across pages.
  */
 function splitPageIntoBlocks(
   content: string,
@@ -105,6 +106,7 @@ function splitPageIntoBlocks(
   const lines = content.replace(/\r\n?/g, "\n").split("\n");
   const blocks: SectionBlock[] = [];
   let section = initialSection;
+  let pendingHeading: string | null = null;
   let paragraph: string[] = [];
 
   const flushParagraph = () => {
@@ -113,12 +115,19 @@ function splitPageIntoBlocks(
     paragraph = [];
   };
 
+  const flushPendingHeading = () => {
+    if (!pendingHeading) return;
+    blocks.push({ text: pendingHeading, section: section ?? pendingHeading });
+    pendingHeading = null;
+  };
+
   for (const line of lines) {
     const heading = detectSectionHeading(line);
     if (heading) {
       flushParagraph();
+      flushPendingHeading();
       section = heading;
-      blocks.push({ text: line.trim(), section });
+      pendingHeading = line.trim();
       continue;
     }
 
@@ -127,10 +136,15 @@ function splitPageIntoBlocks(
       continue;
     }
 
+    if (pendingHeading) {
+      paragraph.push(pendingHeading);
+      pendingHeading = null;
+    }
     paragraph.push(line);
   }
 
   flushParagraph();
+  flushPendingHeading();
   return { blocks, section };
 }
 
