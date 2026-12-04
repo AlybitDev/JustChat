@@ -45,7 +45,7 @@ describe("createUnitConversion", () => {
     expect(createUnitConversion({ value: 1, from: "kcal", to: "J" }).outputValue).toBe(4184);
     expect(createUnitConversion({ value: 1, from: "atm", to: "Pa" }).outputValue).toBe(101_325);
     expect(createUnitConversion({ value: 1, from: "lbf", to: "N" }).outputValue).toBe(
-      4.448_221_615_26,
+      4.448_221_615_260_5,
     );
     expect(createUnitConversion({ value: 1, from: "hp", to: "W" }).outputValue).toBeCloseTo(
       745.699_871_582_270_2,
@@ -107,6 +107,16 @@ describe("createUnitConversion", () => {
 
     expect(conversion.formatted).toBe("34");
     expect(conversion.scientific).toBe("3.4 × 10^1");
+  });
+
+  it("rounds general precision from the decimal value", () => {
+    const conversion = createUnitConversion({
+      value: 1.234567890125,
+      from: "m",
+      to: "m",
+    });
+
+    expect(conversion.formatted).toBe("1.23456789013");
   });
 
   it("uses exact speed factors at rounding boundaries", () => {

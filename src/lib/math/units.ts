@@ -554,10 +554,19 @@ function roundToSignificantFigures(
   };
 }
 
-function formatGeneral(value: number): string {
-  if (value === 0) return "0";
-  const normalized = Number(value.toPrecision(MAX_SIGNIFICANT_FIGURES));
-  return normalizeZero(normalized).toString();
+function trimFractionZeros(value: string): string {
+  const separator = value.indexOf(" × ");
+  const mantissa = separator === -1 ? value : value.slice(0, separator);
+  const exponent = separator === -1 ? "" : value.slice(separator);
+  const trimmed = mantissa.includes(".")
+    ? mantissa.replace(/0+$/, "").replace(/\.$/, "")
+    : mantissa;
+  return `${trimmed}${exponent}`;
+}
+
+function formatGeneralDecimal(decimal: DecimalValue): string {
+  if (decimal.digits === "0") return "0";
+  return trimFractionZeros(roundToSignificantFigures(decimal, MAX_SIGNIFICANT_FIGURES).rounded);
 }
 
 function resolveUnit(raw: string, label: "from" | "to"): UnitDefinition {
@@ -648,7 +657,6 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
   const significantFigures = input.significantFigures ?? null;
   let formatted: string;
   let scientific: string | null = null;
-  let storedOutputValue = outputValue;
 
   if (significantFigures !== null) {
     if (significantFigures < 1 || significantFigures > MAX_SIGNIFICANT_FIGURES) {
@@ -656,20 +664,13 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
         `Significant figures must be between 1 and ${MAX_SIGNIFICANT_FIGURES}.`,
       );
     }
-    // Round the decimal conversion product. Normalizing to general display
+    // Round the decimal conversion value. Normalizing to general display
     // precision first could round across a significant-figure boundary.
     const rounded = roundToSignificantFigures(decimalValue, significantFigures);
     formatted = rounded.rounded;
     scientific = rounded.scientific;
   } else {
-    // Drop binary floating-point noise from chained factors, for example
-    // 0.001 / 1e-6 becoming 1000.0000000000001.
-    const normalized = Number(outputValue.toPrecision(MAX_SIGNIFICANT_FIGURES));
-    if (!Number.isFinite(normalized)) {
-      throw new UnitMathError("The conversion result is outside the supported range.");
-    }
-    storedOutputValue = normalizeZero(normalized);
-    formatted = formatGeneral(storedOutputValue);
+    formatted = formatGeneralDecimal(decimalValue);
   }
 
   return unitConversionResultSchema.parse({
@@ -679,7 +680,7 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
     from: from.symbol,
     to: to.symbol,
     inputValue: normalizeZero(input.value),
-    outputValue: storedOutputValue,
+    outputValue,
     factor: factor === null ? null : normalizeZero(factor),
     significantFigures,
     formatted,
