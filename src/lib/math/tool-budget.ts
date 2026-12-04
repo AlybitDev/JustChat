@@ -18,6 +18,10 @@ export const MATH_TOOL_HISTORY_FLOOR_TOKENS = 2_048;
  * bound: four plots, a final answer, and one buffer. Numeric-check attempts are
  * separately capped by the tool itself, so the new tool does not raise the
  * provider-step ceiling of an existing plot workflow.
+ *
+ * Do not add an earned-step allowance here: math tools intentionally share the
+ * existing plot/material ceiling, and the per-tool call caps are the only
+ * allowance that a successful check may consume.
  */
 export const BASE_MATH_TOOL_MAX_STEPS = 6;
 
