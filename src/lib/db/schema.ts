@@ -13,6 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import type { EquationCheck } from "@/lib/math/equation-check";
 import type { PlotSpec } from "@/lib/math/plot-spec";
 import { STUDY_MODES } from "@/lib/study/modes";
 import type { MessageCitation } from "@/types/chat";
@@ -400,6 +401,10 @@ export const messages = pgTable(
       .default(sql`'[]'::jsonb`),
     plots: jsonb("plots")
       .$type<PlotSpec[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    mathChecks: jsonb("math_checks")
+      .$type<EquationCheck[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
     text: text("text").notNull().default(""),

@@ -12,6 +12,7 @@ import {
   type Message,
   type ThinkingMode,
 } from "@/lib/db/schema";
+import { messageEquationChecksSchema, type EquationCheck } from "@/lib/math/equation-check";
 import { messagePlotsSchema, type PlotSpec } from "@/lib/math/plot-spec";
 import type { StudyMode } from "@/lib/study/modes";
 import { messageCitationsSchema, messagePartsSchema } from "@/lib/validators";
@@ -137,6 +138,7 @@ export function toChatMessage({
     text: message.text,
     citations: message.citations,
     plots: message.plots,
+    mathChecks: message.mathChecks,
     modelLabel: message.modelLabel,
     thinkingMode: message.thinkingMode,
     status: message.status,
@@ -200,6 +202,7 @@ export async function addMessage(input: {
   text: string;
   citations?: MessageCitation[];
   plots?: PlotSpec[];
+  mathChecks?: EquationCheck[];
   modelId: string | null;
   modelLabel: string | null;
   thinkingMode: ThinkingMode;
@@ -211,6 +214,7 @@ export async function addMessage(input: {
   const parts = messagePartsSchema.parse(input.parts);
   const citations = messageCitationsSchema.parse(input.citations ?? []);
   const plots = messagePlotsSchema.parse(input.plots ?? []);
+  const mathChecks = messageEquationChecksSchema.parse(input.mathChecks ?? []);
   const [message] = await db
     .insert(messages)
     .values({
@@ -220,6 +224,7 @@ export async function addMessage(input: {
       parts,
       citations,
       plots,
+      mathChecks,
       text: input.text,
       modelId: input.modelId,
       modelLabel: input.modelLabel,

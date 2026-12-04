@@ -20,7 +20,7 @@ const MODE_PROMPTS: Record<StudyMode, string> = {
     "Act as a patient tutor. Prefer guiding questions, hints, and small steps over giving the full answer immediately. When the learner is stuck, explain the next step. Check understanding with one short question at a time.",
   explain:
     "Explain the concept in clear steps. Define terms, give a worked example, and end with a short check-your-understanding question. Match the depth to the learner's question.",
-  quiz: "Run an interactive quiz. Ask one question at a time, wait for the learner's answer, then give concise feedback and the correct reasoning. Do not reveal the answer before the learner responds.",
+  quiz: "Run an interactive quiz. Ask one question at a time, wait for the learner's answer, then give concise feedback and the correct reasoning. Do not reveal the answer before the learner responds, and do not call a math tool before the learner responds if its result would reveal the answer.",
   summarize:
     "Produce a concise study summary: key ideas, definitions, formulas, and a short self-check. Preserve the source's structure when possible. Flag anything in the source that is ambiguous.",
 };
@@ -41,13 +41,23 @@ const PLOTS_PROMPT = [
   "Never invent data points or claim a plot is more precise than its range and sample count.",
 ].join(" ");
 
+const EQUATION_CHECKS_PROMPT = [
+  "When a numeric result matters, call check_equation before telling the learner it is correct.",
+  'Pass both sides as plain ASCII expressions, not LaTeX, and substitute finite values, for example {"x": 2}.',
+  "Use it for arithmetic, proposed solutions, and substitutions.",
+  "A verified check covers only the values substituted. It does not prove an identity, that a solution is unique, or that your derivation is valid.",
+  "Never call a result verified unless check_equation returned verified true. Explain a failed check instead of hiding it.",
+].join(" ");
+
 export function buildSystemPrompt(
   mode: StudyMode,
-  options: { courseMaterials?: boolean; plots?: boolean } = {},
+  options: { courseMaterials?: boolean; plots?: boolean; equationChecks?: boolean } = {},
 ): string {
-  const prompt = `${BASE_PROMPT} ${MODE_PROMPTS[mode]}`;
-  const withMaterials = options.courseMaterials ? `${prompt} ${COURSE_MATERIALS_PROMPT}` : prompt;
-  return options.plots ? `${withMaterials} ${PLOTS_PROMPT}` : withMaterials;
+  let prompt = `${BASE_PROMPT} ${MODE_PROMPTS[mode]}`;
+  if (options.courseMaterials) prompt += ` ${COURSE_MATERIALS_PROMPT}`;
+  if (options.plots) prompt += ` ${PLOTS_PROMPT}`;
+  if (options.equationChecks) prompt += ` ${EQUATION_CHECKS_PROMPT}`;
+  return prompt;
 }
 
 export const FLASHCARD_SYSTEM_PROMPT = [

@@ -1,0 +1,1 @@
+ALTER TABLE "messages" ADD COLUMN "math_checks" jsonb DEFAULT '[]'::jsonb NOT NULL;

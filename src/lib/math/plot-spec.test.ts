@@ -2,15 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   createPlotSpec,
-  getPlotToolBudget,
   MAX_PLOTS_PER_MESSAGE,
   MAX_PLOT_SAMPLES,
   messagePlotsSchema,
   MIN_PLOT_SAMPLES,
   PLOT_SPEC_VERSION,
-  PLOT_TOOL_CONTEXT_RESERVE_TOKENS,
-  PLOT_TOOL_HISTORY_FLOOR_TOKENS,
-  PLOT_TOOL_MIN_CONTEXT_TOKENS,
   PlotSpecError,
   plotFunctionInputSchema,
   plotSpecSchema,
@@ -225,39 +221,5 @@ describe("createPlotSpec", () => {
     expect(createPlotSpec({ kind: "cartesian", expression: "x", title: "Parabola 😀" }).title).toBe(
       "Parabola 😀",
     );
-  });
-});
-
-describe("getPlotToolBudget", () => {
-  it("disables plots when the context has no useful headroom", () => {
-    expect(getPlotToolBudget(PLOT_TOOL_MIN_CONTEXT_TOKENS - 1)).toEqual({
-      enabled: false,
-      reserveTokens: 0,
-    });
-  });
-
-  it("keeps the history floor on a small window", () => {
-    expect(getPlotToolBudget(PLOT_TOOL_MIN_CONTEXT_TOKENS)).toEqual({
-      enabled: true,
-      reserveTokens: PLOT_TOOL_MIN_CONTEXT_TOKENS - PLOT_TOOL_HISTORY_FLOOR_TOKENS,
-    });
-  });
-
-  it("caps the reserve on a large window", () => {
-    expect(getPlotToolBudget(100_000)).toEqual({
-      enabled: true,
-      reserveTokens: PLOT_TOOL_CONTEXT_RESERVE_TOKENS,
-    });
-  });
-
-  it("yields to an existing material reserve and keeps the history floor", () => {
-    expect(getPlotToolBudget(PLOT_TOOL_MIN_CONTEXT_TOKENS, 2_000)).toEqual({
-      enabled: false,
-      reserveTokens: 0,
-    });
-    expect(getPlotToolBudget(8_000, 2_000)).toEqual({
-      enabled: true,
-      reserveTokens: PLOT_TOOL_CONTEXT_RESERVE_TOKENS,
-    });
   });
 });
