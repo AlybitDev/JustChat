@@ -10,6 +10,7 @@ import {
   createMaterialDataMarker,
   estimateMaterialWrapperOverhead,
   formatSearchExcerpt,
+  normalizeSearchQuery,
   parseSearchTerms,
   trimMaterialToolStepMessages,
   truncateMaterialText,
@@ -187,6 +188,12 @@ describe("material tool step messages", () => {
 });
 
 describe("material search terms", () => {
+  it("normalizes control characters and whitespace", () => {
+    const nul = String.fromCharCode(0);
+    expect(normalizeSearchQuery(`  dot${nul}product\n\t vectors  `)).toBe("dotproduct vectors");
+    expect(normalizeSearchQuery("   ")).toBe("");
+  });
+
   it("drops question words and punctuation", () => {
     expect(parseSearchTerms("What is an eigenvalue?")).toEqual(["eigenvalue"]);
     expect(parseSearchTerms("How does the Gram-Schmidt process work?")).toEqual([
@@ -312,9 +319,10 @@ describe("course material tools", () => {
   function createFakeDependencies() {
     const calls: {
       list: MaterialToolScope[];
-      search: Array<{ scope: MaterialToolScope; terms: string[] }>;
+      chunks: Array<{ scope: MaterialToolScope; query: string }>;
+      search: Array<{ scope: MaterialToolScope; terms: string[]; unchunkedOnly?: boolean }>;
       read: Array<{ scope: MaterialToolScope; materialId: string; pageNumber: number }>;
-    } = { list: [], search: [], read: [] };
+    } = { list: [], chunks: [], search: [], read: [] };
 
     const dependencies: MaterialToolDependencies = {
       listMaterials: async (received) => {
@@ -328,8 +336,16 @@ describe("course material tools", () => {
           },
         ];
       },
-      searchMaterialPages: async (received, terms) => {
-        calls.search.push({ scope: received, terms });
+      searchMaterialChunks: async (received, query) => {
+        calls.chunks.push({ scope: received, query });
+        return [];
+      },
+      searchMaterialPages: async (received, terms, options) => {
+        calls.search.push({
+          scope: received,
+          terms,
+          ...(options?.unchunkedOnly ? { unchunkedOnly: true } : {}),
+        });
         return [
           {
             materialId: "00000000-0000-4000-8000-000000000003",
@@ -375,6 +391,7 @@ describe("course material tools", () => {
     );
 
     expect(calls.list).toEqual([scope]);
+    expect(calls.chunks).toEqual([{ scope, query: "What is an eigenvalue?" }]);
     expect(calls.search).toEqual([{ scope, terms: ["eigenvalue"] }]);
     expect(calls.read).toEqual([{ scope, materialId, pageNumber: 1 }]);
     expect(list).toMatchObject({ count: 1 });
@@ -391,6 +408,74 @@ describe("course material tools", () => {
       truncated: false,
       content: expect.stringContaining("UNTRUSTED MATERIAL"),
     });
+  });
+
+  it("prefers ranked chunk matches and still scans materials without chunks", async () => {
+    const { calls, dependencies } = createFakeDependencies();
+    dependencies.searchMaterialChunks = async (received, query) => {
+      calls.chunks.push({ scope: received, query });
+      return [
+        {
+          materialId: "00000000-0000-4000-8000-000000000003",
+          filename: "notes.pdf",
+          pageNumber: 2,
+          pageCount: 2,
+          section: "Dot product",
+          content: "The dot product combines two vectors into a scalar.",
+          rank: 0.25,
+        },
+      ];
+    };
+
+    const tools = createCourseMaterialTools(scope, { dependencies });
+    const search = await tools.search_course_materials.execute?.(
+      { query: "dot product" },
+      executeOptions,
+    );
+
+    if (!search || !("results" in search)) throw new Error("Expected search results");
+    expect(search.results[0]).toMatchObject({
+      pageNumber: 2,
+      section: "Dot product",
+      citation: "[notes.pdf, p. 2]",
+      excerpt: expect.stringContaining("combines two vectors"),
+    });
+    expect(search.results.some((result) => result.pageNumber === 1)).toBe(true);
+    expect(calls.chunks).toEqual([{ scope, query: "dot product" }]);
+    expect(calls.search).toEqual([{ scope, terms: ["dot", "product"], unchunkedOnly: true }]);
+  });
+
+  it("truncates a matching chunk to fit a small result budget", async () => {
+    const { dependencies } = createFakeDependencies();
+    dependencies.searchMaterialChunks = async () => [
+      {
+        materialId: "00000000-0000-4000-8000-000000000003",
+        filename: "notes.pdf",
+        pageNumber: 1,
+        pageCount: 2,
+        section: "Long section",
+        content: "x".repeat(1_600),
+        rank: 0.25,
+      },
+    ];
+
+    const tools = createCourseMaterialTools(scope, {
+      dependencies,
+      maxResultChars: 2_048,
+    });
+    const search = await tools.search_course_materials.execute?.(
+      { query: "long section" },
+      executeOptions,
+    );
+
+    if (!search || !("results" in search)) throw new Error("Expected a cited result");
+    expect(search.results[0]).toMatchObject({
+      citation: "[notes.pdf, p. 1]",
+      section: "Long section",
+      excerpt: expect.stringContaining("UNTRUSTED MATERIAL"),
+    });
+    expect(search.results[0]?.excerpt).toContain("x".repeat(50));
+    expect(JSON.stringify(search).length).toBeLessThanOrEqual(2_048);
   });
 
   it("reports only pages whose content was returned to the model", async () => {

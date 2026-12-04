@@ -58,7 +58,7 @@ Shipped so far:
 - One-level course folders and chat folders. Course folders contain only courses; chat folders contain only chats.
 - KaTeX rendering for inline and display math, including normalized one-line display equations.
 - Private PDF/text course materials with page-aware extraction and scanned-PDF rejection.
-- Page-aware material chunks with heading-derived section labels and a Postgres full-text index, built on upload and lazily backfilled for older materials. Materials over the chunk cap keep the page-search fallback and are not retried. Retrieval wiring is in progress.
+- Page-aware material chunks with heading-derived section labels and a Postgres full-text index, built on upload and lazily backfilled for older materials. Materials over the chunk cap keep the page-search fallback and are not retried. Tutor search ranks the best chunk per page. The page scan covers unchunked and over-cap material, and all material only when no chunk matches. Chunked non-English material can therefore be missed when another material's chunk matches. Course-wide generation is still planned.
 - Course-scoped tools to list, search, and read extracted material pages, with page citations and prompt-injection defenses.
 - Grounded flashcard generation validated with Zod, deduplicated, capped per set and per day, and persisted with page citations.
 - Flashcard review with reveal, again/hard/good/easy ratings, per-card due dates from a pure scheduler, and a per-set due count.
