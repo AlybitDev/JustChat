@@ -67,23 +67,54 @@ describe("shouldStopToolLoop", () => {
     expect(shouldStopToolLoop(materialOnly, 8, 10)).toBe(true);
   });
 
-  it("opens the combined limit only after a math tool is used", () => {
-    const mixed = [
-      step("plot_function"),
+  it("keeps plot-only replies at the pre-existing math step limit", () => {
+    const plotOnly = Array.from({ length: 6 }, () => step("plot_function"));
+
+    expect(shouldStopToolLoop(plotOnly.slice(0, 5), 0, 10)).toBe(false);
+    expect(shouldStopToolLoop(plotOnly, 0, 10)).toBe(true);
+    expect(
+      shouldStopToolLoop(
+        [step("plot_function"), ...Array.from({ length: 7 }, () => step("read_material_page"))],
+        8,
+        10,
+      ),
+    ).toBe(true);
+  });
+
+  it("earns extra steps only from successful numeric checks", () => {
+    const oneCheck = [
+      step("check_equation"),
       ...Array.from({ length: 7 }, () => step("read_material_page")),
     ];
-    const fullCombined = [...mixed, ...Array.from({ length: 9 }, () => step("read_material_page"))];
+    const oneCheckPlusOne = [...oneCheck, step("read_material_page")];
+    const oneCheckPlusTwo = [...oneCheck, step("read_material_page"), step("read_material_page")];
 
-    expect(shouldStopToolLoop(mixed, 8, 10)).toBe(false);
-    expect(shouldStopToolLoop(fullCombined.slice(0, 16), 8, 10)).toBe(false);
-    expect(shouldStopToolLoop(fullCombined.slice(0, 17), 8, 10)).toBe(true);
+    expect(shouldStopToolLoop(oneCheck, 8, 10)).toBe(false);
+    expect(shouldStopToolLoop(oneCheckPlusOne, 8, 10)).toBe(false);
+    expect(shouldStopToolLoop(oneCheckPlusTwo, 8, 10)).toBe(true);
+  });
+
+  it("caps earned steps at the combined material and math budget", () => {
+    const fourChecks = [
+      step("check_equation", "check_equation", "check_equation", "check_equation"),
+      ...Array.from({ length: 15 }, () => step("read_material_page")),
+    ];
+
+    expect(shouldStopToolLoop(fourChecks.slice(0, 15), 8, 10)).toBe(false);
+    expect(shouldStopToolLoop(fourChecks.slice(0, 16), 8, 10)).toBe(true);
   });
 
   it("uses only the math limit when material tools are unavailable", () => {
-    const mathOnly = Array.from({ length: 10 }, () => step("check_equation"));
+    const oneCheck = [
+      step("check_equation"),
+      ...Array.from({ length: 7 }, () => step("plot_function")),
+    ];
+    const fourChecks = Array.from({ length: 10 }, () => step("check_equation"));
 
-    expect(shouldStopToolLoop(mathOnly.slice(0, 9), 0, 10)).toBe(false);
-    expect(shouldStopToolLoop(mathOnly, 0, 10)).toBe(true);
+    expect(shouldStopToolLoop(oneCheck.slice(0, 7), 0, 10)).toBe(false);
+    expect(shouldStopToolLoop(oneCheck.slice(0, 8), 0, 10)).toBe(true);
+    expect(shouldStopToolLoop(fourChecks.slice(0, 9), 0, 10)).toBe(false);
+    expect(shouldStopToolLoop(fourChecks, 0, 10)).toBe(true);
   });
 
   it("uses only the material limit when math tools are unavailable", () => {
@@ -93,7 +124,7 @@ describe("shouldStopToolLoop", () => {
     expect(shouldStopToolLoop(materialOnly, 8, 0)).toBe(true);
   });
 
-  it("does not open the combined limit for an errored math result", () => {
+  it("does not earn steps from errored math results", () => {
     const erroredMath = {
       toolResults: [
         { toolName: "check_equation", output: { error: "Unknown variable: x." } },
@@ -104,7 +135,9 @@ describe("shouldStopToolLoop", () => {
       erroredMath,
       ...Array.from({ length: 7 }, () => step("read_material_page")),
     ];
+    const mathOnly = Array.from({ length: 6 }, () => erroredMath);
 
     expect(shouldStopToolLoop(materialOnly, 8, 10)).toBe(true);
+    expect(shouldStopToolLoop(mathOnly, 0, 10)).toBe(true);
   });
 });

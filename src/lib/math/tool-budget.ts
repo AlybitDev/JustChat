@@ -14,33 +14,47 @@ export const MATH_TOOL_MIN_CONTEXT_TOKENS = 4_000;
 export const MATH_TOOL_HISTORY_FLOOR_TOKENS = 2_048;
 
 /**
- * Model steps allowed when both math tools are available: four plots, four
- * numeric checks, a final answer, and one step of headroom.
+ * Maximum steps for a math-only plot/check loop: four plots, four numeric
+ * checks, a final answer, and one step of headroom. A math-only loop starts at
+ * the pre-existing plot budget and earns the difference from successful checks.
  */
 export const MAX_MATH_TOOL_STEPS = 10;
 
-const MATH_TOOL_RESULT_KEYS: Readonly<Record<string, string>> = {
-  plot_function: "plot",
-  check_equation: "check",
-};
+/** Pre-existing plot-only step budget: four plots, a final answer, and one buffer. */
+export const BASE_MATH_TOOL_MAX_STEPS = 6;
+
+/** Maximum steps for a material + plot + check loop. */
+export const MAX_COMBINED_TOOL_STEPS = 17;
+
+/**
+ * A successful check can support a follow-up plot or another check. Plots
+ * alone never raise the base budget because they had their own budget before
+ * numeric checks existed.
+ */
+export const EXTRA_STEPS_PER_SUCCESSFUL_CHECK = 2;
 
 export type ToolLoopStep = {
   toolResults: ReadonlyArray<{ toolName: string; output: unknown }>;
 };
 
-function isSuccessfulMathResult(result: { toolName: string; output: unknown }): boolean {
-  const resultKey = MATH_TOOL_RESULT_KEYS[result.toolName];
-  if (!resultKey || typeof result.output !== "object" || result.output === null) {
-    return false;
-  }
-  return Object.hasOwn(result.output, resultKey);
+function isSuccessfulCheckResult(result: { toolName: string; output: unknown }): boolean {
+  if (result.toolName !== "check_equation") return false;
+  if (typeof result.output !== "object" || result.output === null) return false;
+  return Object.hasOwn(result.output, "check");
+}
+
+function countSuccessfulChecks(steps: readonly ToolLoopStep[]): number {
+  return steps.reduce(
+    (count, step) => count + step.toolResults.filter(isSuccessfulCheckResult).length,
+    0,
+  );
 }
 
 /**
- * Bound a combined material/math tool loop without granting the larger math
- * budget to a reply that never completes a math tool call. Material-only work
- * stops at the material limit; once a math result succeeds, the combined
- * allowance opens. A safe error result does not unlock it.
+ * Bound a combined tool loop without granting a large provider allowance up
+ * front. Material-only and plot-only replies keep their previous ceilings.
+ * Each successful numeric check earns a follow-up step, capped by the relevant
+ * tool-family budget. A safe error result never unlocks more.
  */
 export function shouldStopToolLoop(
   steps: readonly ToolLoopStep[],
@@ -48,11 +62,20 @@ export function shouldStopToolLoop(
   mathSteps: number,
 ): boolean {
   if (materialSteps <= 0 && mathSteps <= 0) return true;
-  if (materialSteps <= 0) return steps.length >= mathSteps;
+
+  const successfulChecks = countSuccessfulChecks(steps);
+  const earnedExtra = successfulChecks * EXTRA_STEPS_PER_SUCCESSFUL_CHECK;
+
+  if (materialSteps <= 0) {
+    const baseSteps = Math.min(BASE_MATH_TOOL_MAX_STEPS, mathSteps);
+    const maxExtraSteps = Math.max(0, mathSteps - baseSteps);
+    return steps.length >= baseSteps + Math.min(earnedExtra, maxExtraSteps);
+  }
+
   if (mathSteps <= 0) return steps.length >= materialSteps;
 
-  const usedMath = steps.some((step) => step.toolResults.some(isSuccessfulMathResult));
-  return steps.length >= (usedMath ? materialSteps + mathSteps - 1 : materialSteps);
+  const maxExtraSteps = Math.max(0, MAX_COMBINED_TOOL_STEPS - materialSteps);
+  return steps.length >= materialSteps + Math.min(earnedExtra, maxExtraSteps);
 }
 
 /**
