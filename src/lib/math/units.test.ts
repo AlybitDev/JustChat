@@ -97,6 +97,18 @@ describe("createUnitConversion", () => {
     expect(conversion.scientific).toBe("1.01 × 10^0");
   });
 
+  it("composes Fahrenheit conversions without truncating the intermediate", () => {
+    const conversion = createUnitConversion({
+      value: 33.5,
+      from: "fahrenheit",
+      to: "°F",
+      significantFigures: 2,
+    });
+
+    expect(conversion.formatted).toBe("34");
+    expect(conversion.scientific).toBe("3.4 × 10^1");
+  });
+
   it("uses exact speed factors at rounding boundaries", () => {
     const conversion = createUnitConversion({
       value: 1.25,

@@ -39,8 +39,10 @@ type LinearUnitDefinition = {
 type TemperatureUnitDefinition = {
   symbol: string;
   dimension: "temperature";
-  toKelvin: (value: DecimalValue) => DecimalValue;
-  fromKelvin: (value: DecimalValue) => DecimalValue;
+  /** Kelvin = (numerator * value + offset) / denominator. */
+  numerator: bigint;
+  offset: bigint;
+  denominator: bigint;
   aliases: readonly string[];
 };
 
@@ -57,11 +59,12 @@ function linear(
 
 function temperature(
   symbol: string,
-  toKelvin: (value: DecimalValue) => DecimalValue,
-  fromKelvin: (value: DecimalValue) => DecimalValue,
+  numerator: bigint,
+  offset: bigint,
+  denominator: bigint,
   aliases: readonly string[] = [],
 ): TemperatureUnitDefinition {
-  return { symbol, dimension: "temperature", toKelvin, fromKelvin, aliases };
+  return { symbol, dimension: "temperature", numerator, offset, denominator, aliases };
 }
 
 const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
@@ -102,39 +105,22 @@ const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
   linear("h", "time", 3_600, ["hr", "hour", "hours"]),
   linear("day", "time", 86_400, ["d", "days"]),
 
-  // Temperature
-  temperature(
-    "K",
-    (value) => value,
-    (value) => value,
-    ["kelvin", "kelvins", "k"],
-  ),
-  temperature(
-    "°C",
-    (value) => addDecimals(value, parseDecimal("273.15")),
-    (value) => addDecimals(value, parseDecimal("-273.15")),
-    ["celsius", "degree celsius", "degrees celsius", "degc", "c"],
-  ),
-  temperature(
-    "°F",
-    (value) =>
-      addDecimals(
-        divideDecimals(
-          multiplyDecimals(addDecimals(value, parseDecimal("-32")), parseDecimal("5")),
-          parseDecimal("9"),
-        ),
-        parseDecimal("273.15"),
-      ),
-    (value) =>
-      addDecimals(
-        multiplyDecimals(
-          divideDecimals(addDecimals(value, parseDecimal("-273.15")), parseDecimal("5")),
-          parseDecimal("9"),
-        ),
-        parseDecimal("32"),
-      ),
-    ["fahrenheit", "degree fahrenheit", "degrees fahrenheit", "degf", "f"],
-  ),
+  // Temperature. Kelvin is (numerator * value + offset) / denominator.
+  temperature("K", 1n, 0n, 1n, ["kelvin", "kelvins", "k"]),
+  temperature("°C", 100n, 27_315n, 100n, [
+    "celsius",
+    "degree celsius",
+    "degrees celsius",
+    "degc",
+    "c",
+  ]),
+  temperature("°F", 500n, 229_835n, 900n, [
+    "fahrenheit",
+    "degree fahrenheit",
+    "degrees fahrenheit",
+    "degf",
+    "f",
+  ]),
 
   // Area
   linear("m²", "area", 1, [
@@ -412,26 +398,53 @@ function multiplyDecimals(left: DecimalValue, right: DecimalValue): DecimalValue
   };
 }
 
-function addDecimals(left: DecimalValue, right: DecimalValue): DecimalValue {
-  const leftExponent = left.decimalPosition - left.digits.length;
-  const rightExponent = right.decimalPosition - right.digits.length;
-  const exponent = Math.min(leftExponent, rightExponent);
-  const leftInteger =
-    BigInt(left.digits) * 10n ** BigInt(leftExponent - exponent) * BigInt(left.sign);
-  const rightInteger =
-    BigInt(right.digits) * 10n ** BigInt(rightExponent - exponent) * BigInt(right.sign);
-  const sum = leftInteger + rightInteger;
+function decimalToFraction(decimal: DecimalValue): {
+  numerator: bigint;
+  denominator: bigint;
+} {
+  const sign = BigInt(decimal.sign);
+  const digits = BigInt(decimal.digits);
+  const shift = decimal.decimalPosition - decimal.digits.length;
 
-  if (sum === 0n) {
-    return { sign: 1, digits: "0", decimalPosition: 1 };
+  if (shift >= 0) {
+    return {
+      numerator: sign * digits * 10n ** BigInt(shift),
+      denominator: 1n,
+    };
   }
 
-  const digits = (sum < 0n ? -sum : sum).toString();
   return {
-    sign: sum < 0n ? -1 : 1,
-    digits,
-    decimalPosition: digits.length + exponent,
+    numerator: sign * digits,
+    denominator: 10n ** BigInt(-shift),
   };
+}
+
+function integerDecimal(value: bigint): DecimalValue {
+  const sign = value < 0n ? -1 : 1;
+  const digits = (value < 0n ? -value : value).toString();
+  return { sign, digits, decimalPosition: digits.length };
+}
+
+function convertTemperature(
+  from: TemperatureUnitDefinition,
+  to: TemperatureUnitDefinition,
+  value: DecimalValue,
+): DecimalValue {
+  const input = decimalToFraction(value);
+  const kelvinNumerator = from.numerator * input.numerator + from.offset * input.denominator;
+  const kelvinDenominator = from.denominator * input.denominator;
+
+  if (kelvinNumerator < 0n) {
+    throw new UnitMathError("The temperature is below absolute zero.");
+  }
+
+  const numerator = to.denominator * kelvinNumerator - to.offset * kelvinDenominator;
+  const denominator = kelvinDenominator * to.numerator;
+  if (denominator < 0n) {
+    return divideDecimals(integerDecimal(-numerator), integerDecimal(-denominator));
+  }
+
+  return divideDecimals(integerDecimal(numerator), integerDecimal(denominator));
 }
 
 function scaledQuotient(numerator: bigint, denominator: bigint, scale: number): bigint {
@@ -594,11 +607,7 @@ export function createUnitConversion(input: UnitConversionInput): UnitConversion
       throw new UnitMathError("Units must measure the same dimension.");
     }
 
-    const kelvin = from.toKelvin(parseDecimal(String(input.value)));
-    if (kelvin.sign === -1 && kelvin.digits !== "0") {
-      throw new UnitMathError("The temperature is below absolute zero.");
-    }
-    convertedDecimal = to.fromKelvin(kelvin);
+    convertedDecimal = convertTemperature(from, to, parseDecimal(String(input.value)));
     converted = decimalToNumber(convertedDecimal);
     factor = null;
   } else {
