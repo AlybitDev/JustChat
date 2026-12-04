@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { streamText, type LanguageModelUsage } from "ai";
+import { stepCountIs, streamText, type LanguageModelUsage } from "ai";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { buildChatContext } from "@/lib/ai/context";
@@ -32,7 +32,7 @@ import { MAX_EQUATION_CHECKS_PER_MESSAGE, type EquationCheck } from "@/lib/math/
 import { createEquationCheckTools } from "@/lib/math/equation-check-tools";
 import { MAX_PLOTS_PER_MESSAGE, type PlotSpec } from "@/lib/math/plot-spec";
 import { createPlotTools } from "@/lib/math/plot-tools";
-import { getMathToolBudget, MAX_MATH_TOOL_STEPS, shouldStopToolLoop } from "@/lib/math/tool-budget";
+import { BASE_MATH_TOOL_MAX_STEPS, getMathToolBudget } from "@/lib/math/tool-budget";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
 import {
@@ -389,8 +389,9 @@ export async function POST(request: Request) {
       ...(equationCheckTools ?? {}),
     };
     const hasTools = Object.keys(tools).length > 0;
-    const materialSteps = materialTools ? MATERIAL_TOOL_MAX_STEPS : 0;
-    const mathSteps = mathToolsEnabled ? MAX_MATH_TOOL_STEPS : 0;
+    // Math tools share the existing material or plot step ceiling. Their own
+    // call caps bound how much work a single answer can request.
+    const toolMaxSteps = materialTools ? MATERIAL_TOOL_MAX_STEPS : BASE_MATH_TOOL_MAX_STEPS;
     const result = streamText({
       model: resolved.languageModel,
       system: buildSystemPrompt(mode, {
@@ -405,7 +406,7 @@ export async function POST(request: Request) {
       ...(hasTools
         ? {
             tools,
-            stopWhen: ({ steps }) => shouldStopToolLoop(steps, materialSteps, mathSteps),
+            stopWhen: stepCountIs(toolMaxSteps),
             prepareStep: ({ messages }) => ({
               messages: trimToolStepMessages(
                 messages,
