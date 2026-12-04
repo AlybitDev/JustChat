@@ -199,7 +199,9 @@ export function createEquationCheck(input: EquationCheckInput): EquationCheck {
   );
 
   const rawDifference = leftValue - rightValue;
-  const scale = Math.max(1, Math.abs(leftValue), Math.abs(rightValue));
+  // True relative tolerance: a zero target accepts only an exact zero result,
+  // and small values are not compared with an implicit absolute allowance.
+  const scale = Math.max(Math.abs(leftValue), Math.abs(rightValue));
   const verified =
     Number.isFinite(rawDifference) && Math.abs(rawDifference) <= EQUATION_CHECK_TOLERANCE * scale;
   // Finite inputs can still overflow when subtracted, for example 1e308 and

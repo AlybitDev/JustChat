@@ -611,7 +611,9 @@ export function ChatView({
       const serverAssistantId = response.headers.get("X-Assistant-Message-Id");
       const headerModelId = response.headers.get("X-Model-Id");
       const headerModelLabel = decodeHeader(response.headers.get("X-Model-Label"));
-      responseMathToolsEnabled = response.headers.get("X-Math-Tools") === "true";
+      responseMathToolsEnabled =
+        response.headers.get("X-Math-Tools") === "true" ||
+        response.headers.get("X-Plot-Tools") === "true";
       if (headerModelId) setAssignedModelId(headerModelId);
       if (serverConversationId) {
         finalConversationId = serverConversationId;

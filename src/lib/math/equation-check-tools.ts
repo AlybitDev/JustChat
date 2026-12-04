@@ -29,22 +29,26 @@ export type EquationCheckToolOptions = {
  * become safe tool results so a bad expression cannot break the stream.
  */
 export function createEquationCheckTools(options: EquationCheckToolOptions = {}) {
-  let created = 0;
+  let attempted = 0;
 
   return {
     check_equation: tool({
       description: EQUATION_CHECK_TOOL_DESCRIPTION,
       inputSchema: equationCheckInputSchema,
       execute: async (input) => {
-        if (created >= MAX_EQUATION_CHECKS_PER_MESSAGE) {
+        if (attempted >= MAX_EQUATION_CHECKS_PER_MESSAGE) {
           return {
-            error: `At most ${MAX_EQUATION_CHECKS_PER_MESSAGE} numeric checks can be added to one answer.`,
+            error: `At most ${MAX_EQUATION_CHECKS_PER_MESSAGE} numeric checks can be attempted in one answer.`,
           };
         }
 
+        // Count every attempt, including invalid expressions. Otherwise a model
+        // could keep retrying bad calls and still spend the full successful
+        // check allowance afterwards.
+        attempted += 1;
+
         try {
           const check = createEquationCheck(input);
-          created += 1;
           options.onCheckCreated?.(check);
           return { check };
         } catch (error) {

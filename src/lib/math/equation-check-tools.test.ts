@@ -85,4 +85,23 @@ describe("createEquationCheckTools", () => {
     });
     expect(created).toHaveLength(4);
   });
+
+  it("counts invalid attempts toward the per-answer cap", async () => {
+    const created: EquationCheck[] = [];
+    const tools = createEquationCheckTools({ onCheckCreated: (check) => created.push(check) });
+    const invalid = { left: "x = 1", right: "1", variables: { x: 1 } };
+    const valid = { left: "2 + 2", right: "4", variables: {} };
+
+    const invalidResults = [];
+    for (let index = 0; index < 4; index += 1) {
+      invalidResults.push(await tools.check_equation.execute?.(invalid, executeOptions));
+    }
+    const fifth = await tools.check_equation.execute?.(valid, executeOptions);
+
+    expect(invalidResults.every((result) => result && "error" in result)).toBe(true);
+    expect(fifth).toMatchObject({
+      error: expect.stringContaining("At most 4 numeric checks"),
+    });
+    expect(created).toHaveLength(0);
+  });
 });

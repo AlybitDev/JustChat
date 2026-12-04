@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { stepCountIs, streamText, type LanguageModelUsage } from "ai";
+import { streamText, type LanguageModelUsage } from "ai";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { buildChatContext } from "@/lib/ai/context";
@@ -32,7 +32,7 @@ import { MAX_EQUATION_CHECKS_PER_MESSAGE, type EquationCheck } from "@/lib/math/
 import { createEquationCheckTools } from "@/lib/math/equation-check-tools";
 import { MAX_PLOTS_PER_MESSAGE, type PlotSpec } from "@/lib/math/plot-spec";
 import { createPlotTools } from "@/lib/math/plot-tools";
-import { getMathToolBudget, MAX_MATH_TOOL_STEPS } from "@/lib/math/tool-budget";
+import { getMathToolBudget, MAX_MATH_TOOL_STEPS, shouldStopToolLoop } from "@/lib/math/tool-budget";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
 import {
@@ -391,9 +391,6 @@ export async function POST(request: Request) {
     const hasTools = Object.keys(tools).length > 0;
     const materialSteps = materialTools ? MATERIAL_TOOL_MAX_STEPS : 0;
     const mathSteps = mathToolsEnabled ? MAX_MATH_TOOL_STEPS : 0;
-    // Both bounds include one final-answer step, so subtract the overlap when
-    // material and math tools are available in the same answer.
-    const toolMaxSteps = materialSteps + mathSteps - (materialSteps > 0 && mathSteps > 0 ? 1 : 0);
     const result = streamText({
       model: resolved.languageModel,
       system: buildSystemPrompt(mode, {
@@ -408,7 +405,7 @@ export async function POST(request: Request) {
       ...(hasTools
         ? {
             tools,
-            stopWhen: stepCountIs(toolMaxSteps),
+            stopWhen: ({ steps }) => shouldStopToolLoop(steps, materialSteps, mathSteps),
             prepareStep: ({ messages }) => ({
               messages: trimToolStepMessages(
                 messages,
@@ -579,6 +576,9 @@ export async function POST(request: Request) {
         "X-Model-Id": resolved.model.id,
         "X-Model-Label": encodeURIComponent(resolved.model.displayName),
         "X-Math-Tools": mathToolsEnabled ? "true" : "false",
+        // Keep the old header during upgrades so already-open tabs still
+        // refresh persisted plots after the server deploys.
+        "X-Plot-Tools": mathToolsEnabled ? "true" : "false",
         "X-Context-Limit": String(context.contextLimit),
         "X-Context-Tokens": String(context.estimatedTokens),
         "X-Context-Trimmed": context.trimmed ? "true" : "false",

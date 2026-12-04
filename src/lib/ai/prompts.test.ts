@@ -20,7 +20,9 @@ describe("buildSystemPrompt", () => {
   });
 
   it("keeps quiz answers hidden until the learner responds", () => {
-    expect(buildSystemPrompt("quiz")).toContain("Do not reveal the answer");
+    const prompt = buildSystemPrompt("quiz", { plots: true, equationChecks: true });
+    expect(prompt).toContain("Do not reveal the answer");
+    expect(prompt).toContain("do not call a math tool");
   });
 
   it("adds material tools and citation rules only for course chats", () => {

@@ -10,7 +10,7 @@ import {
   MAX_EQUATION_EXPRESSION_LENGTH,
   messageEquationChecksSchema,
 } from "./equation-check";
-import { formatEquationCheckNumber } from "./equation-check-format";
+import { formatEquationCheckValue } from "./equation-check-format";
 
 const baseCheck = {
   version: EQUATION_CHECK_VERSION,
@@ -151,6 +151,16 @@ describe("createEquationCheck", () => {
     expect(check.verified).toBe(false);
   });
 
+  it("uses a relative tolerance near zero instead of an absolute one", () => {
+    const check = createEquationCheck({
+      left: "1e-10",
+      right: "0",
+      variables: {},
+    });
+
+    expect(check.verified).toBe(false);
+  });
+
   it("checks plain constant arithmetic", () => {
     expect(createEquationCheck({ left: "2 + 2", right: "4", variables: {} }).verified).toBe(true);
     expect(createEquationCheck({ left: "2 + 2", right: "5", variables: {} }).verified).toBe(false);
@@ -249,12 +259,12 @@ describe("createEquationCheck", () => {
   });
 });
 
-describe("formatEquationCheckNumber", () => {
-  it("formats integers, decimals, and very small values", () => {
-    expect(formatEquationCheckNumber(4)).toBe("4");
-    expect(formatEquationCheckNumber(-0)).toBe("0");
-    expect(formatEquationCheckNumber(0.333333333333)).toBe("0.333333333333");
-    expect(formatEquationCheckNumber(5.551115123125783e-17)).toBe("5.551115e-17");
-    expect(formatEquationCheckNumber(1e-7)).toBe("1e-7");
+describe("formatEquationCheckValue", () => {
+  it("preserves the exact checked value", () => {
+    expect(formatEquationCheckValue(4)).toBe("4");
+    expect(formatEquationCheckValue(-0)).toBe("0");
+    expect(formatEquationCheckValue(1000000000.25)).toBe("1000000000.25");
+    expect(formatEquationCheckValue(5.551115123125783e-17)).toBe("5.551115123125783e-17");
+    expect(formatEquationCheckValue(1e-7)).toBe("1e-7");
   });
 });

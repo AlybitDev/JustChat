@@ -1,6 +1,6 @@
 import { CheckCircle2, XCircle } from "lucide-react";
 
-import { formatEquationCheckNumber } from "@/lib/math/equation-check-format";
+import { formatEquationCheckValue } from "@/lib/math/equation-check-format";
 import type { EquationCheck } from "@/lib/math/equation-check";
 import { cn } from "@/lib/utils";
 
@@ -8,7 +8,7 @@ function substitutionLabel(check: EquationCheck): string {
   if (check.values.length === 0) return "constant arithmetic";
 
   return `at ${check.values
-    .map((assignment) => `${assignment.name} = ${formatEquationCheckNumber(assignment.value)}`)
+    .map((assignment) => `${assignment.name} = ${formatEquationCheckValue(assignment.value)}`)
     .join(", ")}`;
 }
 
@@ -48,21 +48,21 @@ export function EquationCheckCard({ check }: { check: EquationCheck }) {
       <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs opacity-80">
         <div className="flex gap-1">
           <dt>Left</dt>
-          <dd className="font-mono">{formatEquationCheckNumber(check.leftValue)}</dd>
+          <dd className="font-mono">{formatEquationCheckValue(check.leftValue)}</dd>
         </div>
         <div className="flex gap-1">
           <dt>Right</dt>
-          <dd className="font-mono">{formatEquationCheckNumber(check.rightValue)}</dd>
+          <dd className="font-mono">{formatEquationCheckValue(check.rightValue)}</dd>
         </div>
         <div className="flex gap-1">
           <dt>Difference</dt>
-          <dd className="font-mono">{formatEquationCheckNumber(check.difference)}</dd>
+          <dd className="font-mono">{formatEquationCheckValue(check.difference)}</dd>
         </div>
       </dl>
 
       <p className="mt-2 text-[11px] leading-relaxed opacity-80">
         {verified
-          ? `Both sides agree at these values within a relative tolerance of ${formatEquationCheckNumber(
+          ? `Both sides agree at these values within a relative tolerance of ${formatEquationCheckValue(
               check.tolerance,
             )}. This is a numeric substitution check, not a proof that the equation holds for every value.`
           : "Both sides disagree at these values. Recheck the expression, the substituted values, or the proposed result. The rest of the answer remains unverified model reasoning."}

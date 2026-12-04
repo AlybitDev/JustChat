@@ -6,6 +6,7 @@ import {
   MATH_TOOL_HISTORY_FLOOR_TOKENS,
   MATH_TOOL_MIN_CONTEXT_TOKENS,
   MAX_MATH_TOOL_STEPS,
+  shouldStopToolLoop,
 } from "./tool-budget";
 
 describe("getMathToolBudget", () => {
@@ -43,5 +44,44 @@ describe("getMathToolBudget", () => {
 
   it("leaves room for four plots, four checks, and a final answer", () => {
     expect(MAX_MATH_TOOL_STEPS).toBeGreaterThan(8);
+  });
+});
+
+describe("shouldStopToolLoop", () => {
+  const step = (...toolNames: string[]) => ({
+    toolCalls: toolNames.map((toolName) => ({ toolName })),
+  });
+
+  it("keeps material-only replies at the material step limit", () => {
+    const materialOnly = Array.from({ length: 8 }, () => step("list_course_materials"));
+
+    expect(shouldStopToolLoop(materialOnly.slice(0, 7), 8, 10)).toBe(false);
+    expect(shouldStopToolLoop(materialOnly, 8, 10)).toBe(true);
+  });
+
+  it("opens the combined limit only after a math tool is used", () => {
+    const mixed = [
+      step("plot_function"),
+      ...Array.from({ length: 7 }, () => step("read_material_page")),
+    ];
+    const fullCombined = [...mixed, ...Array.from({ length: 9 }, () => step("read_material_page"))];
+
+    expect(shouldStopToolLoop(mixed, 8, 10)).toBe(false);
+    expect(shouldStopToolLoop(fullCombined.slice(0, 16), 8, 10)).toBe(false);
+    expect(shouldStopToolLoop(fullCombined.slice(0, 17), 8, 10)).toBe(true);
+  });
+
+  it("uses only the math limit when material tools are unavailable", () => {
+    const mathOnly = Array.from({ length: 10 }, () => step("check_equation"));
+
+    expect(shouldStopToolLoop(mathOnly.slice(0, 9), 0, 10)).toBe(false);
+    expect(shouldStopToolLoop(mathOnly, 0, 10)).toBe(true);
+  });
+
+  it("uses only the material limit when math tools are unavailable", () => {
+    const materialOnly = Array.from({ length: 8 }, () => step("search_course_materials"));
+
+    expect(shouldStopToolLoop(materialOnly.slice(0, 7), 8, 0)).toBe(false);
+    expect(shouldStopToolLoop(materialOnly, 8, 0)).toBe(true);
   });
 });
