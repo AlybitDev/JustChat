@@ -646,6 +646,25 @@ export function createCourseMaterialTools(
 
           const chunkResults: MaterialSearchResult[] = chunkRows.map((row) => {
             const citation = formatMaterialCitation(row.filename, row.pageNumber);
+            // Leave room for the wrapper, citation, fixed result fields, and
+            // JSON escaping. A tight result budget must still produce one
+            // cited excerpt instead of falling through to the page scan only
+            // to return a budget error.
+            const fixedChars =
+              JSON.stringify({
+                materialId: row.materialId,
+                filename: row.filename,
+                pageNumber: row.pageNumber,
+                pageCount: row.pageCount,
+                section: row.section,
+                citation,
+                excerpt: "",
+              }).length + estimateMaterialWrapperOverhead(marker, citation);
+            const contentLimit = Math.max(
+              0,
+              Math.floor(Math.max(0, remainingResultChars - fixedChars) * 0.9) - 32,
+            );
+            const content = truncateMaterialText(row.content, contentLimit).text;
 
             return {
               materialId: row.materialId,
@@ -655,7 +674,7 @@ export function createCourseMaterialTools(
               section: row.section,
               citation,
               excerpt: wrapUntrustedMaterialText({
-                content: row.content,
+                content,
                 marker,
                 citation,
               }),

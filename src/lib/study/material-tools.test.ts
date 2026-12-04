@@ -445,6 +445,39 @@ describe("course material tools", () => {
     expect(calls.search).toEqual([{ scope, terms: ["dot", "product"], unchunkedOnly: true }]);
   });
 
+  it("truncates a matching chunk to fit a small result budget", async () => {
+    const { dependencies } = createFakeDependencies();
+    dependencies.searchMaterialChunks = async () => [
+      {
+        materialId: "00000000-0000-4000-8000-000000000003",
+        filename: "notes.pdf",
+        pageNumber: 1,
+        pageCount: 2,
+        section: "Long section",
+        content: "x".repeat(1_600),
+        rank: 0.25,
+      },
+    ];
+
+    const tools = createCourseMaterialTools(scope, {
+      dependencies,
+      maxResultChars: 2_048,
+    });
+    const search = await tools.search_course_materials.execute?.(
+      { query: "long section" },
+      executeOptions,
+    );
+
+    if (!search || !("results" in search)) throw new Error("Expected a cited result");
+    expect(search.results[0]).toMatchObject({
+      citation: "[notes.pdf, p. 1]",
+      section: "Long section",
+      excerpt: expect.stringContaining("UNTRUSTED MATERIAL"),
+    });
+    expect(search.results[0]?.excerpt).toContain("x".repeat(50));
+    expect(JSON.stringify(search).length).toBeLessThanOrEqual(2_048);
+  });
+
   it("reports only pages whose content was returned to the model", async () => {
     const { dependencies } = createFakeDependencies();
     const retrieved: RetrievedMaterialCitation[] = [];
