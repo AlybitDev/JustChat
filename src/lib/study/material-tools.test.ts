@@ -320,7 +320,7 @@ describe("course material tools", () => {
     const calls: {
       list: MaterialToolScope[];
       chunks: Array<{ scope: MaterialToolScope; query: string }>;
-      search: Array<{ scope: MaterialToolScope; terms: string[] }>;
+      search: Array<{ scope: MaterialToolScope; terms: string[]; unchunkedOnly?: boolean }>;
       read: Array<{ scope: MaterialToolScope; materialId: string; pageNumber: number }>;
     } = { list: [], chunks: [], search: [], read: [] };
 
@@ -340,8 +340,12 @@ describe("course material tools", () => {
         calls.chunks.push({ scope: received, query });
         return [];
       },
-      searchMaterialPages: async (received, terms) => {
-        calls.search.push({ scope: received, terms });
+      searchMaterialPages: async (received, terms, options) => {
+        calls.search.push({
+          scope: received,
+          terms,
+          ...(options?.unchunkedOnly ? { unchunkedOnly: true } : {}),
+        });
         return [
           {
             materialId: "00000000-0000-4000-8000-000000000003",
@@ -406,7 +410,7 @@ describe("course material tools", () => {
     });
   });
 
-  it("prefers ranked chunk matches and skips the page fallback", async () => {
+  it("prefers ranked chunk matches and still scans materials without chunks", async () => {
     const { calls, dependencies } = createFakeDependencies();
     dependencies.searchMaterialChunks = async (received, query) => {
       calls.chunks.push({ scope: received, query });
@@ -429,18 +433,16 @@ describe("course material tools", () => {
       executeOptions,
     );
 
-    expect(search).toMatchObject({
-      results: [
-        {
-          pageNumber: 2,
-          section: "Dot product",
-          citation: "[notes.pdf, p. 2]",
-          excerpt: expect.stringContaining("combines two vectors"),
-        },
-      ],
+    if (!search || !("results" in search)) throw new Error("Expected search results");
+    expect(search.results[0]).toMatchObject({
+      pageNumber: 2,
+      section: "Dot product",
+      citation: "[notes.pdf, p. 2]",
+      excerpt: expect.stringContaining("combines two vectors"),
     });
+    expect(search.results.some((result) => result.pageNumber === 1)).toBe(true);
     expect(calls.chunks).toEqual([{ scope, query: "dot product" }]);
-    expect(calls.search).toEqual([]);
+    expect(calls.search).toEqual([{ scope, terms: ["dot", "product"], unchunkedOnly: true }]);
   });
 
   it("reports only pages whose content was returned to the model", async () => {

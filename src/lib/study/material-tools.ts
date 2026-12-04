@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { pruneMessages, tool, type ModelMessage } from "ai";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { CHARS_PER_TOKEN_ESTIMATE, estimateModelMessagesTokens } from "@/lib/ai/tokens";
@@ -413,7 +413,11 @@ async function searchMaterialChunksForTools(
   });
 }
 
-async function searchMaterialPagesForTools(scope: MaterialToolScope, terms: string[]) {
+async function searchMaterialPagesForTools(
+  scope: MaterialToolScope,
+  terms: string[],
+  options: { unchunkedOnly?: boolean } = {},
+) {
   if (terms.length === 0) return [];
 
   const db = getDb();
@@ -445,6 +449,16 @@ async function searchMaterialPagesForTools(scope: MaterialToolScope, terms: stri
           eq(materials.userId, scope.userId),
           eq(materials.courseId, scope.courseId),
           ...terms.map((term) => sql`strpos(lower(${materialPages.content}), ${term}) > 0`),
+          ...(options.unchunkedOnly
+            ? [
+                notExists(
+                  tx
+                    .select({ id: materialChunks.id })
+                    .from(materialChunks)
+                    .where(eq(materialChunks.materialId, materials.id)),
+                ),
+              ]
+            : []),
         ),
       )
       .orderBy(asc(materials.createdAt), asc(materials.id), asc(materialPages.pageNumber))
@@ -621,52 +635,63 @@ export function createCourseMaterialTools(
 
         return runMaterialTool("search", async () => {
           const chunkRows = await dependencies.searchMaterialChunks(scope, searchQuery);
-          let results: MaterialSearchResult[];
-          let hasMore: boolean;
+          // When chunks matched, still scan materials without chunks. When
+          // nothing matched, scan every page so legacy and non-English
+          // material keeps the old search behavior.
+          const pageRows = await dependencies.searchMaterialPages(
+            scope,
+            terms,
+            chunkRows.length > 0 ? { unchunkedOnly: true } : undefined,
+          );
 
-          if (chunkRows.length > 0) {
-            hasMore = chunkRows.length > MATERIAL_SEARCH_RESULT_LIMIT;
-            results = chunkRows.slice(0, MATERIAL_SEARCH_RESULT_LIMIT).map((row) => {
-              const citation = formatMaterialCitation(row.filename, row.pageNumber);
+          const chunkResults: MaterialSearchResult[] = chunkRows.map((row) => {
+            const citation = formatMaterialCitation(row.filename, row.pageNumber);
 
-              return {
-                materialId: row.materialId,
-                filename: row.filename,
-                pageNumber: row.pageNumber,
-                pageCount: row.pageCount,
-                section: row.section,
+            return {
+              materialId: row.materialId,
+              filename: row.filename,
+              pageNumber: row.pageNumber,
+              pageCount: row.pageCount,
+              section: row.section,
+              citation,
+              excerpt: wrapUntrustedMaterialText({
+                content: row.content,
+                marker,
                 citation,
-                excerpt: wrapUntrustedMaterialText({
-                  content: row.content,
-                  marker,
-                  citation,
-                }),
-              };
-            });
-          } else {
-            // Fall back for materials uploaded before chunking and for queries
-            // the configured text-search language cannot match.
-            const rows = await dependencies.searchMaterialPages(scope, terms);
-            hasMore = rows.length > MATERIAL_SEARCH_RESULT_LIMIT;
-            results = rows.slice(0, MATERIAL_SEARCH_RESULT_LIMIT).map((row) => {
-              const citation = formatMaterialCitation(row.filename, row.pageNumber);
-              const start = Math.max(1, Number(row.matchPosition) - SEARCH_EXCERPT_RADIUS);
-              const excerpt = formatSearchExcerpt(row.excerpt, {
-                hasPrefix: start > 1,
-                hasSuffix: start + SEARCH_EXCERPT_LENGTH - 1 < Number(row.pageLength),
-              });
+              }),
+            };
+          });
 
-              return {
-                materialId: row.materialId,
-                filename: row.filename,
-                pageNumber: row.pageNumber,
-                pageCount: row.pageCount,
-                section: null,
-                citation,
-                excerpt: wrapUntrustedMaterialText({ content: excerpt, marker, citation }),
-              };
+          const pageResults: MaterialSearchResult[] = pageRows.map((row) => {
+            const citation = formatMaterialCitation(row.filename, row.pageNumber);
+            const start = Math.max(1, Number(row.matchPosition) - SEARCH_EXCERPT_RADIUS);
+            const excerpt = formatSearchExcerpt(row.excerpt, {
+              hasPrefix: start > 1,
+              hasSuffix: start + SEARCH_EXCERPT_LENGTH - 1 < Number(row.pageLength),
             });
+
+            return {
+              materialId: row.materialId,
+              filename: row.filename,
+              pageNumber: row.pageNumber,
+              pageCount: row.pageCount,
+              section: null,
+              citation,
+              excerpt: wrapUntrustedMaterialText({ content: excerpt, marker, citation }),
+            };
+          });
+
+          const seen = new Set<string>();
+          const combined: MaterialSearchResult[] = [];
+          for (const row of [...chunkResults, ...pageResults]) {
+            const key = `${row.materialId}\u0000${row.pageNumber}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            combined.push(row);
           }
+
+          const hasMore = combined.length > MATERIAL_SEARCH_RESULT_LIMIT;
+          const results = combined.slice(0, MATERIAL_SEARCH_RESULT_LIMIT);
 
           if (results.length === 0) {
             const result = commitResult({
