@@ -184,15 +184,16 @@ const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
   ]),
   linear("cup (US)", "volume", 0.000_236_588_236_5, ["cup", "cups"]),
 
-  // Speed
-  linear("m/s", "speed", 1, [
+  // Speed, using km/h as the exact reference so common school conversions
+  // do not introduce a repeating 1/3.6 factor.
+  linear("m/s", "speed", 3.6, [
     "mps",
     "meter per second",
     "meters per second",
     "metre per second",
     "metres per second",
   ]),
-  linear("km/h", "speed", 1 / 3.6, [
+  linear("km/h", "speed", 1, [
     "kmh",
     "kph",
     "kilometer per hour",
@@ -200,9 +201,9 @@ const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     "kilometre per hour",
     "kilometres per hour",
   ]),
-  linear("mph", "speed", 0.447_04, ["mile per hour", "miles per hour"]),
-  linear("ft/s", "speed", 0.3048, ["fps", "foot per second", "feet per second"]),
-  linear("kn", "speed", 1_852 / 3_600, ["knot", "knots"]),
+  linear("mph", "speed", 1.609_344, ["mile per hour", "miles per hour"]),
+  linear("ft/s", "speed", 1.097_28, ["fps", "foot per second", "feet per second"]),
+  linear("kn", "speed", 1.852, ["knot", "knots"]),
 
   // Energy
   linear("J", "energy", 1, ["j", "joule", "joules"]),

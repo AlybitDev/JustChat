@@ -284,7 +284,6 @@ export function ChatView({
   const latestAppliedReadbackRef = useRef({
     sequence: 0,
     lastMessageAt: 0,
-    messageCount: 0,
   });
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
@@ -472,22 +471,15 @@ export function ChatView({
       const lastServerMessage = serverMessages.at(-1);
       const lastMessageAt = lastServerMessage ? Date.parse(lastServerMessage.createdAt) : 0;
       const applied = latestAppliedReadbackRef.current;
-      const isOlderSnapshot =
-        lastMessageAt < applied.lastMessageAt ||
-        (lastMessageAt === applied.lastMessageAt && serverMessages.length < applied.messageCount);
 
-      if (isOlderSnapshot) {
+      if (lastMessageAt < applied.lastMessageAt) {
         // The server can process requests out of order, so a higher request
         // sequence can still return an older snapshot. Never replace a newer
         // applied view with it.
         return;
       }
 
-      const isNewerSnapshot =
-        applied.sequence === 0 ||
-        lastMessageAt > applied.lastMessageAt ||
-        (lastMessageAt === applied.lastMessageAt && serverMessages.length > applied.messageCount);
-
+      const isNewerSnapshot = applied.sequence === 0 || lastMessageAt > applied.lastMessageAt;
       if (!isNewerSnapshot && readbackSequence <= applied.sequence) {
         // Same snapshot and no newer request order; there is nothing to apply.
         return;
@@ -506,7 +498,6 @@ export function ChatView({
       latestAppliedReadbackRef.current = {
         sequence: Math.max(applied.sequence, readbackSequence),
         lastMessageAt,
-        messageCount: serverMessages.length,
       };
       for (const id of unsavedAssistantIdsRef.current) {
         if (serverIds.has(id)) unsavedAssistantIdsRef.current.delete(id);

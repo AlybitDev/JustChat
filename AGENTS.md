@@ -266,6 +266,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 
 - Use the AI SDK's `streamText` in `src/app/api/chat/route.ts`. The client reads the plain-text response stream and receives metadata through response headers. Keep both sides in sync when changing the protocol.
 - Persist the assistant message before closing the response stream so a client navigation cannot race the database write. Handle abort and provider errors explicitly, and leave a usable error message in the conversation.
+- Replace a regenerated assistant answer in one transaction: insert the replacement and delete the prior row together so a concurrent read never sees both answers.
 - Load conversation history on the server by conversation ID and authenticated user. Never trust client-supplied history or system prompts.
 - Enforce the configured input and attachment limits before saving a user message. Trim old context deliberately, send the trimming metadata in headers, and tell the user when trimming happens.
 - Only include images from the latest user message in the model context; older images are omitted, or represented as a text placeholder when a message has no text.

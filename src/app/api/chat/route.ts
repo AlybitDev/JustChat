@@ -475,6 +475,7 @@ export async function POST(request: Request) {
         plots,
         mathChecks,
         mathUnits,
+        replaceMessageId: previousAssistantId ?? undefined,
         modelId: resolved.model.id,
         modelLabel: resolved.model.displayName,
         thinkingMode: input.thinkingMode,
@@ -491,17 +492,6 @@ export async function POST(request: Request) {
           "[chat] failed to touch conversation",
           touchError instanceof Error ? touchError.name : "unknown error",
         );
-      }
-
-      if (previousAssistantId) {
-        try {
-          await db.delete(messages).where(eq(messages.id, previousAssistantId));
-        } catch (deleteError) {
-          console.error(
-            "[chat] failed to replace previous assistant message",
-            deleteError instanceof Error ? deleteError.name : "unknown error",
-          );
-        }
       }
     };
 

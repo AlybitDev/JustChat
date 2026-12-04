@@ -85,6 +85,18 @@ describe("createUnitConversion", () => {
     );
   });
 
+  it("uses exact speed factors at rounding boundaries", () => {
+    const conversion = createUnitConversion({
+      value: 1.25,
+      from: "m/s",
+      to: "km/h",
+      significantFigures: 1,
+    });
+
+    expect(conversion.formatted).toBe("5");
+    expect(conversion.scientific).toBe("5 × 10^0");
+  });
+
   it("rejects mismatched dimensions and unknown units", () => {
     expect(() => createUnitConversion({ value: 1, from: "m", to: "kg" })).toThrow(
       "Cannot convert length to mass",
