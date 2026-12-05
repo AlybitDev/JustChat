@@ -53,7 +53,8 @@ export function formatStudyPlanWeekday(value: string): string {
 
 export function studyPlanDateLimits(now: Date = new Date()): { min: string; max: string } {
   const today = todayDateKey(now);
-  return { min: today, max: addDaysToDateKey(today, MAX_STUDY_PLAN_DAYS) };
+  // The exam must be in the future, so today is not a valid minimum.
+  return { min: addDaysToDateKey(today, 1), max: addDaysToDateKey(today, MAX_STUDY_PLAN_DAYS) };
 }
 
 /** The exam must be in the future and within the planning horizon. */

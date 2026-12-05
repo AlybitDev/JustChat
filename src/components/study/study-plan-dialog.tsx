@@ -136,7 +136,7 @@ export function StudyPlanDialog({
                 min={MIN_STUDY_PLAN_MINUTES}
                 onChange={(event) => setMinutes(event.target.value)}
                 required
-                step={5}
+                step={1}
                 type="number"
                 value={minutes}
               />

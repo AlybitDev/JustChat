@@ -68,7 +68,7 @@ describe("study plan date validation", () => {
 
   it("returns inclusive date limits for the setup form", () => {
     expect(studyPlanDateLimits(now)).toEqual({
-      min: "2026-12-05",
+      min: "2026-12-06",
       max: "2027-12-05",
     });
   });

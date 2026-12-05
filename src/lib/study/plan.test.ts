@@ -181,6 +181,22 @@ describe("generateStudyPlan", () => {
     expect(plan.unscheduledPages).toBe(0);
   });
 
+  it("does not reserve material on a day already filled by custom tasks", () => {
+    const plan = generateStudyPlan({
+      now: NOW,
+      examDate: "2026-12-07",
+      minutesPerDay: 20,
+      materials: [material("notes", 10)],
+      customTasks: [
+        { date: "2026-12-05", estimatedMinutes: 10 },
+        { date: "2026-12-05", estimatedMinutes: 10 },
+      ],
+    });
+
+    expect(plan.sessions.every((item) => item.date !== "2026-12-05")).toBe(true);
+    expect(plan.scheduledPages).toBe(10);
+  });
+
   it("is deterministic for the same inputs", () => {
     const input = {
       now: NOW,

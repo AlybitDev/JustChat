@@ -51,8 +51,13 @@ export function StudyPlanTaskDialog({
   const [error, setError] = useState<string | null>(null);
   const minDate = todayDateKey();
   const maxDate = addDaysToDateKey(examDate, -1);
+  // A task saved before today must keep its date when only the title changes.
+  const dateMin = task && task.date < minDate ? task.date : minDate;
 
   function handleOpenChange(nextOpen: boolean) {
+    // Ignore Escape, overlay clicks, and the close button while a save is in
+    // flight so an earlier request cannot close a newer draft.
+    if (!nextOpen && busy) return;
     setOpen(nextOpen);
     if (nextOpen) {
       setTitle(task?.title ?? "");
@@ -141,7 +146,7 @@ export function StudyPlanTaskDialog({
               <Input
                 id={`study-plan-task-date-${task?.id ?? "new"}`}
                 max={maxDate}
-                min={minDate}
+                min={dateMin}
                 onChange={(event) => setDate(event.target.value)}
                 required
                 type="date"
@@ -156,7 +161,7 @@ export function StudyPlanTaskDialog({
                 min={MIN_STUDY_PLAN_MINUTES}
                 onChange={(event) => setMinutes(event.target.value)}
                 required
-                step={5}
+                step={1}
                 type="number"
                 value={minutes}
               />
@@ -166,7 +171,7 @@ export function StudyPlanTaskDialog({
           {error ? <p className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
 
           <DialogFooter>
-            <Button onClick={() => setOpen(false)} type="button" variant="ghost">
+            <Button disabled={busy} onClick={() => setOpen(false)} type="button" variant="ghost">
               Cancel
             </Button>
             <Button disabled={busy} type="submit">

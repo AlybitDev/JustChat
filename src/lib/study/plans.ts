@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, gte } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import { getDb } from "@/lib/db";
@@ -9,6 +9,7 @@ import {
   materials,
   studyPlanSessions,
   studyPlans,
+  users,
   type StudyPlan,
   type StudyPlanSessionRow,
 } from "@/lib/db/schema";
@@ -29,11 +30,16 @@ import type { StudyPlanDetail, StudyPlanSession } from "@/types/study";
 type Database = ReturnType<typeof getDb>;
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
+/** Serialize a PostgreSQL `date` as a stable `YYYY-MM-DD` key. */
+function dateKey(value: string | Date): string {
+  return typeof value === "string" ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+}
+
 function toStudyPlanSession(row: StudyPlanSessionRow): StudyPlanSession {
   return {
     id: row.id,
     kind: row.kind,
-    date: row.date,
+    date: dateKey(row.date),
     position: row.position,
     title: row.title,
     materialId: row.materialId,
@@ -53,7 +59,7 @@ function toStudyPlanDetail(
   return {
     id: plan.id,
     courseId: plan.courseId,
-    examDate: plan.examDate,
+    examDate: dateKey(plan.examDate),
     minutesPerDay: plan.minutesPerDay,
     unscheduledPages: plan.unscheduledPages,
     createdAt: plan.createdAt.toISOString(),
@@ -73,20 +79,29 @@ export async function getStudyPlanDetail(
   now: Date = new Date(),
 ): Promise<StudyPlanDetail | null> {
   const db = getDb();
-  const [plan] = await db
-    .select()
-    .from(studyPlans)
-    .where(and(eq(studyPlans.userId, userId), eq(studyPlans.courseId, courseId)))
-    .limit(1);
-  if (!plan) return null;
 
-  const sessions = await db
-    .select()
-    .from(studyPlanSessions)
-    .where(eq(studyPlanSessions.planId, plan.id))
-    .orderBy(asc(studyPlanSessions.date), asc(studyPlanSessions.position));
+  // Read the plan and its sessions from one snapshot. A settings save commits
+  // its plan update and regenerated sessions in one transaction, so mixing two
+  // statement snapshots could pair old settings with new sessions.
+  return db.transaction(
+    async (tx) => {
+      const [plan] = await tx
+        .select()
+        .from(studyPlans)
+        .where(and(eq(studyPlans.userId, userId), eq(studyPlans.courseId, courseId)))
+        .limit(1);
+      if (!plan) return null;
 
-  return toStudyPlanDetail(plan, sessions.map(toStudyPlanSession), now);
+      const sessions = await tx
+        .select()
+        .from(studyPlanSessions)
+        .where(eq(studyPlanSessions.planId, plan.id))
+        .orderBy(asc(studyPlanSessions.date), asc(studyPlanSessions.position));
+
+      return toStudyPlanDetail(plan, sessions.map(toStudyPlanSession), now);
+    },
+    { isolationLevel: "repeatable read" },
+  );
 }
 
 function validateSettings(examDate: string, minutesPerDay: number, now: Date) {
@@ -102,6 +117,21 @@ function validateSettings(examDate: string, minutesPerDay: number, now: Date) {
       `Daily study time must be between ${MIN_STUDY_PLAN_MINUTES} and ${MAX_STUDY_PLAN_MINUTES} minutes`,
     );
   }
+}
+
+/**
+ * Lock the owner before the course. `createMaterial` also locks the user
+ * first, so both paths wait on the same first lock instead of deadlocking on
+ * each other's foreign-key checks.
+ */
+async function lockUser(tx: Transaction, userId: string): Promise<void> {
+  const [user] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1)
+    .for("update");
+  if (!user) throw new ApiError(401, "You must be signed in");
 }
 
 async function lockCourse(tx: Transaction, userId: string, courseId: string): Promise<void> {
@@ -165,7 +195,7 @@ async function regenerateMaterialSessions(
       createdAt: material.createdAt.toISOString(),
     })),
     customTasks: customRows.map((task) => ({
-      date: task.date,
+      date: dateKey(task.date),
       estimatedMinutes: task.estimatedMinutes,
     })),
   });
@@ -218,11 +248,33 @@ export async function saveStudyPlan(input: {
   const db = getDb();
 
   await db.transaction(async (tx) => {
+    await lockUser(tx, input.userId);
     await lockCourse(tx, input.userId, input.courseId);
     const existing = await lockPlan(tx, input.userId, input.courseId);
 
     let plan: StudyPlan;
     if (existing) {
+      // Moving the exam earlier must not leave a custom task on or after it,
+      // because those days are outside the planner's horizon.
+      const [lateTask] = await tx
+        .select({ title: studyPlanSessions.title, date: studyPlanSessions.date })
+        .from(studyPlanSessions)
+        .where(
+          and(
+            eq(studyPlanSessions.planId, existing.id),
+            eq(studyPlanSessions.kind, "custom"),
+            gte(studyPlanSessions.date, dateKey(input.examDate)),
+          ),
+        )
+        .orderBy(asc(studyPlanSessions.date))
+        .limit(1);
+      if (lateTask) {
+        throw new ApiError(
+          400,
+          `Move or delete “${lateTask.title}” (${dateKey(lateTask.date)}) before choosing that exam date.`,
+        );
+      }
+
       const [updated] = await tx
         .update(studyPlans)
         .set({
@@ -265,10 +317,11 @@ export async function rebuildStudyPlan(input: {
   const db = getDb();
 
   const found = await db.transaction(async (tx) => {
+    await lockUser(tx, input.userId);
     await lockCourse(tx, input.userId, input.courseId);
     const plan = await lockPlan(tx, input.userId, input.courseId);
     if (!plan) return false;
-    if (daysBetweenDateKeys(todayDateKey(now), plan.examDate) <= 0) {
+    if (daysBetweenDateKeys(todayDateKey(now), dateKey(plan.examDate)) <= 0) {
       throw new ApiError(400, "Update the exam date before rebuilding the plan");
     }
     await regenerateMaterialSessions(tx, plan, now);
@@ -282,6 +335,7 @@ export async function rebuildStudyPlan(input: {
 export async function deleteStudyPlan(userId: string, courseId: string): Promise<boolean> {
   const db = getDb();
   return db.transaction(async (tx) => {
+    await lockUser(tx, userId);
     await lockCourse(tx, userId, courseId);
     const deleted = await tx
       .delete(studyPlans)
@@ -303,13 +357,14 @@ export async function createCustomTask(input: {
   const db = getDb();
 
   const row = await db.transaction(async (tx) => {
+    await lockUser(tx, input.userId);
     await lockCourse(tx, input.userId, input.courseId);
     const plan = await lockPlan(tx, input.userId, input.courseId);
     if (!plan) throw new ApiError(404, "Study plan not found");
-    if (daysBetweenDateKeys(todayDateKey(now), plan.examDate) <= 0) {
+    if (daysBetweenDateKeys(todayDateKey(now), dateKey(plan.examDate)) <= 0) {
       throw new ApiError(400, "Update the exam date before adding tasks");
     }
-    const dateError = validateTaskDate(input.date, plan.examDate, now);
+    const dateError = validateTaskDate(input.date, dateKey(plan.examDate), now);
     if (dateError) throw new ApiError(400, dateError);
 
     const [last] = await tx
@@ -352,6 +407,7 @@ export async function updateStudyPlanSession(input: {
   const db = getDb();
 
   const row = await db.transaction(async (tx) => {
+    await lockUser(tx, input.userId);
     await lockCourse(tx, input.userId, input.courseId);
     const plan = await lockPlan(tx, input.userId, input.courseId);
     if (!plan) return null;
@@ -372,7 +428,7 @@ export async function updateStudyPlanSession(input: {
 
     let position = session.position;
     if (session.kind === "custom" && input.date !== undefined && input.date !== session.date) {
-      const dateError = validateTaskDate(input.date, plan.examDate, now);
+      const dateError = validateTaskDate(input.date, dateKey(plan.examDate), now);
       if (dateError) throw new ApiError(400, dateError);
 
       const [last] = await tx
@@ -388,7 +444,7 @@ export async function updateStudyPlanSession(input: {
       .update(studyPlanSessions)
       .set({
         title: input.title ?? session.title,
-        date: input.date ?? session.date,
+        date: input.date ?? dateKey(session.date),
         position,
         estimatedMinutes: input.estimatedMinutes ?? session.estimatedMinutes,
         completedAt:
@@ -411,6 +467,7 @@ export async function deleteCustomTask(input: {
 }): Promise<boolean> {
   const db = getDb();
   return db.transaction(async (tx) => {
+    await lockUser(tx, input.userId);
     await lockCourse(tx, input.userId, input.courseId);
     const plan = await lockPlan(tx, input.userId, input.courseId);
     if (!plan) return false;
