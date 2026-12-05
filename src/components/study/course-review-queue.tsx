@@ -32,6 +32,7 @@ export function CourseReviewQueue({
   const [pendingRating, setPendingRating] = useState<CardRating | null>(null);
   const [error, setError] = useState<string | null>(null);
   const revealRef = useRef<HTMLButtonElement>(null);
+  const completionHeadingRef = useRef<HTMLHeadingElement>(null);
   const inFlightRef = useRef(false);
   const attemptRef = useRef<{ cardId: string; rating: CardRating; reviewId: string } | null>(null);
 
@@ -40,6 +41,10 @@ export function CourseReviewQueue({
   useEffect(() => {
     if (card && !revealed) revealRef.current?.focus();
   }, [card, revealed]);
+
+  useEffect(() => {
+    if (!card) completionHeadingRef.current?.focus();
+  }, [card]);
 
   async function rate(rating: CardRating) {
     if (!card || inFlightRef.current) return;
@@ -92,7 +97,12 @@ export function CourseReviewQueue({
       <section aria-labelledby="review-complete-heading" className="mt-8">
         <div className="border-border bg-card rounded-2xl border p-8 text-center">
           <CheckCircle2 className="mx-auto size-8 text-emerald-600 dark:text-emerald-400" />
-          <h2 className="mt-3 font-medium" id="review-complete-heading">
+          <h2
+            className="focus-visible:ring-ring mt-3 rounded-lg font-medium outline-none focus-visible:ring-2"
+            id="review-complete-heading"
+            ref={completionHeadingRef}
+            tabIndex={-1}
+          >
             {nextBatch ? "Batch complete" : "You're caught up"}
           </h2>
           <p className="text-muted-foreground mx-auto mt-1 max-w-md text-sm leading-relaxed">
