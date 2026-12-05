@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   formatGenerationSourceId,
+  sampledSourceRowCount,
   selectCourseSourcesForGeneration,
   selectMaterialPagesForGeneration,
   type CourseGenerationSource,
@@ -101,6 +102,24 @@ describe("selectMaterialPagesForGeneration", () => {
     const zero = selectMaterialPagesForGeneration([{ pageNumber: 1, content: "alpha" }], 0);
     expect(zero.pages).toEqual([]);
     expect(zero.truncated).toBe(true);
+  });
+});
+
+describe("sampledSourceRowCount", () => {
+  it("keeps every row up to the per-material limit", () => {
+    expect(sampledSourceRowCount(24, 24)).toBe(24);
+    expect(sampledSourceRowCount(3, 24)).toBe(3);
+  });
+
+  it("never exceeds the limit at an exact stride multiple", () => {
+    expect(sampledSourceRowCount(48, 24)).toBe(24);
+    expect(sampledSourceRowCount(25, 24)).toBe(13);
+    expect(sampledSourceRowCount(100, 24)).toBe(20);
+  });
+
+  it("handles empty and invalid limits", () => {
+    expect(sampledSourceRowCount(0, 24)).toBe(0);
+    expect(sampledSourceRowCount(10, 0)).toBe(0);
   });
 });
 

@@ -101,6 +101,17 @@ export function formatGenerationSourceId(index: number): string {
 }
 
 /**
+ * Rows kept by the zero-based stride sampler for one material. The database
+ * predicate in `getCourseGenerationSources` uses the same arithmetic; keep
+ * them in sync. The result never exceeds `perMaterial`.
+ */
+export function sampledSourceRowCount(sourceCount: number, perMaterial: number): number {
+  if (sourceCount <= 0 || perMaterial <= 0) return 0;
+  const stride = Math.max(1, Math.ceil(sourceCount / perMaterial));
+  return Math.ceil(sourceCount / stride);
+}
+
+/**
  * Spread sources across materials so one large document cannot fill the whole
  * prompt. Material order is the caller's query order, and each round takes one
  * source from every material that still has one.

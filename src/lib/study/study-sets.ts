@@ -1,6 +1,17 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, gte, notExists, sql, type SQLWrapper } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  notExists,
+  sql,
+  type SQLWrapper,
+} from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import { getDb } from "@/lib/db";
@@ -234,7 +245,10 @@ export async function getGenerationMaterial(
   return { material, pages };
 }
 
-type SampledSourceRow = CourseGenerationSource & { materialCreatedAt: Date };
+type SampledSourceRow = CourseGenerationSource & {
+  materialCreatedAt: Date;
+  chunkIndex?: number;
+};
 
 /**
  * Load excerpts across every material in the course for one course-wide
@@ -258,6 +272,7 @@ export async function getCourseGenerationSources(
         pageCount: materials.pageCount,
         section: materialChunks.section,
         content: materialChunks.content,
+        chunkIndex: materialChunks.chunkIndex,
         materialCreatedAt: materials.createdAt,
         rowNumber: sql<number>`row_number() over (
           partition by ${materials.id}
@@ -305,8 +320,11 @@ export async function getCourseGenerationSources(
       ),
   );
 
+  // Zero-based stride: rows 1, 1+stride, ... stay within `perMaterial` even
+  // when the count is an exact multiple, such as 48 sources with stride 2.
+  // Keep this arithmetic in sync with `sampledSourceRowCount`.
   const sourceSelection = (table: { rowNumber: SQLWrapper; sourceCount: SQLWrapper }) =>
-    sql`${table.rowNumber} = 1 or ${table.sourceCount} <= ${perMaterial} or mod(${table.rowNumber}, greatest(1, ceil(${table.sourceCount}::numeric / ${perMaterial}))::bigint) = 0`;
+    sql`mod(${table.rowNumber} - 1, greatest(1, ceil(${table.sourceCount}::numeric / ${perMaterial}))::bigint) = 0`;
 
   const [chunkRows, pageRows] = await Promise.all([
     db
@@ -318,6 +336,7 @@ export async function getCourseGenerationSources(
         pageCount: rankedChunks.pageCount,
         section: rankedChunks.section,
         content: rankedChunks.content,
+        chunkIndex: rankedChunks.chunkIndex,
         materialCreatedAt: rankedChunks.materialCreatedAt,
       })
       .from(rankedChunks)
@@ -331,6 +350,7 @@ export async function getCourseGenerationSources(
         asc(rankedChunks.materialCreatedAt),
         asc(rankedChunks.materialId),
         asc(rankedChunks.pageNumber),
+        asc(rankedChunks.chunkIndex),
       ),
     db
       .with(rankedPages)
@@ -364,7 +384,8 @@ export async function getCourseGenerationSources(
     if (left.materialId !== right.materialId) {
       return left.materialId.localeCompare(right.materialId);
     }
-    return left.pageNumber - right.pageNumber;
+    if (left.pageNumber !== right.pageNumber) return left.pageNumber - right.pageNumber;
+    return (left.chunkIndex ?? 0) - (right.chunkIndex ?? 0);
   });
 
   return rows.map((row) => ({
@@ -408,6 +429,34 @@ export async function createStudySet(
       .limit(1)
       .for("update");
 
+    // The provider can take minutes. A material may have been deleted since
+    // the prompt was built, so keep the filename snapshot but store a null
+    // material ID instead of letting the foreign key reject the whole set.
+    const sourceMaterialIds = new Set<string>();
+    if (input.materialId) sourceMaterialIds.add(input.materialId);
+    for (const item of cardsToInsert ?? questionsToInsert ?? []) {
+      if (item.sourceMaterialId) sourceMaterialIds.add(item.sourceMaterialId);
+    }
+
+    const existingSourceMaterials = new Set<string>();
+    if (sourceMaterialIds.size > 0) {
+      const rows = await tx
+        .select({ id: materials.id })
+        .from(materials)
+        .where(
+          and(
+            inArray(materials.id, [...sourceMaterialIds]),
+            eq(materials.userId, input.userId),
+            eq(materials.courseId, input.courseId),
+          ),
+        );
+      for (const row of rows) existingSourceMaterials.add(row.id);
+    }
+
+    const sourceMaterialId = (id: string | null) =>
+      id && existingSourceMaterials.has(id) ? id : null;
+    const materialId = sourceMaterialId(input.materialId);
+
     const [setCount] = await tx
       .select({ value: count() })
       .from(studySets)
@@ -424,7 +473,7 @@ export async function createStudySet(
       .values({
         userId: input.userId,
         courseId: input.courseId,
-        materialId: input.materialId,
+        materialId,
         materialFilename: input.materialFilename,
         scope: input.scope,
         kind: input.kind,
@@ -444,7 +493,7 @@ export async function createStudySet(
           front: card.front,
           back: card.back,
           topic: card.topic,
-          sourceMaterialId: card.sourceMaterialId,
+          sourceMaterialId: sourceMaterialId(card.sourceMaterialId),
           sourceFilename: card.sourceFilename,
           sourcePageNumber: card.sourcePageNumber,
         })),
@@ -459,7 +508,7 @@ export async function createStudySet(
           correctIndex: question.correctIndex,
           explanation: question.explanation,
           topic: question.topic,
-          sourceMaterialId: question.sourceMaterialId,
+          sourceMaterialId: sourceMaterialId(question.sourceMaterialId),
           sourceFilename: question.sourceFilename,
           sourcePageNumber: question.sourcePageNumber,
         })),
