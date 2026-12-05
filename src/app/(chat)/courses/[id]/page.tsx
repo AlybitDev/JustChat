@@ -63,7 +63,7 @@ export default async function CoursePage({ params }: PageProps) {
     countGenerationsSince(user.id, startOfUtcDay()),
     countCourseDueCards(user.id, course.id),
     getCourseReviewActivity(user.id, course.id),
-    getCourseTopicMastery(user.id, course.id),
+    course.topicMasteryEnabled ? getCourseTopicMastery(user.id, course.id) : Promise.resolve(null),
     // Index materials uploaded before chunking existed. The first batch is
     // capped; the retrieval layer also backfills before searching.
     ensureCourseMaterialChunks(user.id, course.id),
@@ -127,7 +127,7 @@ export default async function CoursePage({ params }: PageProps) {
 
         <ReviewActivity activity={activity} />
 
-        <TopicMasteryPanel mastery={mastery} />
+        {mastery ? <TopicMasteryPanel mastery={mastery} /> : null}
 
         <section aria-labelledby="start-heading" className="mt-9">
           <h2 className="text-lg font-medium" id="start-heading">
