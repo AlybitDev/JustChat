@@ -8,9 +8,9 @@ import { deleteStoredMaterial } from "@/lib/storage";
 import type { CourseSummary } from "@/types/study";
 
 /**
- * Course reads intentionally exclude the legacy `topic_mastery_enabled`
- * column. This build can run after a later migration drops it, so the drop
- * does not break the previous release during rollout.
+ * Explicit columns keep course queries independent of the legacy
+ * `topic_mastery_enabled` column, which still exists in databases until the
+ * follow-up drop migration.
  */
 const courseColumns = {
   id: courses.id,
@@ -22,7 +22,7 @@ const courseColumns = {
   updatedAt: courses.updatedAt,
 };
 
-export type CourseRecord = Omit<Course, "topicMasteryEnabled">;
+export type CourseRecord = Course;
 
 export function toCourseSummary(course: CourseRecord): CourseSummary {
   return {
