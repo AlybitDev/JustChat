@@ -6,7 +6,11 @@ import {
   buildFlashcardPrompt,
   buildQuizPrompt,
   buildSystemPrompt,
+  COURSE_FLASHCARD_SYSTEM_PROMPT,
+  COURSE_QUIZ_SYSTEM_PROMPT,
+  FLASHCARD_SYSTEM_PROMPT,
   formatCourseSourceCitation,
+  QUIZ_SYSTEM_PROMPT,
 } from "./prompts";
 
 describe("buildSystemPrompt", () => {
@@ -79,6 +83,20 @@ describe("buildSystemPrompt", () => {
     expect(math).toContain("invent a unit");
     expect(math).toContain("before and after agree at the substituted values");
     expect(math).toContain("once per answer");
+  });
+});
+
+describe("generation system prompts", () => {
+  it("asks every generator for a reusable topic label", () => {
+    for (const prompt of [
+      FLASHCARD_SYSTEM_PROMPT,
+      QUIZ_SYSTEM_PROMPT,
+      COURSE_FLASHCARD_SYSTEM_PROMPT,
+      COURSE_QUIZ_SYSTEM_PROMPT,
+    ]) {
+      expect(prompt).toContain("Set `topic` to a short label of two to five words");
+      expect(prompt).toContain("reuse the same label");
+    }
   });
 });
 
