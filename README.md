@@ -35,7 +35,7 @@ The next milestone is study plans and dashboard-wide progress.
 The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, page-aware material chunks with ranked Postgres full-text search, course-scoped material tools with page citations and section labels, grounded flashcard and quiz generation from one material or the whole course with per-item citations, spaced flashcard review with a course-wide due queue, a review streak, seven-day activity, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. The next steps are:
 
 - **Study plans.** A plan generated from an exam date and available study time.
-- **Dashboard-wide progress.** Due reviews, streak, and weak topics across all courses.
+- **Dashboard-wide progress.** Due reviews and streak across all courses.
 - **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
 
 Study plans, dashboard-wide activity, and subject packs are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).

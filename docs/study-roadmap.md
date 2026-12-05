@@ -190,7 +190,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] A course-wide due queue across flashcard sets, with the existing per-card review path.
 - [x] Review streaks and seven-day history from UTC review days.
 - A study plan generated from an exam date and available study time.
-- Dashboard cards for due reviews, streak, and weak topics.
+- Dashboard cards for due reviews and streak.
 
 ### PR slices
 
