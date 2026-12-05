@@ -184,11 +184,11 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** turn review into a habit.
 
-**Status:** In progress. The scheduler and course-wide due queue shipped.
+**Status:** In progress. The scheduler, course-wide due queue, streaks, and seven-day activity shipped.
 
 - [x] A pure, unit-tested spaced-repetition scheduler (SM-2 style; shipped with the review UI).
 - [x] A course-wide due queue across flashcard sets, with the existing per-card review path.
-- Streaks and review history.
+- [x] Review streaks and seven-day history from UTC review days.
 - Mastery estimates per topic and weak-topic surfacing.
 - A study plan generated from an exam date and available study time.
 - Dashboard cards for due reviews, streak, and weak topics.
@@ -196,7 +196,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 ### PR slices
 
 1. [x] `feat(study): add a course-wide due review queue`
-2. [ ] `feat(study): add review streaks and history`
+2. [x] `feat(study): show review streaks and seven-day activity`
 3. [ ] `feat(study): surface weak topics and mastery`
 4. [ ] `feat(study): generate a study plan from an exam date`
 

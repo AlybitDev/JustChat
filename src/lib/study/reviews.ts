@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api";
 import { getDb } from "@/lib/db";
 import { cardReviews, cards, studySets, type CardReview } from "@/lib/db/schema";
 import { scheduleReview } from "@/lib/study/scheduler";
+import { summarizeReviewActivity, type ReviewActivitySummary } from "@/lib/study/streaks";
 import type { CardRating, CourseDueCard, StudyCardReview } from "@/types/study";
 
 /** Bound one course review session; the page reports any remaining cards. */
@@ -122,6 +123,39 @@ export async function countCourseDueCards(
     );
 
   return Number(row?.value ?? 0);
+}
+
+/**
+ * Review activity for one course. Reviews are grouped by UTC day; the pure
+ * helper fills the seven-day window and computes the current streak.
+ */
+export async function getCourseReviewActivity(
+  userId: string,
+  courseId: string,
+  now: Date = new Date(),
+): Promise<ReviewActivitySummary> {
+  const db = getDb();
+  const day = sql<string>`to_char(${cardReviews.reviewedAt} at time zone 'UTC', 'YYYY-MM-DD')`;
+
+  const rows = await db
+    .select({ day, count: count() })
+    .from(cardReviews)
+    .innerJoin(cards, eq(cardReviews.cardId, cards.id))
+    .innerJoin(studySets, eq(cards.studySetId, studySets.id))
+    .where(
+      and(
+        eq(cardReviews.userId, userId),
+        eq(studySets.userId, userId),
+        eq(studySets.courseId, courseId),
+      ),
+    )
+    .groupBy(day)
+    .orderBy(desc(day));
+
+  return summarizeReviewActivity(
+    rows.map((row) => ({ day: row.day, count: Number(row.count) })),
+    now,
+  );
 }
 
 /**

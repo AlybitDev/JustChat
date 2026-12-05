@@ -1,0 +1,71 @@
+import { Flame } from "lucide-react";
+
+import type { ReviewActivitySummary } from "@/lib/study/streaks";
+
+function weekdayLabel(date: string): string {
+  return new Date(`${date}T00:00:00.000Z`).toLocaleDateString("en-US", {
+    weekday: "short",
+    timeZone: "UTC",
+  });
+}
+
+export function ReviewActivity({ activity }: { activity: ReviewActivitySummary }) {
+  const maxCount = Math.max(1, ...activity.days.map((day) => day.count));
+  const reviewsLabel = `${activity.reviewsLast7Days} ${
+    activity.reviewsLast7Days === 1 ? "review" : "reviews"
+  } in the last 7 days`;
+
+  return (
+    <section aria-labelledby="activity-heading" className="mt-3">
+      <div className="border-border bg-card rounded-2xl border p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-xl">
+              <Flame className="size-5" />
+            </span>
+            <div>
+              <h2 className="font-medium" id="activity-heading">
+                Review activity
+              </h2>
+              <p className="text-muted-foreground mt-1 text-sm">
+                {activity.currentStreak > 0
+                  ? `${activity.currentStreak}-day streak · ${reviewsLabel}.`
+                  : activity.reviewsLast7Days > 0
+                    ? `No active streak · ${reviewsLabel}.`
+                    : "No active streak yet. Review a due card to start one."}
+              </p>
+            </div>
+          </div>
+          <span className="text-muted-foreground text-xs">
+            {activity.activeDays} of 7 active {activity.activeDays === 1 ? "day" : "days"}
+          </span>
+        </div>
+
+        <div
+          aria-label={`Review activity for the last seven days. ${reviewsLabel}.`}
+          className="mt-5 flex h-24 items-end gap-1.5"
+          role="img"
+        >
+          {activity.days.map((day) => (
+            <div className="flex h-full flex-1 flex-col justify-end gap-1" key={day.date}>
+              <span className="text-muted-foreground text-center text-[10px] tabular-nums">
+                {day.count}
+              </span>
+              <div
+                className="bg-accent/70 w-full rounded-t"
+                style={{
+                  height:
+                    day.count === 0 ? 4 : Math.max(12, Math.round((day.count / maxCount) * 64)),
+                }}
+                title={`${day.date}: ${day.count} ${day.count === 1 ? "review" : "reviews"}`}
+              />
+              <span className="text-muted-foreground text-center text-[10px]">
+                {weekdayLabel(day.date)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
