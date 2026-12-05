@@ -43,6 +43,7 @@ export function CourseActions({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const actionsButtonRef = useRef<HTMLButtonElement>(null);
+  const initialTopicMasteryRef = useRef(course.topicMasteryEnabled);
   const courseFolders = folders.filter((folder) => folder.scope === "course");
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -53,14 +54,22 @@ export function CourseActions({
     setBusy(true);
     setError(null);
     try {
+      const payload: {
+        name: string;
+        description: string;
+        topicMasteryEnabled?: boolean;
+      } = { name: nextName, description: description.trim() };
+
+      // Only send the flag when it changed while this dialog was open, so a
+      // stale form cannot revert an update made in another tab.
+      if (topicMasteryEnabled !== initialTopicMasteryRef.current) {
+        payload.topicMasteryEnabled = topicMasteryEnabled;
+      }
+
       const response = await fetch(`/api/courses/${course.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: nextName,
-          description: description.trim(),
-          topicMasteryEnabled,
-        }),
+        body: JSON.stringify(payload),
       });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -131,6 +140,7 @@ export function CourseActions({
             onClick={() => {
               setName(course.name);
               setDescription(course.description);
+              initialTopicMasteryRef.current = course.topicMasteryEnabled;
               setTopicMasteryEnabled(course.topicMasteryEnabled);
               setError(null);
               setEditOpen(true);
