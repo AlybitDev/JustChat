@@ -4,7 +4,6 @@ import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,7 +33,6 @@ export function SignInForm({ invitesEnabled }: { invitesEnabled: boolean }) {
         return;
       }
 
-      toast.success("Welcome back");
       router.push("/");
       router.refresh();
     } catch {
