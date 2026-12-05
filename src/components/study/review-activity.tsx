@@ -1,7 +1,6 @@
 import { Flame } from "lucide-react";
 
 import type { ReviewActivitySummary } from "@/lib/study/streaks";
-import { cn } from "@/lib/utils";
 
 function weekdayLabel(date: string): string {
   return new Date(`${date}T00:00:00.000Z`).toLocaleDateString("en-US", {
@@ -10,33 +9,24 @@ function weekdayLabel(date: string): string {
   });
 }
 
-export function ReviewActivity({
-  activity,
-  className,
-  headingLevel = 2,
-}: {
-  activity: ReviewActivitySummary;
-  className?: string;
-  headingLevel?: 2 | 3;
-}) {
-  const Heading = headingLevel === 2 ? "h2" : "h3";
+export function ReviewActivity({ activity }: { activity: ReviewActivitySummary }) {
   const maxCount = Math.max(1, ...activity.days.map((day) => day.count));
   const reviewsLabel = `${activity.reviewsLast7Days} ${
     activity.reviewsLast7Days === 1 ? "review" : "reviews"
   } in the last 7 days`;
 
   return (
-    <section aria-labelledby="activity-heading" className={cn("mt-3", className)}>
-      <div className="border-border bg-card h-full rounded-2xl border p-5">
+    <section aria-labelledby="activity-heading" className="mt-3">
+      <div className="border-border bg-card rounded-2xl border p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <span className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-xl">
               <Flame className="size-5" />
             </span>
             <div>
-              <Heading className="font-medium" id="activity-heading">
+              <h2 className="font-medium" id="activity-heading">
                 Review activity
-              </Heading>
+              </h2>
               <p className="text-muted-foreground mt-1 text-sm">
                 {activity.currentStreak > 0
                   ? `${activity.currentStreak}-day streak · ${reviewsLabel}.`

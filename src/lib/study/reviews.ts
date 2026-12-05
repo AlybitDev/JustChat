@@ -4,8 +4,7 @@ import { and, asc, count, desc, eq, isNull, lte, or, sql } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import { getDb } from "@/lib/db";
-import { cardReviews, cards, courses, studySets, type CardReview } from "@/lib/db/schema";
-import { summarizeDueReviews, type DueReviewSummary } from "@/lib/study/progress";
+import { cardReviews, cards, studySets, type CardReview } from "@/lib/db/schema";
 import { scheduleReview } from "@/lib/study/scheduler";
 import { summarizeReviewActivity, type ReviewActivitySummary } from "@/lib/study/streaks";
 import type { CardRating, CourseDueCard, StudyCardReview } from "@/types/study";
@@ -124,40 +123,6 @@ export async function countCourseDueCards(
     );
 
   return Number(row?.value ?? 0);
-}
-
-/**
- * Due across every flashcard set the user owns, grouped by course. The
- * dashboard links each course to its existing due review page.
- */
-export async function getUserDueReviewSummary(
-  userId: string,
-  now: Date = new Date(),
-): Promise<DueReviewSummary> {
-  const db = getDb();
-  const latestReview = latestReviewSubquery(userId);
-
-  const rows = await db
-    .select({
-      courseId: courses.id,
-      courseName: courses.name,
-      count: count(),
-    })
-    .from(cards)
-    .innerJoin(studySets, eq(cards.studySetId, studySets.id))
-    .innerJoin(courses, eq(studySets.courseId, courses.id))
-    .leftJoinLateral(latestReview, sql`true`)
-    .where(
-      and(
-        eq(studySets.userId, userId),
-        eq(courses.userId, userId),
-        eq(studySets.kind, "flashcard"),
-        or(isNull(latestReview.dueAt), lte(latestReview.dueAt, now)),
-      ),
-    )
-    .groupBy(courses.id, courses.name);
-
-  return summarizeDueReviews(rows);
 }
 
 /**
