@@ -16,12 +16,14 @@ import { CourseMaterials } from "@/components/study/course-materials";
 import { ReviewActivity } from "@/components/study/review-activity";
 import { StudySetGenerateDialog } from "@/components/study/study-set-generate-dialog";
 import { StudySetList } from "@/components/study/study-set-list";
+import { TopicMasteryPanel } from "@/components/study/topic-mastery";
 import { Button } from "@/components/ui/button";
 import { requireUserPage } from "@/lib/auth/session";
 import { listCourseConversations } from "@/lib/chat/service";
 import { getCourse, toCourseSummary } from "@/lib/study/courses";
 import { listFolders } from "@/lib/study/folders";
 import { ensureCourseMaterialChunks, listCourseMaterials } from "@/lib/study/materials";
+import { getCourseTopicMastery } from "@/lib/study/mastery-data";
 import { STUDY_MODES, STUDY_MODE_META } from "@/lib/study/modes";
 import { countCourseDueCards, getCourseReviewActivity } from "@/lib/study/reviews";
 import { countGenerationsSince, listCourseStudySets } from "@/lib/study/study-sets";
@@ -51,6 +53,7 @@ export default async function CoursePage({ params }: PageProps) {
     generationsUsed,
     dueCount,
     activity,
+    mastery,
   ] = await Promise.all([
     listCourseConversations(user.id, course.id),
     listFolders(user.id),
@@ -60,6 +63,7 @@ export default async function CoursePage({ params }: PageProps) {
     countGenerationsSince(user.id, startOfUtcDay()),
     countCourseDueCards(user.id, course.id),
     getCourseReviewActivity(user.id, course.id),
+    getCourseTopicMastery(user.id, course.id),
     // Index materials uploaded before chunking existed. The first batch is
     // capped; the retrieval layer also backfills before searching.
     ensureCourseMaterialChunks(user.id, course.id),
@@ -122,6 +126,8 @@ export default async function CoursePage({ params }: PageProps) {
         </section>
 
         <ReviewActivity activity={activity} />
+
+        <TopicMasteryPanel mastery={mastery} />
 
         <section aria-labelledby="start-heading" className="mt-9">
           <h2 className="text-lg font-medium" id="start-heading">
