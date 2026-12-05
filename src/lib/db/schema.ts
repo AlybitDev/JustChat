@@ -192,6 +192,9 @@ export const courses = pgTable(
     folderId: uuid("folder_id").references(() => folders.id, { onDelete: "set null" }),
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
+    // Removed feature flag. Application reads omit this column; drop it in a
+    // follow-up migration after this build has rolled out.
+    topicMasteryEnabled: boolean("topic_mastery_enabled").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

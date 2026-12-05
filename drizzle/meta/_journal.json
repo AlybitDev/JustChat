@@ -127,13 +127,6 @@
       "when": 1796467028146,
       "tag": "0017_keen_aqueduct",
       "breakpoints": true
-    },
-    {
-      "idx": 18,
-      "version": "7",
-      "when": 1796471297216,
-      "tag": "0018_majestic_deathbird",
-      "breakpoints": true
     }
   ]
 }

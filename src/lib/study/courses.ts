@@ -7,7 +7,24 @@ import { courses, materials, users, type Course } from "@/lib/db/schema";
 import { deleteStoredMaterial } from "@/lib/storage";
 import type { CourseSummary } from "@/types/study";
 
-export function toCourseSummary(course: Course): CourseSummary {
+/**
+ * Course reads intentionally exclude the legacy `topic_mastery_enabled`
+ * column. This build can run after a later migration drops it, so the drop
+ * does not break the previous release during rollout.
+ */
+const courseColumns = {
+  id: courses.id,
+  userId: courses.userId,
+  folderId: courses.folderId,
+  name: courses.name,
+  description: courses.description,
+  createdAt: courses.createdAt,
+  updatedAt: courses.updatedAt,
+};
+
+export type CourseRecord = Omit<Course, "topicMasteryEnabled">;
+
+export function toCourseSummary(course: CourseRecord): CourseSummary {
   return {
     id: course.id,
     name: course.name,
@@ -21,7 +38,7 @@ export function toCourseSummary(course: Course): CourseSummary {
 export async function listCourses(userId: string): Promise<CourseSummary[]> {
   const db = getDb();
   const rows = await db
-    .select()
+    .select(courseColumns)
     .from(courses)
     .where(eq(courses.userId, userId))
     .orderBy(desc(courses.updatedAt))
@@ -36,7 +53,7 @@ export async function listCoursesInFolder(
 ): Promise<CourseSummary[]> {
   const db = getDb();
   const rows = await db
-    .select()
+    .select(courseColumns)
     .from(courses)
     .where(and(eq(courses.userId, userId), eq(courses.folderId, folderId)))
     .orderBy(desc(courses.updatedAt))
@@ -45,10 +62,10 @@ export async function listCoursesInFolder(
   return rows.map(toCourseSummary);
 }
 
-export async function getCourse(userId: string, courseId: string): Promise<Course | null> {
+export async function getCourse(userId: string, courseId: string): Promise<CourseRecord | null> {
   const db = getDb();
   const [course] = await db
-    .select()
+    .select(courseColumns)
     .from(courses)
     .where(and(eq(courses.id, courseId), eq(courses.userId, userId)))
     .limit(1);
@@ -61,7 +78,7 @@ export async function createCourse(input: {
   name: string;
   description: string;
   folderId: string | null;
-}): Promise<Course> {
+}): Promise<CourseRecord> {
   const db = getDb();
   const [course] = await db
     .insert(courses)
@@ -71,7 +88,7 @@ export async function createCourse(input: {
       description: input.description,
       folderId: input.folderId,
     })
-    .returning();
+    .returning(courseColumns);
 
   if (!course) throw new Error("Could not create course");
   return course;
@@ -81,7 +98,7 @@ export async function updateCourse(
   userId: string,
   courseId: string,
   input: { name?: string; description?: string; folderId?: string | null },
-): Promise<Course | null> {
+): Promise<CourseRecord | null> {
   const db = getDb();
   const values: {
     updatedAt: Date;
@@ -99,7 +116,7 @@ export async function updateCourse(
     .update(courses)
     .set(values)
     .where(and(eq(courses.id, courseId), eq(courses.userId, userId)))
-    .returning();
+    .returning(courseColumns);
 
   return course ?? null;
 }

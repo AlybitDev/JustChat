@@ -25,7 +25,7 @@ import { resolveModel } from "@/lib/ai/resolve-model";
 import { getContextLimit } from "@/lib/ai/tokens";
 import { ApiError, handleRouteError, parseJsonBody } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
-import { getCourse } from "@/lib/study/courses";
+import { getCourse, type CourseRecord } from "@/lib/study/courses";
 import {
   generatedCardsSchema,
   prepareGeneratedCards,
@@ -63,7 +63,6 @@ import {
 } from "@/lib/study/study-sets";
 import { failGeneration, reserveGeneration } from "@/lib/study/usage";
 import { getSettings } from "@/lib/settings";
-import type { Course } from "@/lib/db/schema";
 import { createStudySetSchema, uuidParamSchema } from "@/lib/validators";
 import type { StudySetKind, StudySetScope } from "@/types/study";
 
@@ -162,7 +161,7 @@ type PreparedGeneration = {
  */
 async function prepareGeneration(input: {
   userId: string;
-  course: Course;
+  course: CourseRecord;
   scope: StudySetScope;
   materialId: string | null;
   kind: StudySetKind;
