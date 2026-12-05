@@ -6,15 +6,18 @@ import {
   createCourseSchema,
   createFolderSchema,
   createQuizAttemptSchema,
+  createStudyPlanTaskSchema,
   createStudySetSchema,
   hasModelContextRoom,
   messageCitationSchema,
   messageCitationsSchema,
   registerSchema,
   studyModeSchema,
+  studyPlanSettingsSchema,
   updateConversationSchema,
   updateCourseSchema,
   updateFolderSchema,
+  updateStudyPlanSessionSchema,
 } from "./validators";
 
 describe("model context validation", () => {
@@ -271,5 +274,57 @@ describe("message citation schema", () => {
         pageNumber: 0,
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("study plan schemas", () => {
+  it("accepts a real exam date and coerces minutes", () => {
+    const parsed = studyPlanSettingsSchema.parse({
+      examDate: " 2026-12-20 ",
+      minutesPerDay: "45",
+    });
+    expect(parsed).toEqual({ examDate: "2026-12-20", minutesPerDay: 45 });
+    expect(
+      studyPlanSettingsSchema.safeParse({
+        examDate: "2026-02-31",
+        minutesPerDay: 30,
+      }).success,
+    ).toBe(false);
+    expect(
+      studyPlanSettingsSchema.safeParse({
+        examDate: "2026-12-20",
+        minutesPerDay: 4,
+      }).success,
+    ).toBe(false);
+    expect(
+      studyPlanSettingsSchema.safeParse({
+        examDate: "2026-12-20",
+        minutesPerDay: 481,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("trims a custom task and defaults its minutes", () => {
+    const parsed = createStudyPlanTaskSchema.parse({
+      title: "  Practice integration  ",
+      date: "2026-12-06",
+    });
+    expect(parsed).toEqual({
+      title: "Practice integration",
+      date: "2026-12-06",
+      estimatedMinutes: 30,
+    });
+    expect(
+      createStudyPlanTaskSchema.safeParse({
+        title: "   ",
+        date: "2026-12-06",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("allows completion-only updates but rejects an empty update", () => {
+    expect(updateStudyPlanSessionSchema.safeParse({ completed: false }).success).toBe(true);
+    expect(updateStudyPlanSessionSchema.safeParse({}).success).toBe(false);
+    expect(updateStudyPlanSessionSchema.safeParse({ estimatedMinutes: 500 }).success).toBe(false);
   });
 });

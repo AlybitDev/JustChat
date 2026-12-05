@@ -6,6 +6,12 @@ import { messageStepExplanationsSchema } from "@/lib/math/step-contract";
 import { messageMathUnitsSchema } from "@/lib/math/unit-contract";
 import { hasStorableUnicode } from "@/lib/storable-text";
 import { messageCitationSchema, messageCitationsSchema } from "@/lib/study/citation-contract";
+import {
+  DEFAULT_CUSTOM_TASK_MINUTES,
+  MAX_STUDY_PLAN_MINUTES,
+  MIN_STUDY_PLAN_MINUTES,
+} from "@/lib/study/plan";
+import { isDateKey } from "@/lib/study/plan-dates";
 import { MAX_CARDS_PER_SET_LIMIT, MAX_QUIZ_CHOICES } from "@/lib/study/generation-limits";
 import { STUDY_MODES } from "@/lib/study/modes";
 import { CARD_RATINGS, FOLDER_SCOPES, STUDY_SET_KINDS, STUDY_SET_SCOPES } from "@/types/study";
@@ -116,6 +122,57 @@ export const updateCourseSchema = z
     {
       message: "Nothing to update",
     },
+  );
+
+export const dateKeySchema = z.string().trim().refine(isDateKey, "Choose a valid date");
+
+export const studyPlanSettingsSchema = z.object({
+  examDate: dateKeySchema,
+  minutesPerDay: z.coerce
+    .number()
+    .int("Enter whole minutes")
+    .min(MIN_STUDY_PLAN_MINUTES, `Use at least ${MIN_STUDY_PLAN_MINUTES} minutes`)
+    .max(MAX_STUDY_PLAN_MINUTES, `Use at most ${MAX_STUDY_PLAN_MINUTES} minutes`),
+});
+
+const studyPlanTaskTitleSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a task title")
+  .max(160, "Task titles are too long")
+  .refine(hasStorableUnicode, "Task title contains an unsupported character");
+
+export const createStudyPlanTaskSchema = z.object({
+  title: studyPlanTaskTitleSchema,
+  date: dateKeySchema,
+  estimatedMinutes: z.coerce
+    .number()
+    .int("Enter whole minutes")
+    .min(MIN_STUDY_PLAN_MINUTES, `Use at least ${MIN_STUDY_PLAN_MINUTES} minutes`)
+    .max(MAX_STUDY_PLAN_MINUTES, `Use at most ${MAX_STUDY_PLAN_MINUTES} minutes`)
+    .optional()
+    .default(DEFAULT_CUSTOM_TASK_MINUTES),
+});
+
+export const updateStudyPlanSessionSchema = z
+  .object({
+    title: studyPlanTaskTitleSchema.optional(),
+    date: dateKeySchema.optional(),
+    estimatedMinutes: z.coerce
+      .number()
+      .int("Enter whole minutes")
+      .min(MIN_STUDY_PLAN_MINUTES, `Use at least ${MIN_STUDY_PLAN_MINUTES} minutes`)
+      .max(MAX_STUDY_PLAN_MINUTES, `Use at most ${MAX_STUDY_PLAN_MINUTES} minutes`)
+      .optional(),
+    completed: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.title !== undefined ||
+      value.date !== undefined ||
+      value.estimatedMinutes !== undefined ||
+      value.completed !== undefined,
+    { message: "Nothing to update" },
   );
 
 const conversationTitleTextSchema = z

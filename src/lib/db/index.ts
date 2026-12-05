@@ -27,6 +27,9 @@ export function getDb(): Database {
   const client = postgres(url, {
     max: 10,
     prepare: false,
+    // Drizzle passes `date` values through as text. Pin ISO so a server-level
+    // DateStyle such as `SQL, MDY` cannot change `YYYY-MM-DD` into `12/20/2026`.
+    connection: { DateStyle: "ISO, MDY" },
   });
   const db = createDb(client);
 

@@ -118,3 +118,49 @@ export type StudySetDetail = StudySetSummary & {
   quizQuestions: QuizQuestion[];
   attempts: QuizAttemptSummary[];
 };
+
+export const STUDY_PLAN_SESSION_KINDS = ["material", "custom"] as const;
+
+export type StudyPlanSessionKind = (typeof STUDY_PLAN_SESSION_KINDS)[number];
+
+export type StudyPlanSession = {
+  id: string;
+  kind: StudyPlanSessionKind;
+  date: string;
+  position: number;
+  title: string;
+  materialId: string | null;
+  materialFilename: string | null;
+  pageStart: number | null;
+  pageEnd: number | null;
+  estimatedMinutes: number;
+  completedAt: string | null;
+};
+
+export type StudyPlanDaySummary = {
+  date: string;
+  sessions: StudyPlanSession[];
+  totalMinutes: number;
+  completedMinutes: number;
+  completedSessions: number;
+  overCapacityMinutes: number;
+};
+
+export type StudyPlanDetail = {
+  id: string;
+  courseId: string;
+  examDate: string;
+  minutesPerDay: number;
+  unscheduledPages: number;
+  createdAt: string;
+  updatedAt: string;
+  status: "active" | "expired";
+  daysUntilExam: number;
+  today: StudyPlanDaySummary | null;
+  days: StudyPlanDaySummary[];
+  totalSessions: number;
+  completedSessions: number;
+  totalMinutes: number;
+  completedMinutes: number;
+  overCapacityMinutes: number;
+};
