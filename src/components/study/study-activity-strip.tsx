@@ -31,35 +31,33 @@ export function StudyActivityStrip({ activity }: { activity: ReviewActivitySumma
               Study activity
             </h2>
             <p className="text-muted-foreground mt-0.5 text-xs">
-              {activity.currentStreak > 0
-                ? `${activity.currentStreak}-day streak · ${cardsLabel}.`
-                : activity.reviewsLast7Days > 0
-                  ? `No active streak · ${cardsLabel}.`
-                  : "No study activity yet. Practice a card to start a streak."}
+              {activity.reviewsLast7Days > 0
+                ? `${cardsLabel}.`
+                : "No cards studied in the last 7 days."}
             </p>
           </div>
         </div>
         <div className="ml-auto flex items-center gap-3">
           <div
             aria-label={`Study activity for the last seven days. ${cardsLabel}.`}
-            className="flex h-8 items-end gap-1"
+            className="flex h-12 items-end gap-1.5"
             role="img"
           >
             {activity.days.map((day) => (
-              <div className="flex h-full w-2 flex-col justify-end" key={day.date}>
+              <div className="flex h-full w-5 flex-col justify-end" key={day.date}>
                 <div
                   className="bg-accent/70 w-full rounded-t"
                   style={{
                     height:
-                      day.count === 0 ? 3 : Math.max(8, Math.round((day.count / maxCount) * 32)),
+                      day.count === 0 ? 4 : Math.max(12, Math.round((day.count / maxCount) * 48)),
                   }}
                   title={`${day.date}: ${day.count} ${day.count === 1 ? "card" : "cards"}`}
                 />
               </div>
             ))}
           </div>
-          <span className="text-muted-foreground text-xs">
-            {activity.activeDays} of 7 active {activity.activeDays === 1 ? "day" : "days"}
+          <span className="text-muted-foreground text-sm font-medium tabular-nums">
+            {activity.currentStreak > 0 ? `${activity.currentStreak}-day streak` : "No streak"}
           </span>
         </div>
         <ul className="sr-only">
