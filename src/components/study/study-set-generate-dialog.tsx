@@ -20,6 +20,8 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { MaterialSummary, StudySetKind, StudySetSummary } from "@/types/study";
 
+const COURSE_SCOPE_VALUE = "__course__";
+
 export function StudySetGenerateDialog({
   courseId,
   materials,
@@ -41,9 +43,12 @@ export function StudySetGenerateDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const courseOption = materials.length > 1;
+  const selectionIsCourse = courseOption && selectedMaterialId === COURSE_SCOPE_VALUE;
   const materialId = materials.some((material) => material.id === selectedMaterialId)
     ? selectedMaterialId
     : (materials[0]?.id ?? "");
+  const sourceValue = selectionIsCourse ? COURSE_SCOPE_VALUE : materialId;
 
   const noMaterials = materials.length === 0;
   const exhausted = remaining <= 0;
@@ -53,7 +58,7 @@ export function StudySetGenerateDialog({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!materialId) return;
+    if (!selectionIsCourse && !materialId) return;
 
     setBusy(true);
     setError(null);
@@ -61,7 +66,9 @@ export function StudySetGenerateDialog({
       const response = await fetch(`/api/courses/${courseId}/study-sets`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ materialId, count, kind }),
+        body: JSON.stringify(
+          selectionIsCourse ? { scope: "course", count, kind } : { materialId, count, kind },
+        ),
       });
       const payload = (await response.json().catch(() => null)) as {
         studySet?: StudySetSummary;
@@ -102,19 +109,24 @@ export function StudySetGenerateDialog({
           <DialogTitle>{isQuiz ? "Generate quiz" : "Generate flashcards"}</DialogTitle>
           <DialogDescription>
             {isQuiz
-              ? "Questions are built from one uploaded material and cite the page they came from. Answers stay hidden until you submit the quiz."
-              : "Cards are built from one uploaded material and cite the page they came from. The answer is hidden until you reveal it on the set page."}
+              ? "Questions are built from one material or the whole course and cite the page they came from. Answers stay hidden until you submit the quiz."
+              : "Cards are built from one material or the whole course and cite the page they came from. The answer is hidden until you reveal it on the set page."}
           </DialogDescription>
         </DialogHeader>
 
         <form className="space-y-4" onSubmit={submit}>
           <div className="space-y-2">
-            <Label htmlFor={`study-set-material-${kind}`}>Material</Label>
+            <Label htmlFor={`study-set-material-${kind}`}>Source</Label>
             <NativeSelect
               id={`study-set-material-${kind}`}
               onChange={(event) => setSelectedMaterialId(event.target.value)}
-              value={materialId}
+              value={sourceValue}
             >
+              {courseOption ? (
+                <option value={COURSE_SCOPE_VALUE}>
+                  All course materials ({materials.length} files)
+                </option>
+              ) : null}
               {materials.map((material) => (
                 <option key={material.id} value={material.id}>
                   {material.filename} ({material.pageCount}{" "}
@@ -122,6 +134,12 @@ export function StudySetGenerateDialog({
                 </option>
               ))}
             </NativeSelect>
+            {courseOption ? (
+              <p className="text-muted-foreground text-xs">
+                Whole-course sets spread the context across materials and cite each item&apos;s
+                source page.
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-2">
@@ -165,7 +183,7 @@ export function StudySetGenerateDialog({
             <Button onClick={() => setOpen(false)} type="button" variant="ghost">
               Cancel
             </Button>
-            <Button disabled={disabled || !materialId} type="submit">
+            <Button disabled={disabled || (!selectionIsCourse && !materialId)} type="submit">
               {busy ? "Generating…" : "Generate"}
             </Button>
           </DialogFooter>

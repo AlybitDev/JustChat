@@ -186,6 +186,14 @@ describe("study generation schemas", () => {
     expect(createStudySetSchema.safeParse({ materialId, kind: "deck" }).success).toBe(false);
   });
 
+  it("requires a material for material scope but not for course scope", () => {
+    expect(createStudySetSchema.parse({ materialId }).scope).toBe("material");
+    expect(createStudySetSchema.safeParse({}).success).toBe(false);
+    expect(createStudySetSchema.safeParse({ scope: "course" }).success).toBe(true);
+    expect(createStudySetSchema.parse({ scope: "course", materialId }).materialId).toBe(materialId);
+    expect(createStudySetSchema.safeParse({ scope: "library" }).success).toBe(false);
+  });
+
   it("caps a quiz choice index at the supported maximum", () => {
     const attemptId = "00000000-0000-4000-8000-000000000003";
     const questionId = "00000000-0000-4000-8000-000000000002";

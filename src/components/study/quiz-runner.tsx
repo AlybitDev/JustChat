@@ -202,7 +202,7 @@ export function QuizRunner({
 
                 <div className="mt-3">
                   <Badge variant="outline">
-                    Source: {materialFilename}
+                    Source: {item.sourceFilename ?? materialFilename}
                     {item.sourcePageNumber ? `, p. ${item.sourcePageNumber}` : ""}
                   </Badge>
                 </div>

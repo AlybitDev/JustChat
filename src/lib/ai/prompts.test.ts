@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { buildFlashcardPrompt, buildQuizPrompt, buildSystemPrompt } from "./prompts";
+import {
+  buildCourseFlashcardPrompt,
+  buildCourseQuizPrompt,
+  buildFlashcardPrompt,
+  buildQuizPrompt,
+  buildSystemPrompt,
+  formatCourseSourceCitation,
+} from "./prompts";
 
 describe("buildSystemPrompt", () => {
   it("includes the shared study rules for every mode", () => {
@@ -113,5 +120,60 @@ describe("buildQuizPrompt", () => {
     expect(prompt).toContain("correctAnswer");
     expect(prompt).toContain("[notes.pdf, p. 2]");
     expect(prompt).toContain("marker");
+  });
+});
+
+describe("course prompts", () => {
+  const input = {
+    courseName: "Linear algebra",
+    materialCount: 2,
+    count: 3,
+    sources: [
+      {
+        sourceId: "S0001",
+        filename: "vectors.pdf",
+        pageNumber: 4,
+        section: "Dot product",
+        content: "The dot product is a scalar.",
+      },
+      {
+        sourceId: "S0002",
+        filename: "notes.txt",
+        pageNumber: 1,
+        section: null,
+        content: "A matrix is a rectangular array.",
+      },
+    ],
+    truncated: false,
+  };
+
+  it("labels each excerpt with a source id and citation", () => {
+    const prompt = buildCourseFlashcardPrompt(input, "marker");
+
+    expect(prompt).toContain("Create exactly 3 flashcards");
+    expect(prompt).toContain("Draw from 2 course materials");
+    expect(prompt).toContain("S0001 [vectors.pdf, p. 4] — Dot product");
+    expect(prompt).toContain("S0002 [notes.txt, p. 1]");
+    expect(prompt).toContain("Never invent a source label");
+  });
+
+  it("uses the same citation label for the prompt and the budget estimate", () => {
+    const citation = formatCourseSourceCitation(
+      {
+        sourceId: "S0002",
+        filename: "notes.txt",
+        pageNumber: 1,
+        section: "Line\nbreaks",
+      },
+      "S9999",
+    );
+
+    expect(citation).toBe("S9999 [notes.txt, p. 1] — Line breaks");
+    expect(buildCourseQuizPrompt(input, "marker")).toContain("multiple-choice questions");
+  });
+
+  it("mentions a partial library when sources were truncated", () => {
+    const prompt = buildCourseQuizPrompt({ ...input, truncated: true }, "marker");
+    expect(prompt).toContain("Only part of the course materials");
   });
 });

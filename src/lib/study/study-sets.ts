@@ -1,12 +1,13 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, gte } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, notExists, sql, type SQLWrapper } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import { getDb } from "@/lib/db";
 import {
   cards,
   courses,
+  materialChunks,
   materialPages,
   materials,
   quizAttempts,
@@ -18,6 +19,7 @@ import {
   type QuizQuestionRow,
   type StudySet,
 } from "@/lib/db/schema";
+import type { CourseGenerationSource } from "@/lib/study/generation-context";
 import { MAX_STUDY_SETS_PER_COURSE } from "@/lib/study/generation-limits";
 import type { PreparedCard } from "@/lib/study/flashcards";
 import type { PreparedQuestion } from "@/lib/study/quizzes";
@@ -28,13 +30,21 @@ import type {
   StudyCard,
   StudyCardReview,
   StudySetDetail,
+  StudySetScope,
   StudySetSummary,
 } from "@/types/study";
+
+/** Evenly sampled excerpts per material for one course-wide generation. */
+export const COURSE_GENERATION_SOURCES_PER_MATERIAL = 24;
+
+/** Bound one page excerpt before it reaches memory or the prompt budget. */
+export const COURSE_GENERATION_SOURCE_MAX_CHARS = 4_000;
 
 export function toStudySetSummary(set: StudySet): StudySetSummary {
   return {
     id: set.id,
     courseId: set.courseId,
+    scope: set.scope,
     materialId: set.materialId,
     materialFilename: set.materialFilename,
     kind: set.kind,
@@ -51,6 +61,7 @@ function toStudyCard(card: Card, review: StudyCardReview | null): StudyCard {
     front: card.front,
     back: card.back,
     topic: card.topic,
+    sourceFilename: card.sourceFilename,
     sourcePageNumber: card.sourcePageNumber,
     review,
   };
@@ -63,6 +74,7 @@ function toQuizQuestion(question: QuizQuestionRow): QuizQuestion {
     prompt: question.prompt,
     choices: question.choices,
     topic: question.topic,
+    sourceFilename: question.sourceFilename,
     sourcePageNumber: question.sourcePageNumber,
   };
 }
@@ -222,6 +234,149 @@ export async function getGenerationMaterial(
   return { material, pages };
 }
 
+type SampledSourceRow = CourseGenerationSource & { materialCreatedAt: Date };
+
+/**
+ * Load excerpts across every material in the course for one course-wide
+ * generation. Indexed chunks are sampled evenly per material; materials with
+ * no chunks (legacy or over the indexing cap) fall back to page rows. Both
+ * queries filter on the authenticated user and the course.
+ */
+export async function getCourseGenerationSources(
+  userId: string,
+  courseId: string,
+): Promise<CourseGenerationSource[]> {
+  const db = getDb();
+  const perMaterial = COURSE_GENERATION_SOURCES_PER_MATERIAL;
+
+  const rankedChunks = db.$with("ranked_course_chunks").as(
+    db
+      .select({
+        materialId: materials.id,
+        filename: materials.filename,
+        pageNumber: materialChunks.pageNumber,
+        pageCount: materials.pageCount,
+        section: materialChunks.section,
+        content: materialChunks.content,
+        materialCreatedAt: materials.createdAt,
+        rowNumber: sql<number>`row_number() over (
+          partition by ${materials.id}
+          order by ${materialChunks.pageNumber}, ${materialChunks.chunkIndex}
+        )`.as("row_number"),
+        sourceCount: sql<number>`count(*) over (partition by ${materials.id})`.as("source_count"),
+      })
+      .from(materialChunks)
+      .innerJoin(materials, eq(materialChunks.materialId, materials.id))
+      .where(and(eq(materials.userId, userId), eq(materials.courseId, courseId))),
+  );
+
+  const rankedPages = db.$with("ranked_course_pages").as(
+    db
+      .select({
+        materialId: materials.id,
+        filename: materials.filename,
+        pageNumber: materialPages.pageNumber,
+        pageCount: materials.pageCount,
+        section: sql<string | null>`null`.as("section"),
+        content:
+          sql<string>`left(${materialPages.content}, ${COURSE_GENERATION_SOURCE_MAX_CHARS})`.as(
+            "content",
+          ),
+        materialCreatedAt: materials.createdAt,
+        rowNumber: sql<number>`row_number() over (
+          partition by ${materials.id}
+          order by ${materialPages.pageNumber}
+        )`.as("row_number"),
+        sourceCount: sql<number>`count(*) over (partition by ${materials.id})`.as("source_count"),
+      })
+      .from(materialPages)
+      .innerJoin(materials, eq(materialPages.materialId, materials.id))
+      .where(
+        and(
+          eq(materials.userId, userId),
+          eq(materials.courseId, courseId),
+          notExists(
+            db
+              .select({ id: materialChunks.id })
+              .from(materialChunks)
+              .where(eq(materialChunks.materialId, materials.id)),
+          ),
+        ),
+      ),
+  );
+
+  const sourceSelection = (table: { rowNumber: SQLWrapper; sourceCount: SQLWrapper }) =>
+    sql`${table.rowNumber} = 1 or ${table.sourceCount} <= ${perMaterial} or mod(${table.rowNumber}, greatest(1, ceil(${table.sourceCount}::numeric / ${perMaterial}))::bigint) = 0`;
+
+  const [chunkRows, pageRows] = await Promise.all([
+    db
+      .with(rankedChunks)
+      .select({
+        materialId: rankedChunks.materialId,
+        filename: rankedChunks.filename,
+        pageNumber: rankedChunks.pageNumber,
+        pageCount: rankedChunks.pageCount,
+        section: rankedChunks.section,
+        content: rankedChunks.content,
+        materialCreatedAt: rankedChunks.materialCreatedAt,
+      })
+      .from(rankedChunks)
+      .where(
+        sourceSelection({
+          rowNumber: rankedChunks.rowNumber,
+          sourceCount: rankedChunks.sourceCount,
+        }),
+      )
+      .orderBy(
+        asc(rankedChunks.materialCreatedAt),
+        asc(rankedChunks.materialId),
+        asc(rankedChunks.pageNumber),
+      ),
+    db
+      .with(rankedPages)
+      .select({
+        materialId: rankedPages.materialId,
+        filename: rankedPages.filename,
+        pageNumber: rankedPages.pageNumber,
+        pageCount: rankedPages.pageCount,
+        section: rankedPages.section,
+        content: rankedPages.content,
+        materialCreatedAt: rankedPages.materialCreatedAt,
+      })
+      .from(rankedPages)
+      .where(
+        sourceSelection({
+          rowNumber: rankedPages.rowNumber,
+          sourceCount: rankedPages.sourceCount,
+        }),
+      )
+      .orderBy(
+        asc(rankedPages.materialCreatedAt),
+        asc(rankedPages.materialId),
+        asc(rankedPages.pageNumber),
+      ),
+  ]);
+
+  const rows: SampledSourceRow[] = [...chunkRows, ...pageRows];
+  rows.sort((left, right) => {
+    const byCreated = left.materialCreatedAt.getTime() - right.materialCreatedAt.getTime();
+    if (byCreated !== 0) return byCreated;
+    if (left.materialId !== right.materialId) {
+      return left.materialId.localeCompare(right.materialId);
+    }
+    return left.pageNumber - right.pageNumber;
+  });
+
+  return rows.map((row) => ({
+    materialId: row.materialId,
+    filename: row.filename,
+    pageNumber: row.pageNumber,
+    pageCount: row.pageCount,
+    section: row.section,
+    content: row.content,
+  }));
+}
+
 type StudySetItems =
   { kind: "flashcard"; cards: PreparedCard[] } | { kind: "quiz"; questions: PreparedQuestion[] };
 
@@ -229,7 +384,8 @@ export async function createStudySet(
   input: {
     userId: string;
     courseId: string;
-    materialId: string;
+    scope: StudySetScope;
+    materialId: string | null;
     materialFilename: string;
     title: string;
     modelId: string;
@@ -270,6 +426,7 @@ export async function createStudySet(
         courseId: input.courseId,
         materialId: input.materialId,
         materialFilename: input.materialFilename,
+        scope: input.scope,
         kind: input.kind,
         title: input.title,
         cardCount: itemCount,
@@ -287,6 +444,8 @@ export async function createStudySet(
           front: card.front,
           back: card.back,
           topic: card.topic,
+          sourceMaterialId: card.sourceMaterialId,
+          sourceFilename: card.sourceFilename,
           sourcePageNumber: card.sourcePageNumber,
         })),
       );
@@ -300,6 +459,8 @@ export async function createStudySet(
           correctIndex: question.correctIndex,
           explanation: question.explanation,
           topic: question.topic,
+          sourceMaterialId: question.sourceMaterialId,
+          sourceFilename: question.sourceFilename,
           sourcePageNumber: question.sourcePageNumber,
         })),
       );

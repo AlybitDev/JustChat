@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { generatedCardsSchema, normalizeCardKey, prepareGeneratedCards } from "./flashcards";
+import {
+  generatedCardsSchema,
+  normalizeCardKey,
+  prepareGeneratedCards,
+  prepareGeneratedCourseCards,
+} from "./flashcards";
 
 const card = (front: string, back = "answer", sourcePageNumber?: number) => ({
   front,
@@ -70,5 +75,61 @@ describe("prepareGeneratedCards", () => {
     );
 
     expect(result.cards[0]).toMatchObject({ front: "prompt", back: "answer", topic: null });
+  });
+});
+
+describe("prepareGeneratedCourseCards", () => {
+  const sources = new Map([
+    [
+      "S0002",
+      {
+        materialId: "00000000-0000-4000-8000-000000000010",
+        filename: "vectors.pdf",
+        pageNumber: 4,
+      },
+    ],
+  ]);
+
+  it("maps a course source id to its material and page", () => {
+    const result = prepareGeneratedCourseCards(
+      [
+        { front: "mapped", back: "answer", sourceId: "S0002", sourcePageNumber: 99 },
+        { front: "unknown", back: "answer", sourceId: "S9999", sourcePageNumber: 4 },
+      ],
+      { limit: 10, sources },
+    );
+
+    expect(result.cards[0]).toMatchObject({
+      sourceMaterialId: "00000000-0000-4000-8000-000000000010",
+      sourceFilename: "vectors.pdf",
+      sourcePageNumber: 4,
+    });
+    expect(result.cards[1]).toMatchObject({
+      sourceMaterialId: null,
+      sourceFilename: null,
+      sourcePageNumber: null,
+    });
+  });
+
+  it("accepts a lower-case course source id", () => {
+    const result = prepareGeneratedCourseCards(
+      [{ front: "mapped", back: "answer", sourceId: "s0002" }],
+      { limit: 10, sources },
+    );
+
+    expect(result.cards[0]?.sourceFilename).toBe("vectors.pdf");
+  });
+
+  it("keeps a card without a source id but stores no citation", () => {
+    const result = prepareGeneratedCourseCards([{ front: "plain", back: "answer" }], {
+      limit: 10,
+      sources,
+    });
+
+    expect(result.cards[0]).toMatchObject({
+      front: "plain",
+      sourceFilename: null,
+      sourcePageNumber: null,
+    });
   });
 });

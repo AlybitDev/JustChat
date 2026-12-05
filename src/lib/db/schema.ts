@@ -24,6 +24,7 @@ import {
   CARD_RATINGS,
   FOLDER_SCOPES,
   STUDY_SET_KINDS,
+  STUDY_SET_SCOPES,
   type QuizAttemptAnswer,
 } from "@/types/study";
 
@@ -59,6 +60,8 @@ export const messageStatusEnum = pgEnum("message_status", [
 ]);
 
 export const studySetKindEnum = pgEnum("study_set_kind", STUDY_SET_KINDS);
+
+export const studySetScopeEnum = pgEnum("study_set_scope", STUDY_SET_SCOPES);
 
 export const cardRatingEnum = pgEnum("card_rating", CARD_RATINGS);
 
@@ -278,7 +281,10 @@ export const studySets = pgTable(
       .notNull()
       .references(() => courses.id, { onDelete: "cascade" }),
     materialId: uuid("material_id").references(() => materials.id, { onDelete: "set null" }),
+    // Display label: the filename for material scope, a material-count label
+    // for course scope. Per-item citations carry the exact filename.
     materialFilename: text("material_filename").notNull(),
+    scope: studySetScopeEnum("scope").notNull().default("material"),
     kind: studySetKindEnum("kind").notNull(),
     title: text("title").notNull(),
     cardCount: integer("card_count").notNull(),
@@ -305,10 +311,19 @@ export const cards = pgTable(
     front: text("front").notNull(),
     back: text("back").notNull(),
     topic: text("topic"),
+    // Snapshot per item so a course-wide card keeps its citation after the
+    // source material is deleted. Null falls back to the study-set label.
+    sourceMaterialId: uuid("source_material_id").references(() => materials.id, {
+      onDelete: "set null",
+    }),
+    sourceFilename: text("source_filename"),
     sourcePageNumber: integer("source_page_number"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("cards_study_set_position_idx").on(table.studySetId, table.position)],
+  (table) => [
+    uniqueIndex("cards_study_set_position_idx").on(table.studySetId, table.position),
+    index("cards_source_material_idx").on(table.sourceMaterialId),
+  ],
 );
 
 export const quizQuestions = pgTable(
@@ -324,11 +339,16 @@ export const quizQuestions = pgTable(
     correctIndex: integer("correct_index").notNull(),
     explanation: text("explanation").notNull(),
     topic: text("topic"),
+    sourceMaterialId: uuid("source_material_id").references(() => materials.id, {
+      onDelete: "set null",
+    }),
+    sourceFilename: text("source_filename"),
     sourcePageNumber: integer("source_page_number"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     uniqueIndex("quiz_questions_study_set_position_idx").on(table.studySetId, table.position),
+    index("quiz_questions_source_material_idx").on(table.sourceMaterialId),
   ],
 );
 

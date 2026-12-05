@@ -21,7 +21,7 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 
 ## 1. Project overview
 
-JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, generated flashcards and quizzes, per-set flashcard review, verified citation chips in tutor answers, deterministic function plots rendered from validated specs, numeric equation checks evaluated by the app, deterministic unit conversion and significant-figure helpers, and app-checked step-by-step math explanations. Later phases add retrieval and course-wide review progress. Do not describe planned study features as shipped.
+JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, ranked full-text chunk retrieval, generated flashcards and quizzes from one material or the whole course, per-set flashcard review, verified citation chips in tutor answers, deterministic function plots rendered from validated specs, numeric equation checks evaluated by the app, deterministic unit conversion and significant-figure helpers, and app-checked step-by-step math explanations. Later phases add course-wide review progress. Do not describe planned study features as shipped.
 
 ### Product principles
 
@@ -58,11 +58,12 @@ Shipped so far:
 - One-level course folders and chat folders. Course folders contain only courses; chat folders contain only chats.
 - KaTeX rendering for inline and display math, including normalized one-line display equations.
 - Private PDF/text course materials with page-aware extraction and scanned-PDF rejection.
-- Page-aware material chunks with heading-derived section labels and a Postgres full-text index, built on upload and lazily backfilled for older materials. Materials over the chunk cap keep the page-search fallback and are not retried. Tutor search ranks the best chunk per page. The page scan covers unchunked and over-cap material, and all material only when no chunk matches. Chunked non-English material can therefore be missed when another material's chunk matches. Course-wide generation is still planned.
+- Page-aware material chunks with heading-derived section labels and a Postgres full-text index, built on upload and lazily backfilled for older materials. Materials over the chunk cap keep the page-search fallback and are not retried. Tutor search ranks the best chunk per page. The page scan covers unchunked and over-cap material, and all material only when no chunk matches. Chunked non-English material can therefore be missed when another material's chunk matches.
+- Course-wide generation samples chunks across every material in the course, labels each excerpt, and stores the exact material and page behind each card or quiz question. Material-scoped generation remains available.
 - Course-scoped tools to list, search, and read extracted material pages, with page citations and prompt-injection defenses.
-- Grounded flashcard generation validated with Zod, deduplicated, capped per set and per day, and persisted with page citations.
+- Grounded flashcard generation from one material or the whole course, validated with Zod, deduplicated, capped per set and per day, and persisted with per-item page citations.
 - Flashcard review with reveal, again/hard/good/easy ratings, per-card due dates from a pure scheduler, and a per-set due count.
-- Grounded multiple-choice quiz generation with Zod validation, page citations, server-side grading, and saved attempts.
+- Grounded multiple-choice quiz generation from one material or the whole course, with Zod validation, per-item page citations, server-side grading, and saved attempts.
 - Tutor citation rendering: answers show verified source chips for pages the material tools returned, and unverified chips for pages the model cites without retrieving.
 - Deterministic function plots: the model calls `plot_function` with a validated cartesian, parametric, polar, or expression-sampled scatter spec; the app stores the spec and renders a theme-aware, expandable chart.
 - Numeric equation checks: the model calls `check_equation` with both sides and finite substitutions; the app evaluates them with the restricted parser, stores the verified or failed result, and renders it separately from model reasoning.
@@ -74,15 +75,15 @@ Planned next:
 - A course-wide due queue, streaks, and review progress.
 - Caps for material size, generations per deployment day, and a deployment-wide generation budget (partially shipped with flashcard and quiz caps).
 
-The core material -> practice -> review loop is the priority. Do not start retrieval, subject-pack, or course-wide progress work ahead of the phase order in `docs/study-roadmap.md`.
+The core material -> practice -> review loop is the priority. Do not start subject-pack or course-wide progress work ahead of the phase order in `docs/study-roadmap.md`.
 
 ### Explicit non-goals for the first study release
 
-OCR and handwriting recognition, image generation, autonomous agents and tool marketplaces, live collaboration, LMS integrations, mobile apps, public conversation sharing, and fine-tuning. Teams, SSO, and billing stay out until the study loop is proven. Retrieval over large material libraries is planned for Phase 4; do not add embeddings or pgvector early. Do not smuggle later-phase work into a PR; open an issue and discuss scope first.
+OCR and handwriting recognition, image generation, autonomous agents and tool marketplaces, live collaboration, LMS integrations, mobile apps, public conversation sharing, and fine-tuning. Teams, SSO, and billing stay out until the study loop is proven. Retrieval uses Postgres full-text search over chunks; do not add embeddings or pgvector until retrieval quality is measured. Do not smuggle later-phase work into a PR; open an issue and discuss scope first.
 
 ### Current status
 
-The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, grounded flashcard generation with usage accounting, per-set flashcard review with due dates, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Retrieval, course-wide review progress, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, page-aware chunks with ranked Postgres full-text search, course-scoped material tools with page citations, grounded flashcard and quiz generation from one material or the whole course with usage accounting and per-item citations, per-set flashcard review with due dates, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Course-wide review progress and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -215,14 +216,14 @@ Auth uses JWT sessions, so Auth.js adapter tables are not required. Add adapter 
 
 ### Study data model
 
-| Table            | Purpose               | Key rules                                                                           |
-| ---------------- | --------------------- | ----------------------------------------------------------------------------------- |
-| `study_sets`     | Generated study set   | Owner; course FK; material FK; filename snapshot; kind; item count; model snapshot. |
-| `cards`          | Flashcard content     | Study-set FK; front; back; topic; source page; stable unique position.              |
-| `card_reviews`   | Review history        | Card FK; user FK; rating; reviewed-at; due-at; interval; ease.                      |
-| `quiz_questions` | Quiz content          | Study-set FK; prompt; choices JSONB; correct index; explanation; stable position.   |
-| `quiz_attempts`  | Quiz results          | Study-set FK; user FK; score; total; answers JSONB validated with Zod.              |
-| `usage_events`   | Generation accounting | User; course; kind; status; model; input/output tokens; time.                       |
+| Table            | Purpose               | Key rules                                                                                                                |
+| ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `study_sets`     | Generated study set   | Owner; course FK; material FK; filename snapshot; scope (`material` or `course`); kind; item count; model snapshot.      |
+| `cards`          | Flashcard content     | Study-set FK; front; back; topic; source material and filename snapshot; source page; stable unique position.            |
+| `card_reviews`   | Review history        | Card FK; user FK; rating; reviewed-at; due-at; interval; ease.                                                           |
+| `quiz_questions` | Quiz content          | Study-set FK; prompt; choices JSONB; correct index; explanation; source material and filename snapshot; stable position. |
+| `quiz_attempts`  | Quiz results          | Study-set FK; user FK; score; total; answers JSONB validated with Zod.                                                   |
+| `usage_events`   | Generation accounting | User; course; kind; status; model; input/output tokens; time.                                                            |
 
 Keep `conversations.course_id` nullable so existing chats remain valid. A conversation keeps its course and mode after creation; the server ignores client attempts to change either. Course folders only contain courses, and chat folders only contain chats. A chat inside a course may also be moved into a chat folder; course membership and chat folder membership are independent. Deleting a course clears `course_id` but keeps the chat's own folder. Deleting a folder sets `folder_id` to null and keeps its items. Do not store generated cards inside `messages.parts`; they need their own review state. Keep `user_id` as the ownership boundary until a team deployment is validated; centralize ownership checks in `src/lib/study/` so a future workspace boundary can be added in one layer.
 
@@ -304,9 +305,9 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Significant-figure helpers parse decimal strings so trailing zeros survive, count only the figures the notation supports, and reject a rounding request that would invent precision. Do not infer measurement precision from a JavaScript number that already lost its trailing zeros.
 - Step explanations verify each `before`/`after` rewrite with the restricted parser and the same fixed relative tolerance as numeric checks. Store the checked steps on the assistant message and render each verified or unverified step separately from model prose. A passing step covers only the substituted values, not the whole derivation or a symbolic proof.
 - The math tools share one context reserve and one provider-step ceiling. Their per-tool call caps are the only allowance; do not add earned provider steps.
-- Flashcard and quiz generation require `app.generation_enabled`. Use the configured default model, one material scoped to the user and course, and only the pages that fit the context budget.
+- Flashcard and quiz generation require `app.generation_enabled`. Use the configured default model and either one material scoped to the user and course or the whole course. For one material, send only the pages that fit the context budget. For the whole course, sample indexed chunks evenly per material, fall back to pages for materials without chunks, and interleave materials so one document cannot fill the prompt.
 - Reserve a `usage_events` row (status `pending`) inside a transaction before calling the provider, so per-user and per-deployment daily caps cannot be raced. Mark it `succeeded` in the same transaction that saves cards or quiz questions, or `failed` on any error. Failed calls still count against the quota.
-- Every card and quiz question carries the page it came from. If the model's page is outside the material, store null instead of a guessed citation. Deduplicate on a normalized prompt and drop items above the per-set cap.
+- Every card and quiz question carries the page it came from. If the model's page is outside the material, store null instead of a guessed citation. For course-wide generation, the prompt labels each excerpt with a source ID and the server maps the returned `sourceId` back to the selected material and page; an unknown ID stores null. Deduplicate on a normalized prompt and drop items above the per-set cap.
 - Do not put generation inside `messages.parts`; cards need their own review state and quiz questions need their own attempts.
 - Render math with KaTeX. Sanitize markdown before KaTeX, preserve only the `math-inline` and `math-display` classes, and keep KaTeX `trust` disabled.
 - Normalize one-line `$$...$$` display equations before parsing so they render as blocks, and keep fenced code untouched. Unit-test the normalizer.
@@ -672,7 +673,7 @@ A PR is ready to merge only when:
 
 ## 12. Testing
 
-- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, scanned-PDF detection, TOML configuration validation, flashcard and quiz schemas, deduplication, quiz grading, citation parsing/linking/verification, spaced-repetition transitions, restricted math expression parsing with input, token, depth, and argument limits, plot spec validation, sampling, geometry, and tool limits, numeric equation-check evaluation and limits, unit conversion, significant-figure counting and rounding, and step-explanation checking and limits.
+- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, scanned-PDF detection, TOML configuration validation, flashcard and quiz schemas, multi-material source selection, source-ID citation mapping, deduplication, quiz grading, citation parsing/linking/verification, spaced-repetition transitions, restricted math expression parsing with input, token, depth, and argument limits, plot spec validation, sampling, geometry, and tool limits, numeric equation-check evaluation and limits, unit conversion, significant-figure counting and rounding, and step-explanation checking and limits.
 - **Integration tests (planned):** route handlers with a test database. Verify conversation, course, material, and study-set ownership, config sync and disabled-model behavior, invite redemption, provider key redaction, and generation caps.
 - **E2E tests (planned):** first-user bootstrap, TOML provider/model setup, sign-up/sign-in, user starts a chat, uploads material, generates a study set, and reviews cards. Use a mock provider.
 - **Never call a real AI provider from CI.** Inject a mock model or a test provider.

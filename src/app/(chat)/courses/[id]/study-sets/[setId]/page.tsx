@@ -172,7 +172,7 @@ export default async function StudySetPage({ params }: PageProps) {
                         <div className="mt-4 flex flex-wrap items-center gap-2">
                           <span className="bg-muted text-muted-foreground inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs">
                             <BookOpen className="size-3" />
-                            {studySet.materialFilename}
+                            {card.sourceFilename ?? studySet.materialFilename}
                             {card.sourcePageNumber ? `, p. ${card.sourcePageNumber}` : ""}
                           </span>
                           {studySet.reviewsAvailable ? (

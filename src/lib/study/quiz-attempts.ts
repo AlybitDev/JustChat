@@ -57,6 +57,7 @@ export async function createQuizAttempt(input: {
       correctIndex: quizQuestions.correctIndex,
       explanation: quizQuestions.explanation,
       topic: quizQuestions.topic,
+      sourceFilename: quizQuestions.sourceFilename,
       sourcePageNumber: quizQuestions.sourcePageNumber,
     })
     .from(quizQuestions)

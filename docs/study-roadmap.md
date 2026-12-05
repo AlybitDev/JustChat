@@ -87,7 +87,7 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** upload material, generate a study set, and review it.
 
-**Status:** In progress. Material upload, page-aware extraction, course-scoped material tools, flashcard generation, per-set flashcard review, quiz generation, and verified tutor citations shipped.
+**Status:** Complete. Material upload, page-aware extraction, course-scoped material tools, material-scoped flashcard and quiz generation, per-set flashcard review, and verified tutor citations shipped.
 
 ### Deliverables
 
@@ -165,17 +165,20 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** study from a library, not one document at a time.
 
-- Chunk extracted material with page and section metadata.
-- Add Postgres full-text search over chunks; do not add embeddings or pgvector until retrieval quality is measured.
-- Retrieve the most relevant chunks for a question and cite them.
-- Show citations in tutor answers and generated cards.
-- Keep the single-document in-context path as a fallback for small materials.
+**Status:** Complete. Page-aware chunks, ranked Postgres full-text retrieval, course-wide generation with per-item citations, and the single-material fallback shipped.
+
+- [x] Chunk extracted material with page and section metadata.
+- [x] Add Postgres full-text search over chunks; do not add embeddings or pgvector until retrieval quality is measured.
+- [x] Retrieve the most relevant chunks for a question and cite them.
+- [x] Show citations in tutor answers and generated cards.
+- [x] Keep the single-document in-context path as a fallback for small materials.
+- [x] Generate flashcards and quizzes from multiple materials with per-item citations.
 
 ### PR slices
 
 1. [x] `feat(study): chunk course materials with page and section metadata`
 2. [x] `feat(study): rank course material search with full-text chunks`
-3. [ ] `feat(study): ground generated cards in retrieved chunks`
+3. [x] `feat(study): ground course-wide flashcards and quizzes in retrieved chunks`
 
 ## Phase 5 — Scheduling and progress
 

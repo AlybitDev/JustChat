@@ -335,7 +335,7 @@ export function FlashcardReview({
             <div className="mt-4">
               <Badge variant="outline">
                 <BookOpen className="size-3" />
-                {materialFilename}
+                {card.sourceFilename ?? materialFilename}
                 {card.sourcePageNumber ? `, p. ${card.sourcePageNumber}` : ""}
               </Badge>
             </div>
