@@ -6,18 +6,19 @@ import {
   createCourseSchema,
   createFolderSchema,
   createQuizAttemptSchema,
-  createStudyPlanTaskSchema,
+  createStudyPlanItemSchema,
   createStudySetSchema,
   hasModelContextRoom,
   messageCitationSchema,
   messageCitationsSchema,
   registerSchema,
   studyModeSchema,
+  generateStudyPlanSchema,
   studyPlanSettingsSchema,
   updateConversationSchema,
   updateCourseSchema,
   updateFolderSchema,
-  updateStudyPlanSessionSchema,
+  updateStudyPlanItemSchema,
 } from "./validators";
 
 describe("model context validation", () => {
@@ -276,55 +277,96 @@ describe("message citation schema", () => {
     ).toBe(false);
   });
 });
-
 describe("study plan schemas", () => {
-  it("accepts a real exam date and coerces minutes", () => {
-    const parsed = studyPlanSettingsSchema.parse({
-      examDate: " 2026-12-20 ",
-      minutesPerDay: "45",
+  it("accepts a real exam date", () => {
+    expect(studyPlanSettingsSchema.parse({ examDate: " 2026-12-20 " })).toEqual({
+      examDate: "2026-12-20",
     });
-    expect(parsed).toEqual({ examDate: "2026-12-20", minutesPerDay: 45 });
-    expect(
-      studyPlanSettingsSchema.safeParse({
-        examDate: "2026-02-31",
-        minutesPerDay: 30,
-      }).success,
-    ).toBe(false);
-    expect(
-      studyPlanSettingsSchema.safeParse({
-        examDate: "2026-12-20",
-        minutesPerDay: 4,
-      }).success,
-    ).toBe(false);
-    expect(
-      studyPlanSettingsSchema.safeParse({
-        examDate: "2026-12-20",
-        minutesPerDay: 481,
-      }).success,
-    ).toBe(false);
+    expect(studyPlanSettingsSchema.safeParse({ examDate: "2026-02-31" }).success).toBe(false);
   });
 
-  it("trims a custom task and defaults its minutes", () => {
-    const parsed = createStudyPlanTaskSchema.parse({
-      title: "  Practice integration  ",
+  it("requires a described item with a title and date", () => {
+    const parsed = createStudyPlanItemSchema.parse({
+      title: "  Read chapter 5  ",
       date: "2026-12-06",
+      chapter: "  Integration  ",
     });
     expect(parsed).toEqual({
-      title: "Practice integration",
+      title: "Read chapter 5",
+      description: "",
+      chapter: "Integration",
       date: "2026-12-06",
-      estimatedMinutes: 30,
     });
+    expect(createStudyPlanItemSchema.safeParse({ title: "   ", date: "2026-12-06" }).success).toBe(
+      false,
+    );
+  });
+
+  it("requires a material for a page range", () => {
     expect(
-      createStudyPlanTaskSchema.safeParse({
-        title: "   ",
+      createStudyPlanItemSchema.safeParse({
+        title: "Read",
         date: "2026-12-06",
+        pageStart: 1,
+        pageEnd: 4,
+      }).success,
+    ).toBe(false);
+    expect(
+      createStudyPlanItemSchema.safeParse({
+        title: "Read",
+        date: "2026-12-06",
+        materialId: "00000000-0000-4000-8000-000000000001",
+        pageStart: 1,
+        pageEnd: 4,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("treats empty page inputs as an absent page range", () => {
+    const parsed = createStudyPlanItemSchema.parse({
+      title: "Read",
+      date: "2026-12-06",
+      materialId: "00000000-0000-4000-8000-000000000001",
+      pageStart: null,
+      pageEnd: null,
+    });
+    expect(parsed.pageStart).toBeUndefined();
+    expect(parsed.pageEnd).toBeUndefined();
+  });
+
+  it("turns a lone last page into a single-page range", () => {
+    const parsed = createStudyPlanItemSchema.parse({
+      title: "Read",
+      date: "2026-12-06",
+      materialId: "00000000-0000-4000-8000-000000000001",
+      pageEnd: 8,
+    });
+    expect(parsed.pageStart).toBe(8);
+    expect(parsed.pageEnd).toBe(8);
+  });
+
+  it("rejects a reversed page range", () => {
+    expect(
+      createStudyPlanItemSchema.safeParse({
+        title: "Read",
+        date: "2026-12-06",
+        materialId: "00000000-0000-4000-8000-000000000001",
+        pageStart: 8,
+        pageEnd: 2,
       }).success,
     ).toBe(false);
   });
 
   it("allows completion-only updates but rejects an empty update", () => {
-    expect(updateStudyPlanSessionSchema.safeParse({ completed: false }).success).toBe(true);
-    expect(updateStudyPlanSessionSchema.safeParse({}).success).toBe(false);
-    expect(updateStudyPlanSessionSchema.safeParse({ estimatedMinutes: 500 }).success).toBe(false);
+    expect(updateStudyPlanItemSchema.safeParse({ completed: false }).success).toBe(true);
+    expect(updateStudyPlanItemSchema.safeParse({}).success).toBe(false);
+    expect(updateStudyPlanItemSchema.safeParse({ chapter: null }).success).toBe(true);
+  });
+
+  it("defaults AI instructions and accepts an optional material", () => {
+    expect(generateStudyPlanSchema.parse({})).toEqual({ instructions: "" });
+    expect(generateStudyPlanSchema.safeParse({ instructions: "x".repeat(501) }).success).toBe(
+      false,
+    );
   });
 });

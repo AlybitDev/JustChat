@@ -22,7 +22,7 @@ export async function reserveGeneration(input: {
   userId: string;
   courseId: string;
   modelId: string;
-  kind: "flashcard_generation" | "quiz_generation";
+  kind: "flashcard_generation" | "quiz_generation" | "plan_generation";
   perUserPerDay: number;
   perDeploymentPerDay: number;
 }): Promise<string> {

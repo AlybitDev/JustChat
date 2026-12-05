@@ -1,4 +1,4 @@
-import { AlertTriangle, CalendarDays, CalendarPlus, CheckCircle2, Clock3 } from "lucide-react";
+import { AlertTriangle, CalendarDays, CalendarPlus, CheckCircle2, Sparkles } from "lucide-react";
 import Link from "next/link";
 
 import { StudyPlanDialog } from "@/components/study/study-plan-dialog";
@@ -14,8 +14,8 @@ function examCountdown(plan: StudyPlanDetail): string {
 }
 
 /**
- * Compact course-page summary. The detailed calendar lives on the course plan
- * page; this card stays focused on the exam, today's sessions, and warnings.
+ * Compact course-page summary. The calendar lives on the course plan page;
+ * this card stays focused on the exam, today's work, and progress.
  */
 export function StudyPlanCard({
   courseId,
@@ -39,8 +39,9 @@ export function StudyPlanCard({
                 Study plan
               </h2>
               <p className="text-muted-foreground mt-1 max-w-xl text-sm leading-relaxed">
-                Set an exam date and daily study time. Sessions are built from{" "}
-                {hasMaterials ? "your materials" : "materials you add"}, with room for custom tasks.
+                Set an exam date, then describe what to study each day. Link{" "}
+                {hasMaterials ? "your materials" : "materials you add"} and chapters, or let AI
+                suggest items.
               </p>
             </div>
           </div>
@@ -50,15 +51,14 @@ export function StudyPlanCard({
     );
   }
 
-  const todaySessions = plan.today?.sessions.length ?? 0;
-  const todayMinutes = plan.today?.totalMinutes ?? 0;
-  const todayDone = plan.today?.completedSessions ?? 0;
+  const todayItems = plan.today?.items.length ?? 0;
+  const todayDone = plan.today?.completedItems ?? 0;
   const todayCopy =
-    todaySessions > 0
-      ? `${todaySessions} ${todaySessions === 1 ? "session" : "sessions"} · ${todayMinutes} min today${
+    todayItems > 0
+      ? `${todayItems} ${todayItems === 1 ? "study item" : "study items"} today${
           todayDone > 0 ? ` · ${todayDone} done` : ""
         }`
-      : "No sessions scheduled for today.";
+      : "Nothing planned for today.";
 
   return (
     <section aria-labelledby="study-plan-heading" className="mt-3">
@@ -79,33 +79,27 @@ export function StudyPlanCard({
               </div>
               <p className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                 <span className="inline-flex items-center gap-1.5">
-                  <Clock3 className="size-3.5" />
+                  <CalendarDays className="size-3.5" />
                   {todayCopy}
                 </span>
-                {plan.totalSessions > 0 ? (
+                {plan.totalItems > 0 ? (
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="size-3.5" />
-                    {plan.completedSessions} of {plan.totalSessions}{" "}
-                    {plan.totalSessions === 1 ? "session" : "sessions"} done
+                    {plan.completedItems} of {plan.totalItems}{" "}
+                    {plan.totalItems === 1 ? "item" : "items"} done
+                  </span>
+                ) : null}
+                {plan.generatedItems > 0 ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="size-3.5" />
+                    {plan.generatedItems} from AI
                   </span>
                 ) : null}
               </p>
-              {plan.unscheduledPages > 0 || plan.overCapacityMinutes > 0 ? (
+              {plan.status === "expired" ? (
                 <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                  <span>
-                    {plan.unscheduledPages > 0
-                      ? `${plan.unscheduledPages} material ${
-                          plan.unscheduledPages === 1 ? "page does" : "pages do"
-                        } not fit before the exam.`
-                      : null}
-                    {plan.unscheduledPages > 0 && plan.overCapacityMinutes > 0 ? " " : null}
-                    {plan.overCapacityMinutes > 0
-                      ? `${plan.overCapacityMinutes} ${
-                          plan.overCapacityMinutes === 1 ? "minute is" : "minutes are"
-                        } over the daily limit across the plan.`
-                      : null}
-                  </span>
+                  <span>This exam date has passed. Edit it to keep planning.</span>
                 </p>
               ) : null}
             </div>
@@ -113,7 +107,7 @@ export function StudyPlanCard({
           <div className="flex flex-wrap items-center gap-2">
             <StudyPlanDialog
               courseId={courseId}
-              label="Edit"
+              label="Edit date"
               plan={plan}
               size="sm"
               variant="ghost"

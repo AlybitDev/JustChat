@@ -356,3 +356,25 @@ export async function deleteMaterial(
     return deleted;
   });
 }
+
+/** One material with its extracted pages, scoped to the owner and course. */
+export async function getMaterialWithPages(
+  userId: string,
+  materialId: string,
+): Promise<{ material: Material; pages: Array<{ pageNumber: number; content: string }> } | null> {
+  const db = getDb();
+  const [material] = await db
+    .select()
+    .from(materials)
+    .where(and(eq(materials.id, materialId), eq(materials.userId, userId)))
+    .limit(1);
+  if (!material) return null;
+
+  const pages = await db
+    .select({ pageNumber: materialPages.pageNumber, content: materialPages.content })
+    .from(materialPages)
+    .where(eq(materialPages.materialId, material.id))
+    .orderBy(asc(materialPages.pageNumber));
+
+  return { material, pages };
+}

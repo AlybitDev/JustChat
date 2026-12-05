@@ -1,17 +1,20 @@
-import { AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, Clock3 } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { StudyPlanActions } from "@/components/study/study-plan-actions";
+import { StudyPlanCalendar } from "@/components/study/study-plan-calendar";
 import { StudyPlanDialog } from "@/components/study/study-plan-dialog";
-import { StudyPlanSessions } from "@/components/study/study-plan-sessions";
-import { StudyPlanTaskDialog } from "@/components/study/study-plan-task-dialog";
+import { StudyPlanGenerateDialog } from "@/components/study/study-plan-generate-dialog";
+import { StudyPlanItemDialog } from "@/components/study/study-plan-item-dialog";
 import { Badge } from "@/components/ui/badge";
 import { requireUserPage } from "@/lib/auth/session";
 import { getCourse } from "@/lib/study/courses";
+import { listCourseMaterials } from "@/lib/study/materials";
 import { formatStudyPlanDate } from "@/lib/study/plan-dates";
 import { getStudyPlanDetail } from "@/lib/study/plans";
+import { getSettings } from "@/lib/settings";
 import { uuidParamSchema } from "@/lib/validators";
 
 export const metadata: Metadata = {
@@ -38,7 +41,11 @@ export default async function StudyPlanPage({ params }: PageProps) {
   const course = await getCourse(user.id, parsedId.data);
   if (!course) notFound();
 
-  const plan = await getStudyPlanDetail(user.id, course.id);
+  const [plan, materials, settings] = await Promise.all([
+    getStudyPlanDetail(user.id, course.id),
+    listCourseMaterials(user.id, course.id),
+    getSettings(),
+  ]);
 
   return (
     <div className="flex-1 scrollbar-thin overflow-y-auto">
@@ -61,14 +68,28 @@ export default async function StudyPlanPage({ params }: PageProps) {
               Study plan
             </h1>
             <p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-relaxed">
-              A content-first plan for {course.name}. Sessions come from your materials in page
-              order, and you can add your own tasks. Marking a session done is optional.
+              A described plan for {course.name}. Add what you want to study, link materials and
+              chapters, and open any day to see its work. AI can suggest items from your material.
             </p>
           </div>
           {plan ? (
             <div className="flex flex-wrap items-center gap-2">
-              <StudyPlanDialog courseId={course.id} label="Edit plan" plan={plan} />
-              <StudyPlanActions courseId={course.id} plan={plan} />
+              <StudyPlanItemDialog
+                courseId={course.id}
+                examDate={plan.examDate}
+                materials={materials}
+                variant="outline"
+              />
+              {settings.generationEnabled && materials.length > 0 ? (
+                <StudyPlanGenerateDialog
+                  courseId={course.id}
+                  disabled={plan.status === "expired"}
+                  materials={materials}
+                  plan={plan}
+                />
+              ) : null}
+              <StudyPlanDialog courseId={course.id} label="Edit exam date" plan={plan} />
+              <StudyPlanActions courseId={course.id} />
             </div>
           ) : null}
         </header>
@@ -81,8 +102,8 @@ export default async function StudyPlanPage({ params }: PageProps) {
                 No study plan yet
               </h2>
               <p className="text-muted-foreground mx-auto mt-1 max-w-md text-sm leading-relaxed">
-                Set an exam date and daily study time. The plan will split your material pages
-                across the days before the exam and leave room for custom tasks.
+                Set an exam date, then add described study items and link them to your materials.
+                You can also ask AI to suggest a plan from the course material.
               </p>
               <div className="mt-5 flex justify-center">
                 <StudyPlanDialog courseId={course.id} label="Set up study plan" />
@@ -96,8 +117,8 @@ export default async function StudyPlanPage({ params }: PageProps) {
                 className="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-400"
                 role="status"
               >
-                This exam date has passed. Edit the plan to choose a new date before adding tasks or
-                rebuilding the material sessions.
+                This exam date has passed. Edit the plan to choose a new date before adding or
+                generating study items.
               </div>
             ) : null}
 
@@ -109,77 +130,48 @@ export default async function StudyPlanPage({ params }: PageProps) {
                       {countdownLabel(plan.daysUntilExam)}
                     </h2>
                     <p className="text-muted-foreground mt-1 text-sm">
-                      Exam on {formatStudyPlanDate(plan.examDate)} · {plan.minutesPerDay} minutes
-                      per day
+                      Exam on {formatStudyPlanDate(plan.examDate)}
                     </p>
                   </div>
-                  {plan.unscheduledPages > 0 ? (
-                    <Badge variant="warning">
-                      {plan.unscheduledPages} unscheduled{" "}
-                      {plan.unscheduledPages === 1 ? "page" : "pages"}
+                  {plan.generatedItems > 0 ? (
+                    <Badge variant="secondary">
+                      <Sparkles className="size-3" />
+                      {plan.generatedItems} AI {plan.generatedItems === 1 ? "item" : "items"}
                     </Badge>
                   ) : null}
                 </div>
 
-                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <div className="bg-muted/50 rounded-xl px-3 py-2">
-                    <p className="text-muted-foreground text-xs">Sessions</p>
+                    <p className="text-muted-foreground text-xs">Study items</p>
                     <p className="mt-1 flex items-center gap-1.5 text-sm font-medium tabular-nums">
                       <CheckCircle2 className="size-4" />
-                      {plan.completedSessions} of {plan.totalSessions} done
+                      {plan.completedItems} of {plan.totalItems} done
                     </p>
                   </div>
                   <div className="bg-muted/50 rounded-xl px-3 py-2">
-                    <p className="text-muted-foreground text-xs">Planned time</p>
-                    <p className="mt-1 flex items-center gap-1.5 text-sm font-medium tabular-nums">
-                      <Clock3 className="size-4" />
-                      {plan.totalMinutes} min
-                    </p>
-                  </div>
-                  <div className="bg-muted/50 rounded-xl px-3 py-2">
-                    <p className="text-muted-foreground text-xs">Daily budget</p>
+                    <p className="text-muted-foreground text-xs">Scheduled days</p>
                     <p className="mt-1 text-sm font-medium tabular-nums">
-                      {plan.minutesPerDay} min/day
+                      {plan.days.length} {plan.days.length === 1 ? "day" : "days"}
                     </p>
                   </div>
                 </div>
-
-                {plan.unscheduledPages > 0 || plan.overCapacityMinutes > 0 ? (
-                  <div className="mt-4 flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400">
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                    <p className="leading-relaxed">
-                      {plan.unscheduledPages > 0
-                        ? `${plan.unscheduledPages} material ${
-                            plan.unscheduledPages === 1 ? "page does" : "pages do"
-                          } not fit before this exam date. `
-                        : null}
-                      {plan.overCapacityMinutes > 0
-                        ? `${plan.overCapacityMinutes} ${
-                            plan.overCapacityMinutes === 1 ? "minute is" : "minutes are"
-                          } over the daily budget across the plan.`
-                        : null}
-                    </p>
-                  </div>
-                ) : null}
               </div>
             </section>
 
-            <section aria-labelledby="plan-sessions-heading" className="mt-8">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-medium" id="plan-sessions-heading">
-                    Sessions
-                  </h2>
-                  <p className="text-muted-foreground mt-1 text-sm">
-                    Material sessions come from your uploaded files. Custom tasks are yours.
-                  </p>
-                </div>
-                {plan.status !== "expired" ? (
-                  <StudyPlanTaskDialog courseId={course.id} examDate={plan.examDate} />
-                ) : null}
+            <section aria-labelledby="plan-calendar-heading" className="mt-8">
+              <div>
+                <h2 className="text-lg font-medium" id="plan-calendar-heading">
+                  Calendar
+                </h2>
+                <p className="text-muted-foreground mt-1 text-sm">
+                  Open a day to read its items, follow linked material, and mark work done.
+                </p>
               </div>
 
-              <StudyPlanSessions courseId={course.id} plan={plan} />
+              <div className="mt-4">
+                <StudyPlanCalendar courseId={course.id} materials={materials} plan={plan} />
+              </div>
             </section>
           </>
         )}

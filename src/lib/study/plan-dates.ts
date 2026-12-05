@@ -44,9 +44,10 @@ export function formatStudyPlanDate(value: string): string {
   }).format(dateKeyToUtcDate(value));
 }
 
-export function formatStudyPlanWeekday(value: string): string {
+export function formatStudyPlanMonth(value: string): string {
   return new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
+    month: "long",
+    year: "numeric",
     timeZone: "UTC",
   }).format(dateKeyToUtcDate(value));
 }
@@ -66,15 +67,15 @@ export function validateExamDate(examDate: string, now: Date = new Date()): stri
   return null;
 }
 
-/** A custom task must fall on a day between today and the day before the exam. */
-export function validateTaskDate(
+/** A study item must fall on a day between today and the day before the exam. */
+export function validatePlanItemDate(
   date: string,
   examDate: string,
   now: Date = new Date(),
 ): string | null {
-  if (!isDateKey(date)) return "Choose a valid task date";
+  if (!isDateKey(date)) return "Choose a valid study date";
   const today = todayDateKey(now);
-  if (daysBetweenDateKeys(today, date) < 0) return "Choose today or a later task date";
-  if (daysBetweenDateKeys(date, examDate) <= 0) return "Choose a task date before the exam";
+  if (daysBetweenDateKeys(today, date) < 0) return "Choose today or a later study date";
+  if (daysBetweenDateKeys(date, examDate) <= 0) return "Choose a study date before the exam";
   return null;
 }

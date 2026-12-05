@@ -7,9 +7,9 @@ import { messageMathUnitsSchema } from "@/lib/math/unit-contract";
 import { hasStorableUnicode } from "@/lib/storable-text";
 import { messageCitationSchema, messageCitationsSchema } from "@/lib/study/citation-contract";
 import {
-  DEFAULT_CUSTOM_TASK_MINUTES,
-  MAX_STUDY_PLAN_MINUTES,
-  MIN_STUDY_PLAN_MINUTES,
+  MAX_PLAN_ITEM_CHAPTER_CHARS,
+  MAX_PLAN_ITEM_DESCRIPTION_CHARS,
+  MAX_PLAN_ITEM_TITLE_CHARS,
 } from "@/lib/study/plan";
 import { isDateKey } from "@/lib/study/plan-dates";
 import { MAX_CARDS_PER_SET_LIMIT, MAX_QUIZ_CHOICES } from "@/lib/study/generation-limits";
@@ -128,52 +128,105 @@ export const dateKeySchema = z.string().trim().refine(isDateKey, "Choose a valid
 
 export const studyPlanSettingsSchema = z.object({
   examDate: dateKeySchema,
-  minutesPerDay: z.coerce
-    .number()
-    .int("Enter whole minutes")
-    .min(MIN_STUDY_PLAN_MINUTES, `Use at least ${MIN_STUDY_PLAN_MINUTES} minutes`)
-    .max(MAX_STUDY_PLAN_MINUTES, `Use at most ${MAX_STUDY_PLAN_MINUTES} minutes`),
 });
 
-const studyPlanTaskTitleSchema = z
+const studyPlanItemTitleSchema = z
   .string()
   .trim()
-  .min(1, "Enter a task title")
-  .max(160, "Task titles are too long")
-  .refine(hasStorableUnicode, "Task title contains an unsupported character");
+  .min(1, "Enter what you want to study")
+  .max(MAX_PLAN_ITEM_TITLE_CHARS, "Study item titles are too long")
+  .refine(hasStorableUnicode, "Study item title contains an unsupported character");
 
-export const createStudyPlanTaskSchema = z.object({
-  title: studyPlanTaskTitleSchema,
-  date: dateKeySchema,
-  estimatedMinutes: z.coerce
-    .number()
-    .int("Enter whole minutes")
-    .min(MIN_STUDY_PLAN_MINUTES, `Use at least ${MIN_STUDY_PLAN_MINUTES} minutes`)
-    .max(MAX_STUDY_PLAN_MINUTES, `Use at most ${MAX_STUDY_PLAN_MINUTES} minutes`)
-    .optional()
-    .default(DEFAULT_CUSTOM_TASK_MINUTES),
-});
+const studyPlanItemDescriptionSchema = z
+  .string()
+  .trim()
+  .max(MAX_PLAN_ITEM_DESCRIPTION_CHARS, "The description is too long")
+  .refine(hasStorableUnicode, "The description contains an unsupported character");
 
-export const updateStudyPlanSessionSchema = z
+const studyPlanItemChapterSchema = z
+  .string()
+  .trim()
+  .max(MAX_PLAN_ITEM_CHAPTER_CHARS, "The chapter label is too long")
+  .refine(hasStorableUnicode, "The chapter label contains an unsupported character");
+
+const planPageStartSchema = z.preprocess(
+  (value) => (value === null || value === "" ? undefined : value),
+  z.coerce.number().int().min(1, "Pages start at 1").optional(),
+);
+
+const planPageEndSchema = z.preprocess(
+  (value) => (value === null || value === "" ? undefined : value),
+  z.coerce.number().int().min(1, "Pages start at 1").optional(),
+);
+
+const planPageRange = z
   .object({
-    title: studyPlanTaskTitleSchema.optional(),
+    pageStart: planPageStartSchema,
+    pageEnd: planPageEndSchema,
+  })
+  // A lone last page means "this page"; it is not an open-ended range.
+  .transform((value) =>
+    value.pageEnd !== undefined && value.pageStart === undefined
+      ? { ...value, pageStart: value.pageEnd }
+      : value,
+  )
+  .refine(
+    (value) =>
+      value.pageStart === undefined ||
+      value.pageEnd === undefined ||
+      value.pageEnd >= value.pageStart,
+    { message: "The last page must come after the first page", path: ["pageEnd"] },
+  );
+
+export const createStudyPlanItemSchema = z
+  .object({
+    title: studyPlanItemTitleSchema,
+    description: studyPlanItemDescriptionSchema.optional().default(""),
+    chapter: studyPlanItemChapterSchema.nullable().optional(),
+    date: dateKeySchema,
+    materialId: z.string().uuid().optional().nullable(),
+  })
+  .and(planPageRange)
+  .refine(
+    (value) =>
+      (value.pageStart === undefined && value.pageEnd === undefined) || Boolean(value.materialId),
+    { message: "Choose a material for a page range", path: ["materialId"] },
+  );
+
+export const updateStudyPlanItemSchema = z
+  .object({
+    title: studyPlanItemTitleSchema.optional(),
+    description: studyPlanItemDescriptionSchema.optional(),
+    chapter: studyPlanItemChapterSchema.nullable().optional(),
     date: dateKeySchema.optional(),
-    estimatedMinutes: z.coerce
-      .number()
-      .int("Enter whole minutes")
-      .min(MIN_STUDY_PLAN_MINUTES, `Use at least ${MIN_STUDY_PLAN_MINUTES} minutes`)
-      .max(MAX_STUDY_PLAN_MINUTES, `Use at most ${MAX_STUDY_PLAN_MINUTES} minutes`)
-      .optional(),
+    materialId: z.string().uuid().nullable().optional(),
+    pageStart: z.coerce.number().int().min(1, "Pages start at 1").nullable().optional(),
+    pageEnd: z.coerce.number().int().min(1, "Pages start at 1").nullable().optional(),
     completed: z.boolean().optional(),
   })
   .refine(
     (value) =>
       value.title !== undefined ||
+      value.description !== undefined ||
+      value.chapter !== undefined ||
       value.date !== undefined ||
-      value.estimatedMinutes !== undefined ||
+      value.materialId !== undefined ||
+      value.pageStart !== undefined ||
+      value.pageEnd !== undefined ||
       value.completed !== undefined,
     { message: "Nothing to update" },
   );
+
+export const generateStudyPlanSchema = z.object({
+  instructions: z
+    .string()
+    .trim()
+    .max(500, "Keep the instructions short")
+    .refine(hasStorableUnicode, "The instructions contain an unsupported character")
+    .optional()
+    .default(""),
+  materialId: z.string().uuid().optional(),
+});
 
 const conversationTitleTextSchema = z
   .string()
