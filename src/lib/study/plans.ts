@@ -443,13 +443,23 @@ export async function updateStudyPlanItem(input: {
       input.materialId !== undefined ||
       input.pageStart !== undefined ||
       input.pageEnd !== undefined;
+    // An explicit unlink clears inherited page bounds unless the request sets
+    // its own. Sending only `materialId: null` must still unlink an item that
+    // was saved with a page range.
+    const unlinksMaterial = input.materialId === null;
     const material = touchesMaterial
       ? await resolveMaterialLink(tx, {
           userId: input.userId,
           courseId: input.courseId,
           materialId: input.materialId !== undefined ? input.materialId : item.materialId,
-          pageStart: input.pageStart !== undefined ? input.pageStart : item.pageStart,
-          pageEnd: input.pageEnd !== undefined ? input.pageEnd : item.pageEnd,
+          pageStart:
+            input.pageStart !== undefined
+              ? input.pageStart
+              : unlinksMaterial
+                ? null
+                : item.pageStart,
+          pageEnd:
+            input.pageEnd !== undefined ? input.pageEnd : unlinksMaterial ? null : item.pageEnd,
         })
       : null;
 
