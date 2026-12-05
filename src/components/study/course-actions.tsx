@@ -23,7 +23,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { CourseSummary, FolderSummary } from "@/types/study";
 
@@ -39,12 +38,9 @@ export function CourseActions({
   const [moveOpen, setMoveOpen] = useState(false);
   const [name, setName] = useState(course.name);
   const [description, setDescription] = useState(course.description);
-  const [topicMasteryEnabled, setTopicMasteryEnabled] = useState(course.topicMasteryEnabled);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const actionsButtonRef = useRef<HTMLButtonElement>(null);
-  const initialTopicMasteryRef = useRef(course.topicMasteryEnabled);
-  const attemptedTopicMasteryRef = useRef<boolean | null>(null);
   const courseFolders = folders.filter((folder) => folder.scope === "course");
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -55,35 +51,16 @@ export function CourseActions({
     setBusy(true);
     setError(null);
     try {
-      const payload: {
-        name: string;
-        description: string;
-        topicMasteryEnabled?: boolean;
-      } = { name: nextName, description: description.trim() };
-
-      // Only send the flag when it changed while this dialog was open, so a
-      // stale form cannot revert an update made in another tab. After a failed
-      // save, keep sending an attempted change so a committed-but-lost response
-      // can still be reversed or retried.
-      if (
-        topicMasteryEnabled !== initialTopicMasteryRef.current ||
-        attemptedTopicMasteryRef.current !== null
-      ) {
-        payload.topicMasteryEnabled = topicMasteryEnabled;
-        attemptedTopicMasteryRef.current = topicMasteryEnabled;
-      }
-
       const response = await fetch(`/api/courses/${course.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ name: nextName, description: description.trim() }),
       });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { error?: string } | null;
         throw new Error(payload?.error ?? "Could not update the course");
       }
 
-      attemptedTopicMasteryRef.current = null;
       setEditOpen(false);
       toast.success("Course updated");
       router.refresh();
@@ -148,9 +125,6 @@ export function CourseActions({
             onClick={() => {
               setName(course.name);
               setDescription(course.description);
-              initialTopicMasteryRef.current = course.topicMasteryEnabled;
-              attemptedTopicMasteryRef.current = null;
-              setTopicMasteryEnabled(course.topicMasteryEnabled);
               setError(null);
               setEditOpen(true);
             }}
@@ -175,9 +149,7 @@ export function CourseActions({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit course</DialogTitle>
-            <DialogDescription>
-              Update the name, description, and progress settings.
-            </DialogDescription>
+            <DialogDescription>Update the name and description.</DialogDescription>
           </DialogHeader>
 
           <form className="space-y-4" onSubmit={save}>
@@ -200,24 +172,6 @@ export function CourseActions({
                 onChange={(event) => setDescription(event.target.value)}
                 rows={3}
                 value={description}
-              />
-            </div>
-
-            <div className="border-border flex items-start justify-between gap-4 rounded-xl border p-3">
-              <div className="space-y-1">
-                <Label htmlFor={`course-mastery-${course.id}`}>Topic mastery</Label>
-                <p
-                  className="text-muted-foreground text-xs leading-relaxed"
-                  id={`course-mastery-description-${course.id}`}
-                >
-                  Show per-topic progress from card reviews and quiz answers. Off by default.
-                </p>
-              </div>
-              <Switch
-                aria-describedby={`course-mastery-description-${course.id}`}
-                checked={topicMasteryEnabled}
-                id={`course-mastery-${course.id}`}
-                onCheckedChange={setTopicMasteryEnabled}
               />
             </div>
 
