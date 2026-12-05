@@ -68,6 +68,11 @@ describe("buildSevenDayActivity", () => {
     ]);
     expect(days.map((day) => day.count)).toEqual([0, 0, 0, 0, 2, 0, 4]);
   });
+
+  it("turns invalid counts into zero", () => {
+    const days = buildSevenDayActivity(new Map([["2026-03-10", Number.NaN]]), now);
+    expect(days.at(-1)?.count).toBe(0);
+  });
 });
 
 describe("summarizeReviewActivity", () => {

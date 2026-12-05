@@ -58,7 +58,8 @@ export function buildSevenDayActivity(
   const days: ReviewDayCount[] = [];
   for (let offset = REVIEW_WINDOW_DAYS - 1; offset >= 0; offset -= 1) {
     const date = dayKeyAtOffset(now, -offset);
-    days.push({ date, count: Math.max(0, countsByDay.get(date) ?? 0) });
+    const count = countsByDay.get(date) ?? 0;
+    days.push({ date, count: Number.isFinite(count) ? Math.max(0, count) : 0 });
   }
   return days;
 }
