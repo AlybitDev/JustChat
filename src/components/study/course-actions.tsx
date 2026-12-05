@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { CourseSummary, FolderSummary } from "@/types/study";
 
@@ -38,6 +39,7 @@ export function CourseActions({
   const [moveOpen, setMoveOpen] = useState(false);
   const [name, setName] = useState(course.name);
   const [description, setDescription] = useState(course.description);
+  const [topicMasteryEnabled, setTopicMasteryEnabled] = useState(course.topicMasteryEnabled);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const actionsButtonRef = useRef<HTMLButtonElement>(null);
@@ -54,7 +56,11 @@ export function CourseActions({
       const response = await fetch(`/api/courses/${course.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: nextName, description: description.trim() }),
+        body: JSON.stringify({
+          name: nextName,
+          description: description.trim(),
+          topicMasteryEnabled,
+        }),
       });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -125,6 +131,7 @@ export function CourseActions({
             onClick={() => {
               setName(course.name);
               setDescription(course.description);
+              setTopicMasteryEnabled(course.topicMasteryEnabled);
               setError(null);
               setEditOpen(true);
             }}
@@ -149,7 +156,9 @@ export function CourseActions({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit course</DialogTitle>
-            <DialogDescription>Update the name and description.</DialogDescription>
+            <DialogDescription>
+              Update the name, description, and progress settings.
+            </DialogDescription>
           </DialogHeader>
 
           <form className="space-y-4" onSubmit={save}>
@@ -172,6 +181,24 @@ export function CourseActions({
                 onChange={(event) => setDescription(event.target.value)}
                 rows={3}
                 value={description}
+              />
+            </div>
+
+            <div className="border-border flex items-start justify-between gap-4 rounded-xl border p-3">
+              <div className="space-y-1">
+                <Label htmlFor={`course-mastery-${course.id}`}>Topic mastery</Label>
+                <p
+                  className="text-muted-foreground text-xs leading-relaxed"
+                  id={`course-mastery-description-${course.id}`}
+                >
+                  Show per-topic progress from card reviews and quiz answers. Off by default.
+                </p>
+              </div>
+              <Switch
+                aria-describedby={`course-mastery-description-${course.id}`}
+                checked={topicMasteryEnabled}
+                id={`course-mastery-${course.id}`}
+                onCheckedChange={setTopicMasteryEnabled}
               />
             </div>
 

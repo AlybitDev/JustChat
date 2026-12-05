@@ -109,10 +109,14 @@ export const updateCourseSchema = z
     name: courseNameSchema.optional(),
     description: courseDescriptionSchema.optional(),
     folderId: z.string().uuid().nullable().optional(),
+    topicMasteryEnabled: z.boolean().optional(),
   })
   .refine(
     (value) =>
-      value.name !== undefined || value.description !== undefined || value.folderId !== undefined,
+      value.name !== undefined ||
+      value.description !== undefined ||
+      value.folderId !== undefined ||
+      value.topicMasteryEnabled !== undefined,
     {
       message: "Nothing to update",
     },

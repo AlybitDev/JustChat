@@ -1,0 +1,1 @@
+ALTER TABLE "courses" ADD COLUMN "topic_mastery_enabled" boolean DEFAULT false NOT NULL;

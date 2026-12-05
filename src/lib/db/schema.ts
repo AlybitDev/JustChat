@@ -192,6 +192,8 @@ export const courses = pgTable(
     folderId: uuid("folder_id").references(() => folders.id, { onDelete: "set null" }),
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
+    // Opt-in per course; most courses do not need topic-level progress.
+    topicMasteryEnabled: boolean("topic_mastery_enabled").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

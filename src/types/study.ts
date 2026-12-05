@@ -24,6 +24,7 @@ export type CourseSummary = {
   name: string;
   description: string;
   folderId: string | null;
+  topicMasteryEnabled: boolean;
   createdAt: string;
   updatedAt: string;
 };
