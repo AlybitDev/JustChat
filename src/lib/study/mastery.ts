@@ -20,6 +20,17 @@ export const CARD_RATING_MASTERY: Record<CardRating, number> = {
   easy: 1,
 };
 
+/**
+ * Integer thirds keep sums and threshold comparisons exact, so the total does
+ * not depend on the input order.
+ */
+const CARD_RATING_THIRDS: Record<CardRating, number> = {
+  again: 0,
+  hard: 1,
+  good: 2,
+  easy: 3,
+};
+
 export type TopicMasteryBand = "strong" | "developing" | "weak" | "limited";
 
 export type TopicMastery = {
@@ -53,7 +64,7 @@ export type TopicMasteryQuizSignal = {
 
 type TopicBucket = {
   labels: Map<string, number>;
-  score: number;
+  thirds: number;
   cardCount: number;
   quizQuestionCount: number;
 };
@@ -79,7 +90,7 @@ function bucketFor(buckets: Map<string, TopicBucket>, rawTopic: string | null) {
   const key = label.toLowerCase();
   let bucket = buckets.get(key);
   if (!bucket) {
-    bucket = { labels: new Map(), score: 0, cardCount: 0, quizQuestionCount: 0 };
+    bucket = { labels: new Map(), thirds: 0, cardCount: 0, quizQuestionCount: 0 };
     buckets.set(key, bucket);
   }
 
@@ -137,17 +148,17 @@ export function summarizeTopicMastery(input: {
   quizzes: ReadonlyArray<TopicMasteryQuizSignal>;
 }): CourseTopicMastery {
   const buckets = new Map<string, TopicBucket>();
-  let totalScore = 0;
+  let totalThirds = 0;
   let evidenceCount = 0;
 
   for (const card of input.cards) {
     const bucket = bucketFor(buckets, card.topic);
     if (!bucket) continue;
 
-    const score = CARD_RATING_MASTERY[card.rating];
-    bucket.score += score;
+    const thirds = CARD_RATING_THIRDS[card.rating];
+    bucket.thirds += thirds;
     bucket.cardCount += 1;
-    totalScore += score;
+    totalThirds += thirds;
     evidenceCount += 1;
   }
 
@@ -155,16 +166,16 @@ export function summarizeTopicMastery(input: {
     const bucket = bucketFor(buckets, quiz.topic);
     if (!bucket) continue;
 
-    const score = quiz.correct ? 1 : 0;
-    bucket.score += score;
+    const thirds = quiz.correct ? 3 : 0;
+    bucket.thirds += thirds;
     bucket.quizQuestionCount += 1;
-    totalScore += score;
+    totalThirds += thirds;
     evidenceCount += 1;
   }
 
   const topics = [...buckets.values()].map((bucket): TopicMastery => {
     const topicEvidence = bucket.cardCount + bucket.quizQuestionCount;
-    const rawMastery = bucket.score / topicEvidence;
+    const rawMastery = bucket.thirds / (topicEvidence * 3);
 
     return {
       topic: displayLabel(bucket),
@@ -189,7 +200,7 @@ export function summarizeTopicMastery(input: {
   return {
     topics,
     weakTopics: topics.filter((topic) => topic.band === "weak"),
-    overallMastery: evidenceCount > 0 ? roundMastery(totalScore / evidenceCount) : null,
+    overallMastery: evidenceCount > 0 ? roundMastery(totalThirds / (evidenceCount * 3)) : null,
     evidenceCount,
   };
 }

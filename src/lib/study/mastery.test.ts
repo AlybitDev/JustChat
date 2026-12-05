@@ -160,8 +160,8 @@ describe("summarizeTopicMastery", () => {
   it("keeps exact threshold values in their bands", () => {
     const developing = summarizeTopicMastery({
       cards: [
-        ...Array.from({ length: 4 }, () => ({ topic: "Developing", rating: "good" as const })),
         { topic: "Developing", rating: "hard" },
+        ...Array.from({ length: 4 }, () => ({ topic: "Developing", rating: "good" as const })),
       ],
       quizzes: [],
     });
