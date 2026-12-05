@@ -21,7 +21,7 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 
 ## 1. Project overview
 
-JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, ranked full-text chunk retrieval, generated flashcards and quizzes from one material or the whole course, per-set flashcard review, verified citation chips in tutor answers, deterministic function plots rendered from validated specs, numeric equation checks evaluated by the app, deterministic unit conversion and significant-figure helpers, and app-checked step-by-step math explanations. Later phases add course-wide review progress. Do not describe planned study features as shipped.
+JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, ranked full-text chunk retrieval, generated flashcards and quizzes from one material or the whole course, per-set flashcard review and a course-wide due queue, verified citation chips in tutor answers, deterministic function plots rendered from validated specs, numeric equation checks evaluated by the app, deterministic unit conversion and significant-figure helpers, and app-checked step-by-step math explanations. Later phases add streaks, mastery, study plans, and dashboard-wide progress. Do not describe planned study features as shipped.
 
 ### Product principles
 
@@ -62,7 +62,7 @@ Shipped so far:
 - Course-wide generation samples chunks across every material in the course, labels each excerpt, and stores the exact material and page behind each card or quiz question. Material-scoped generation remains available.
 - Course-scoped tools to list, search, and read extracted material pages, with page citations and prompt-injection defenses.
 - Grounded flashcard generation from one material or the whole course, validated with Zod, deduplicated, capped per set and per day, and persisted with per-item page citations.
-- Flashcard review with reveal, again/hard/good/easy ratings, per-card due dates from a pure scheduler, and a per-set due count.
+- Flashcard review with reveal, again/hard/good/easy ratings, per-card due dates from a pure scheduler, a per-set due count, and a course-wide due queue batched at 100 cards.
 - Grounded multiple-choice quiz generation from one material or the whole course, with Zod validation, per-item page citations, server-side grading, and saved attempts.
 - Tutor citation rendering: answers show verified source chips for pages the material tools returned, and unverified chips for pages the model cites without retrieving.
 - Deterministic function plots: the model calls `plot_function` with a validated cartesian, parametric, polar, or expression-sampled scatter spec; the app stores the spec and renders a theme-aware, expandable chart.
@@ -72,10 +72,10 @@ Shipped so far:
 
 Planned next:
 
-- A course-wide due queue, streaks, and review progress.
+- Streaks, review history, mastery, and weak topics.
 - Caps for material size, generations per deployment day, and a deployment-wide generation budget (partially shipped with flashcard and quiz caps).
 
-The core material -> practice -> review loop is the priority. Do not start subject-pack or course-wide progress work ahead of the phase order in `docs/study-roadmap.md`.
+The core material -> practice -> review loop is the priority. Do not start subject-pack or streak/mastery work ahead of the phase order in `docs/study-roadmap.md`.
 
 ### Explicit non-goals for the first study release
 
@@ -83,7 +83,7 @@ OCR and handwriting recognition, image generation, autonomous agents and tool ma
 
 ### Current status
 
-The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, page-aware chunks with ranked Postgres full-text search, course-scoped material tools with page citations, grounded flashcard and quiz generation from one material or the whole course with usage accounting and per-item citations, per-set flashcard review with due dates, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Course-wide review progress and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, page-aware chunks with ranked Postgres full-text search, course-scoped material tools with page citations, grounded flashcard and quiz generation from one material or the whole course with usage accounting and per-item citations, per-set flashcard review with due dates and a course-wide due queue, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Streaks, mastery estimates, study plans, dashboard-wide due counts, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -315,6 +315,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Keep model reasoning visually separate from verified results. A numeric or CAS check may display "verified"; plain model output must not.
 - Keep the chat route generic. Subject-specific behavior belongs in `src/lib/subjects/<subject>/` behind a shared tool interface.
 - The spaced-repetition scheduler is a pure function. Unit-test interval, ease, due-date, and rating transitions without a database or provider.
+- A course-wide review queue filters on the user and course, uses each card's latest review, treats cards with no review as due, and reuses the per-set review write path. Keep the queue batch bounded and report cards left beyond it.
 
 ## 4. Local development
 

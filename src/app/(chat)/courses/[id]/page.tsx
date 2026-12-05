@@ -1,4 +1,12 @@
-import { ArrowLeft, BookOpen, Layers, ListChecks, MessageSquare, Plus } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  CalendarClock,
+  Layers,
+  ListChecks,
+  MessageSquare,
+  Plus,
+} from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -14,6 +22,7 @@ import { getCourse, toCourseSummary } from "@/lib/study/courses";
 import { listFolders } from "@/lib/study/folders";
 import { ensureCourseMaterialChunks, listCourseMaterials } from "@/lib/study/materials";
 import { STUDY_MODES, STUDY_MODE_META } from "@/lib/study/modes";
+import { countCourseDueCards } from "@/lib/study/reviews";
 import { countGenerationsSince, listCourseStudySets } from "@/lib/study/study-sets";
 import { startOfUtcDay } from "@/lib/study/usage";
 import { getSettings } from "@/lib/settings";
@@ -32,7 +41,7 @@ export default async function CoursePage({ params }: PageProps) {
   const course = await getCourse(user.id, parsedId.data);
   if (!course) notFound();
 
-  const [, conversations, folders, materials, studySets, settings, generationsUsed] =
+  const [, conversations, folders, materials, studySets, settings, generationsUsed, dueCount] =
     await Promise.all([
       // Index materials uploaded before chunking existed. The first batch is
       // capped; the retrieval layer also backfills before searching.
@@ -43,6 +52,7 @@ export default async function CoursePage({ params }: PageProps) {
       listCourseStudySets(user.id, course.id),
       getSettings(),
       countGenerationsSince(user.id, startOfUtcDay()),
+      countCourseDueCards(user.id, course.id),
     ]);
   const summary = toCourseSummary(course);
   const flashcards = studySets.filter((studySet) => studySet.kind === "flashcard");
@@ -75,6 +85,31 @@ export default async function CoursePage({ params }: PageProps) {
           </div>
           <CourseActions course={summary} folders={folders} />
         </header>
+
+        <section aria-labelledby="due-heading" className="mt-7">
+          <div className="border-border bg-card flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5">
+            <div className="flex items-start gap-3">
+              <span className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-xl">
+                <CalendarClock className="size-5" />
+              </span>
+              <div>
+                <h2 className="font-medium" id="due-heading">
+                  Due today
+                </h2>
+                <p className="text-muted-foreground mt-1 text-sm">
+                  {dueCount > 0
+                    ? `${dueCount} ${dueCount === 1 ? "card is" : "cards are"} ready across this course.`
+                    : "No cards are due. Review a set or come back when the next card is scheduled."}
+                </p>
+              </div>
+            </div>
+            {dueCount > 0 ? (
+              <Button asChild>
+                <Link href={`/courses/${course.id}/review`}>Review due cards</Link>
+              </Button>
+            ) : null}
+          </div>
+        </section>
 
         <section aria-labelledby="start-heading" className="mt-9">
           <h2 className="text-lg font-medium" id="start-heading">
@@ -116,7 +151,8 @@ export default async function CoursePage({ params }: PageProps) {
                 Flashcards
               </h2>
               <p className="text-muted-foreground mt-1 text-sm">
-                Generate cards from one material. Each card cites the page it came from.
+                Generate cards from one material or the whole course. Each card cites the page it
+                came from.
               </p>
             </div>
 
@@ -143,7 +179,7 @@ export default async function CoursePage({ params }: PageProps) {
               <h3 className="font-medium">No flashcards yet</h3>
               <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-sm leading-relaxed">
                 {materials.length > 0
-                  ? "Generate a set from one of the materials above, then read through it."
+                  ? "Generate a set from the materials above, then read through it."
                   : "Upload a material above, then generate a set from it."}
               </p>
             </div>
@@ -158,7 +194,8 @@ export default async function CoursePage({ params }: PageProps) {
                 Quizzes
               </h2>
               <p className="text-muted-foreground mt-1 text-sm">
-                Generate multiple-choice questions from one material, with page citations.
+                Generate multiple-choice questions from one material or the whole course, with page
+                citations.
               </p>
             </div>
 
@@ -185,7 +222,7 @@ export default async function CoursePage({ params }: PageProps) {
               <h3 className="font-medium">No quizzes yet</h3>
               <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-sm leading-relaxed">
                 {materials.length > 0
-                  ? "Generate a quiz from one of the materials above, then test yourself."
+                  ? "Generate a quiz from the materials above, then test yourself."
                   : "Upload a material above, then generate a quiz from it."}
               </p>
             </div>

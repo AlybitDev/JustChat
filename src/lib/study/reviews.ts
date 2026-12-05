@@ -1,12 +1,15 @@
 import "server-only";
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, lte, or, sql } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import { getDb } from "@/lib/db";
 import { cardReviews, cards, studySets, type CardReview } from "@/lib/db/schema";
 import { scheduleReview } from "@/lib/study/scheduler";
-import type { CardRating, StudyCardReview } from "@/types/study";
+import type { CardRating, CourseDueCard, StudyCardReview } from "@/types/study";
+
+/** Bound one course review session; the page reports any remaining cards. */
+export const COURSE_REVIEW_QUEUE_LIMIT = 100;
 
 function toStudyCardReview(review: CardReview): StudyCardReview {
   return {
@@ -18,16 +21,37 @@ function toStudyCardReview(review: CardReview): StudyCardReview {
   };
 }
 
-/**
- * Load the latest review for every card in one set. The set is scoped to the
- * authenticated user so a valid card ID from another user's set cannot be read.
- */
-export async function listLatestCardReviews(
-  userId: string,
-  studySetId: string,
-): Promise<Map<string, StudyCardReview>> {
+type ReviewFields = {
+  rating: CardRating | null;
+  reviewedAt: Date | null;
+  dueAt: Date | null;
+  intervalDays: number | null;
+  ease: number | null;
+};
+
+function toOptionalStudyCardReview(review: ReviewFields): StudyCardReview | null {
+  if (
+    review.reviewedAt === null ||
+    review.dueAt === null ||
+    review.intervalDays === null ||
+    review.ease === null ||
+    review.rating === null
+  ) {
+    return null;
+  }
+
+  return {
+    rating: review.rating,
+    reviewedAt: review.reviewedAt.toISOString(),
+    dueAt: review.dueAt.toISOString(),
+    intervalDays: review.intervalDays,
+    ease: review.ease,
+  };
+}
+
+function latestReviewSubquery(userId: string) {
   const db = getDb();
-  const latestReview = db
+  return db
     .select({
       rating: cardReviews.rating,
       reviewedAt: cardReviews.reviewedAt,
@@ -40,6 +64,18 @@ export async function listLatestCardReviews(
     .orderBy(desc(cardReviews.reviewedAt), desc(cardReviews.id))
     .limit(1)
     .as("latest_review");
+}
+
+/**
+ * Load the latest review for every card in one set. The set is scoped to the
+ * authenticated user so a valid card ID from another user's set cannot be read.
+ */
+export async function listLatestCardReviews(
+  userId: string,
+  studySetId: string,
+): Promise<Map<string, StudyCardReview>> {
+  const db = getDb();
+  const latestReview = latestReviewSubquery(userId);
 
   const rows = await db
     .select({
@@ -57,25 +93,111 @@ export async function listLatestCardReviews(
 
   const reviews = new Map<string, StudyCardReview>();
   for (const row of rows) {
-    if (
-      row.reviewedAt === null ||
-      row.dueAt === null ||
-      row.intervalDays === null ||
-      row.ease === null ||
-      row.rating === null
-    ) {
-      continue;
-    }
-
-    reviews.set(row.cardId, {
-      rating: row.rating,
-      reviewedAt: row.reviewedAt.toISOString(),
-      dueAt: row.dueAt.toISOString(),
-      intervalDays: row.intervalDays,
-      ease: row.ease,
-    });
+    const review = toOptionalStudyCardReview(row);
+    if (review) reviews.set(row.cardId, review);
   }
   return reviews;
+}
+
+/** Due across every flashcard set in the course, including new cards. */
+export async function countCourseDueCards(
+  userId: string,
+  courseId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const db = getDb();
+  const latestReview = latestReviewSubquery(userId);
+  const [row] = await db
+    .select({ value: count() })
+    .from(cards)
+    .innerJoin(studySets, eq(cards.studySetId, studySets.id))
+    .leftJoinLateral(latestReview, sql`true`)
+    .where(
+      and(
+        eq(studySets.userId, userId),
+        eq(studySets.courseId, courseId),
+        eq(studySets.kind, "flashcard"),
+        or(isNull(latestReview.dueAt), lte(latestReview.dueAt, now)),
+      ),
+    );
+
+  return Number(row?.value ?? 0);
+}
+
+/**
+ * Load one bounded due-review batch across the course. Cards with no review
+ * come first, then the oldest due cards. The total count is returned separately
+ * so the page can report cards left beyond the batch.
+ */
+export async function getCourseReviewQueue(input: {
+  userId: string;
+  courseId: string;
+  now?: Date;
+  limit?: number;
+}): Promise<{ cards: CourseDueCard[]; dueCount: number; limit: number }> {
+  const db = getDb();
+  const now = input.now ?? new Date();
+  const limit = Math.max(
+    1,
+    Math.min(input.limit ?? COURSE_REVIEW_QUEUE_LIMIT, COURSE_REVIEW_QUEUE_LIMIT),
+  );
+  const latestReview = latestReviewSubquery(input.userId);
+  const dueFilter = and(
+    eq(studySets.userId, input.userId),
+    eq(studySets.courseId, input.courseId),
+    eq(studySets.kind, "flashcard"),
+    or(isNull(latestReview.dueAt), lte(latestReview.dueAt, now)),
+  );
+
+  const rows = await db
+    .select({
+      id: cards.id,
+      position: cards.position,
+      front: cards.front,
+      back: cards.back,
+      topic: cards.topic,
+      sourceFilename: cards.sourceFilename,
+      sourcePageNumber: cards.sourcePageNumber,
+      studySetId: studySets.id,
+      studySetTitle: studySets.title,
+      materialFilename: studySets.materialFilename,
+      rating: latestReview.rating,
+      reviewedAt: latestReview.reviewedAt,
+      dueAt: latestReview.dueAt,
+      intervalDays: latestReview.intervalDays,
+      ease: latestReview.ease,
+      // One statement keeps the total and the batch on the same snapshot.
+      dueCount: sql<number>`count(*) over()`.as("due_count"),
+    })
+    .from(cards)
+    .innerJoin(studySets, eq(cards.studySetId, studySets.id))
+    .leftJoinLateral(latestReview, sql`true`)
+    .where(dueFilter)
+    .orderBy(
+      sql`${latestReview.dueAt} asc nulls first`,
+      asc(studySets.createdAt),
+      asc(cards.position),
+      asc(cards.id),
+    )
+    .limit(limit);
+
+  return {
+    dueCount: Number(rows[0]?.dueCount ?? 0),
+    limit,
+    cards: rows.map((row) => ({
+      id: row.id,
+      position: row.position,
+      front: row.front,
+      back: row.back,
+      topic: row.topic,
+      sourceFilename: row.sourceFilename,
+      sourcePageNumber: row.sourcePageNumber,
+      review: toOptionalStudyCardReview(row),
+      studySetId: row.studySetId,
+      studySetTitle: row.studySetTitle,
+      materialFilename: row.materialFilename,
+    })),
+  };
 }
 
 export type RecordCardReviewInput = {
