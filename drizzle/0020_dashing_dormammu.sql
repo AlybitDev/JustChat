@@ -34,7 +34,7 @@ INSERT INTO "study_plan_items" (
 SELECT
 	"id",
 	"plan_id",
-	'manual',
+	(CASE WHEN "kind" = 'material' THEN 'ai' ELSE 'manual' END)::"study_plan_item_source",
 	"date",
 	"position",
 	"title",

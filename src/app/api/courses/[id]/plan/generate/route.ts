@@ -34,7 +34,7 @@ import { daysBetweenDateKeys, todayDateKey } from "@/lib/study/plan-dates";
 import { generatedPlanSchema, prepareGeneratedPlanItems } from "@/lib/study/plan-generation";
 import { getStudyPlanDetail, replaceGeneratedStudyPlanItems } from "@/lib/study/plans";
 import { getCourseGenerationSources } from "@/lib/study/study-sets";
-import { completeGeneration, failGeneration, reserveGeneration } from "@/lib/study/usage";
+import { failGeneration, reserveGeneration } from "@/lib/study/usage";
 import { getSettings } from "@/lib/settings";
 import { generateStudyPlanSchema } from "@/lib/validators";
 
@@ -223,19 +223,23 @@ export async function POST(request: Request, context: RouteContext) {
       throw new ApiError(502, "The model returned no usable study items. Try again.");
     }
 
+    let saved: Awaited<ReturnType<typeof replaceGeneratedStudyPlanItems>>;
     try {
-      await replaceGeneratedStudyPlanItems({
+      saved = await replaceGeneratedStudyPlanItems({
         userId: user.id,
         courseId: course.id,
+        expectedPlanId: plan.id,
         items,
+        usageEventId,
+        inputTokens,
+        outputTokens,
       });
-      await completeGeneration(usageEventId, inputTokens, outputTokens);
     } catch (error) {
       await failGeneration(usageEventId);
       throw error;
     }
 
-    return NextResponse.json({ items: items.length }, { status: 201 });
+    return NextResponse.json({ items: saved.length }, { status: 201 });
   } catch (error) {
     return handleRouteError(error);
   }

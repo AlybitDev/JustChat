@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, gte } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import { getDb } from "@/lib/db";
@@ -9,6 +9,7 @@ import {
   materials,
   studyPlanItems,
   studyPlans,
+  usageEvents,
   users,
   type StudyPlan,
   type StudyPlanItemRow,
@@ -171,6 +172,11 @@ async function resolveMaterialLink(
 }> {
   const materialId = input.materialId ?? null;
   if (!materialId) {
+    // Keep the explicit unlink supported, but never accept page bounds that
+    // would have nothing to point at.
+    if (input.pageStart != null || input.pageEnd != null) {
+      throw new ApiError(400, "Choose a material for a page range");
+    }
     return { materialId: null, materialFilename: null, pageStart: null, pageEnd: null };
   }
 
@@ -511,13 +517,30 @@ export async function deleteStudyPlanItem(input: {
   });
 }
 
-/** Count items per date so AI scheduling can fill gaps left by manual items. */
-async function manualItemCounts(tx: Transaction, planId: string): Promise<Map<string, number>> {
+/**
+ * Highest manual position per date. AI items must start after it because the
+ * unique index is on `(plan, date, position)`; a manual count would collide
+ * when an earlier position was deleted.
+ */
+async function manualPositionWatermarks(
+  tx: Transaction,
+  planId: string,
+): Promise<Map<string, number>> {
   const rows = await tx
-    .select({ date: studyPlanItems.date })
+    .select({ date: studyPlanItems.date, position: studyPlanItems.position })
     .from(studyPlanItems)
     .where(and(eq(studyPlanItems.planId, planId), eq(studyPlanItems.source, "manual")));
 
+  const watermarks = new Map<string, number>();
+  for (const row of rows) {
+    const key = dateKey(row.date);
+    watermarks.set(key, Math.max(watermarks.get(key) ?? -1, row.position));
+  }
+  return watermarks;
+}
+
+/** How many manual items sit on each day, used only to balance the schedule. */
+function countByDate(rows: ReadonlyArray<{ date: string | Date }>): Map<string, number> {
   const counts = new Map<string, number>();
   for (const row of rows) {
     const key = dateKey(row.date);
@@ -531,47 +554,98 @@ async function manualItemCounts(tx: Transaction, planId: string): Promise<Map<st
  * and shape the schedule, so regenerating never deletes work the learner
  * created.
  */
+/**
+ * Replace every AI-generated item with a new batch. Manual items stay in place
+ * and shape the schedule, so regenerating never deletes work the learner
+ * created.
+ *
+ * `expectedPlanId` pins the write to the plan that requested the generation.
+ * A learner can delete that plan and create another while the provider call is
+ * running; writing into the replacement plan would overwrite its items.
+ */
 export async function replaceGeneratedStudyPlanItems(input: {
   userId: string;
   courseId: string;
+  expectedPlanId: string;
   items: readonly PreparedPlanItem[];
+  usageEventId: string;
+  inputTokens: number | null;
+  outputTokens: number | null;
   now?: Date;
 }): Promise<StudyPlanItem[]> {
-  const now = input.now ?? new Date();
   const db = getDb();
 
   return db.transaction(async (tx) => {
     await lockUser(tx, input.userId);
     await lockCourse(tx, input.userId, input.courseId);
+    // Read the clock after both locks. A long lock wait at the end of the
+    // plan window must not let the guard and schedule use a stale time.
+    const now = input.now ?? new Date();
+
     const plan = await requirePlan(tx, input.userId, input.courseId);
+    if (plan.id !== input.expectedPlanId) {
+      throw new ApiError(
+        409,
+        "This study plan changed while the items were generated. Open the plan and try again.",
+      );
+    }
     requireActivePlan(plan, now);
 
-    const counts = await manualItemCounts(tx, plan.id);
-    const manualTotal = [...counts.values()].reduce((total, value) => total + value, 0);
+    const manualRows = await tx
+      .select({ date: studyPlanItems.date })
+      .from(studyPlanItems)
+      .where(and(eq(studyPlanItems.planId, plan.id), eq(studyPlanItems.source, "manual")));
+    const counts = countByDate(manualRows);
+    const manualTotal = manualRows.length;
     const capacity = Math.max(0, MAX_STUDY_PLAN_ITEMS - manualTotal);
     const items = input.items.slice(0, capacity);
+    if (items.length === 0) {
+      throw new ApiError(
+        400,
+        `The plan already holds ${MAX_STUDY_PLAN_ITEMS} items. Remove one before generating more.`,
+      );
+    }
+
+    // A material can be deleted during the provider call. Keep the filename
+    // snapshot but drop the stale link instead of failing the whole batch on
+    // the foreign key.
+    const materialIds = new Set(
+      items.map((item) => item.materialId).filter((id): id is string => Boolean(id)),
+    );
+    const existingMaterials = new Set<string>();
+    if (materialIds.size > 0) {
+      const rows = await tx
+        .select({ id: materials.id })
+        .from(materials)
+        .where(
+          and(
+            inArray(materials.id, [...materialIds]),
+            eq(materials.userId, input.userId),
+            eq(materials.courseId, input.courseId),
+          ),
+        );
+      for (const row of rows) existingMaterials.add(row.id);
+    }
 
     await tx
       .delete(studyPlanItems)
       .where(and(eq(studyPlanItems.planId, plan.id), eq(studyPlanItems.source, "ai")));
-
-    if (items.length === 0) return [];
 
     const dates = assignStudyItemDates({
       now,
       examDate: dateKey(plan.examDate),
       itemCount: items.length,
       existingItemCounts: counts,
-    });
-    const nextPositions = new Map(counts);
+    }).sort();
+    const nextPositions = await manualPositionWatermarks(tx, plan.id);
 
     const created = await tx
       .insert(studyPlanItems)
       .values(
         items.map((item, index) => {
           const date = dates[index]!;
-          const position = nextPositions.get(date) ?? 0;
-          nextPositions.set(date, position + 1);
+          const position = (nextPositions.get(date) ?? -1) + 1;
+          nextPositions.set(date, position);
           return {
             planId: plan.id,
             source: "ai" as const,
@@ -580,7 +654,8 @@ export async function replaceGeneratedStudyPlanItems(input: {
             title: item.title,
             description: item.description,
             chapter: item.chapter,
-            materialId: item.materialId,
+            materialId:
+              item.materialId && existingMaterials.has(item.materialId) ? item.materialId : null,
             materialFilename: item.materialFilename,
             pageStart: item.pageStart,
             pageEnd: item.pageEnd,
@@ -591,6 +666,17 @@ export async function replaceGeneratedStudyPlanItems(input: {
       .returning();
 
     await tx.update(studyPlans).set({ updatedAt: now }).where(eq(studyPlans.id, plan.id));
+
+    // Mark the reservation succeeded in the same transaction as the items, so
+    // a failure cannot leave a replaced plan while reporting an error.
+    await tx
+      .update(usageEvents)
+      .set({
+        status: "succeeded",
+        inputTokens: input.inputTokens,
+        outputTokens: input.outputTokens,
+      })
+      .where(and(eq(usageEvents.id, input.usageEventId), eq(usageEvents.status, "pending")));
 
     return created.map(toStudyPlanItem);
   });

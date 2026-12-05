@@ -13,6 +13,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -91,10 +92,12 @@ export function StudyPlanGenerateDialog({
 
   return (
     <Dialog onOpenChange={handleOpenChange} open={open}>
-      <Button disabled={disabled} onClick={() => setOpen(true)} size="sm" variant="outline">
-        <Sparkles className="size-4" />
-        Plan with AI
-      </Button>
+      <DialogTrigger asChild>
+        <Button disabled={disabled} size="sm" variant="outline">
+          <Sparkles className="size-4" />
+          Plan with AI
+        </Button>
+      </DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Plan with AI</DialogTitle>

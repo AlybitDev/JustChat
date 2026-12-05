@@ -21,7 +21,7 @@ The next milestone is subject packs.
 - **Verifiable citations.** Tutor answers render page citations as source chips and flag any page the tools did not actually retrieve.
 - **Grounded flashcards.** Generate validated cards from one material with page citations and daily caps.
 - **Spaced review.** Reveal each card, rate it again/hard/good/easy, and see what is due next.
-- **Described study plans.** Set an exam date, then add study items with a description, an optional chapter, and an optional linked material and page range. AI can suggest items from your materials. Open any day to read its items, follow the material link, and mark work done.
+- **Described study plans.** Set an exam date, then add study items with a description, an optional chapter, and an optional linked material and page range. You pick each item's date; AI can suggest items from your materials, and the app spreads those across the days before the exam. Open any day to read its items, follow the material link, and mark work done.
 - **Generated quizzes.** Turn one material into a saved multiple-choice quiz with explanations and attempt history.
 - **Deterministic plots.** Ask for a function plot and get a theme-aware chart rendered from a validated expression spec, not a screenshot or model-drawn coordinates.
 - **Verified numeric checks.** Arithmetic and proposed solutions are checked by the app at substituted values, with verified and failed results shown separately from model reasoning.

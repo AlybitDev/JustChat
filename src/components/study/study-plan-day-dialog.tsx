@@ -3,7 +3,7 @@
 import { CheckCircle2, Circle, FileText, Loader2, PenLine, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { toast } from "sonner";
 
 import { StudyPlanItemDialog } from "@/components/study/study-plan-item-dialog";
@@ -45,7 +45,9 @@ export function StudyPlanItemMaterialLink({
 }) {
   if (!item.materialId) return null;
   const pages = pageLabel(item);
-  const query = item.pageStart ? `?page=${item.pageStart}` : "";
+  // Either bound can be set on its own; open at the first referenced page.
+  const linkedPage = item.pageStart ?? item.pageEnd;
+  const query = linkedPage ? `?page=${linkedPage}#page-${linkedPage}` : "";
 
   return (
     <Link
@@ -64,13 +66,13 @@ export function StudyPlanItemRow({
   item,
   examDate,
   materials,
-  active,
+  canEdit,
 }: {
   courseId: string;
   item: StudyPlanItem;
   examDate: string;
   materials: MaterialSummary[];
-  active: boolean;
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -176,7 +178,7 @@ export function StudyPlanItemRow({
 
       {item.source === "manual" ? (
         <div className="flex items-center gap-1">
-          {active ? (
+          {canEdit ? (
             <StudyPlanItemDialog
               courseId={courseId}
               examDate={examDate}
@@ -210,6 +212,7 @@ export function StudyPlanDayDialog({
   day,
   open,
   onOpenChange,
+  returnFocusTo,
 }: {
   courseId: string;
   plan: StudyPlanDetail;
@@ -217,12 +220,25 @@ export function StudyPlanDayDialog({
   day: StudyPlanDaySummary;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Day button that opened the dialog; Radix restores focus here on close. */
+  returnFocusTo: RefObject<HTMLButtonElement | null>;
 }) {
-  const active = plan.status === "active" && day.date >= todayDateKey();
+  // Adding is limited to today and later, but an existing item stays editable
+  // while the plan is active so unfinished work can move forward.
+  const canAdd = plan.status === "active" && day.date >= todayDateKey();
+  const canEdit = plan.status === "active";
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent
+        className="max-w-2xl"
+        onCloseAutoFocus={(event) => {
+          if (!open && returnFocusTo.current) {
+            event.preventDefault();
+            returnFocusTo.current.focus();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{formatStudyPlanDate(day.date)}</DialogTitle>
           <DialogDescription>
@@ -236,7 +252,7 @@ export function StudyPlanDayDialog({
             <div className="divide-border border-border divide-y overflow-hidden rounded-xl border">
               {day.items.map((item) => (
                 <StudyPlanItemRow
-                  active={active}
+                  canEdit={canEdit}
                   courseId={courseId}
                   examDate={plan.examDate}
                   item={item}
@@ -251,7 +267,7 @@ export function StudyPlanDayDialog({
             </p>
           )}
 
-          {active ? (
+          {canAdd ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Badge variant="secondary">Add to this day</Badge>
               <StudyPlanItemDialog

@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckCircle2, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { StudyPlanDayDialog } from "@/components/study/study-plan-day-dialog";
 import { cn } from "@/lib/utils";
@@ -99,10 +99,16 @@ export function StudyPlanCalendar({
   const firstItemDate = plan.days[0]?.date;
   const from = firstItemDate && firstItemDate < today ? firstItemDate : today;
   const months = buildMonths(from, plan.examDate);
-  const [openDate, setOpenDate] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  // Radix returns focus only to a real trigger. The calendar has one button per
+  // day and no DialogTrigger, so remember the button that opened the dialog.
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
-  const openDay = openDate
-    ? (plan.days.find((day) => day.date === openDate) ?? emptyDay(openDate))
+  // Keep the dialog mounted after closing so Radix can run its close autofocus
+  // handler and return focus to the day button. Unmounting it skips that step.
+  const openDay = selectedDate
+    ? (plan.days.find((day) => day.date === selectedDate) ?? emptyDay(selectedDate))
     : null;
 
   return (
@@ -153,7 +159,11 @@ export function StudyPlanCalendar({
                     )}
                     disabled={!clickable}
                     key={cell.date}
-                    onClick={() => setOpenDate(cell.date)}
+                    onClick={(event) => {
+                      triggerRef.current = event.currentTarget;
+                      setSelectedDate(cell.date);
+                      setDialogOpen(true);
+                    }}
                     type="button"
                   >
                     <span
@@ -198,11 +208,10 @@ export function StudyPlanCalendar({
           day={openDay}
           key={openDay.date}
           materials={materials}
-          onOpenChange={(open) => {
-            if (!open) setOpenDate(null);
-          }}
-          open
+          onOpenChange={setDialogOpen}
+          open={dialogOpen}
           plan={plan}
+          returnFocusTo={triggerRef}
         />
       ) : null}
     </div>

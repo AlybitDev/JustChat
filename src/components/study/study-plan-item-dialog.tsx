@@ -109,10 +109,12 @@ export function StudyPlanItemDialog({
     };
     const trimmedChapter = chapter.trim();
     if (trimmedChapter || item) body.chapter = trimmedChapter || null;
-    if (materialId && (pageStart || pageEnd)) {
-      if (pageStart) body.pageStart = Number(pageStart);
-      if (pageEnd) body.pageEnd = Number(pageEnd);
-    } else if (!materialId) {
+    if (materialId) {
+      // Send each bound explicitly. An omitted key means "keep the stored
+      // value", so a cleared field must be sent as null.
+      body.pageStart = pageStart ? Number(pageStart) : null;
+      body.pageEnd = pageEnd ? Number(pageEnd) : null;
+    } else {
       body.pageStart = null;
       body.pageEnd = null;
     }

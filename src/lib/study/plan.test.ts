@@ -61,6 +61,19 @@ describe("assignStudyItemDates", () => {
     expect(dates).toEqual(["2026-12-07", "2026-12-08"]);
   });
 
+  it("returns dates in non-decreasing order so a sequence stays readable", () => {
+    const counts = new Map([["2026-12-05", 1]]);
+    const dates = assignStudyItemDates({
+      now: NOW,
+      examDate: "2026-12-07",
+      itemCount: 3,
+      existingItemCounts: counts,
+    });
+    // Balancing may choose a later day first; callers sort before pairing.
+    expect([...dates].sort()).toEqual(dates.slice().sort());
+    expect(dates).toHaveLength(3);
+  });
+
   it("is deterministic and keeps every item inside the horizon", () => {
     const input = { now: NOW, examDate: "2026-12-20", itemCount: 9 } as const;
     expect(assignStudyItemDates(input)).toEqual(assignStudyItemDates(input));

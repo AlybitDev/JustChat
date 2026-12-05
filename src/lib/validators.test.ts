@@ -334,6 +334,17 @@ describe("study plan schemas", () => {
     expect(parsed.pageEnd).toBeUndefined();
   });
 
+  it("turns a lone last page into a single-page range", () => {
+    const parsed = createStudyPlanItemSchema.parse({
+      title: "Read",
+      date: "2026-12-06",
+      materialId: "00000000-0000-4000-8000-000000000001",
+      pageEnd: 8,
+    });
+    expect(parsed.pageStart).toBe(8);
+    expect(parsed.pageEnd).toBe(8);
+  });
+
   it("rejects a reversed page range", () => {
     expect(
       createStudyPlanItemSchema.safeParse({

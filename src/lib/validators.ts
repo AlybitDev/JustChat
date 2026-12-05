@@ -164,6 +164,12 @@ const planPageRange = z
     pageStart: planPageStartSchema,
     pageEnd: planPageEndSchema,
   })
+  // A lone last page means "this page"; it is not an open-ended range.
+  .transform((value) =>
+    value.pageEnd !== undefined && value.pageStart === undefined
+      ? { ...value, pageStart: value.pageEnd }
+      : value,
+  )
   .refine(
     (value) =>
       value.pageStart === undefined ||
