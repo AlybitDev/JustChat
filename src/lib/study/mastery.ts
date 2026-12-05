@@ -164,12 +164,14 @@ export function summarizeTopicMastery(input: {
 
   const topics = [...buckets.values()].map((bucket): TopicMastery => {
     const topicEvidence = bucket.cardCount + bucket.quizQuestionCount;
-    const mastery = roundMastery(bucket.score / topicEvidence);
+    const rawMastery = bucket.score / topicEvidence;
 
     return {
       topic: displayLabel(bucket),
-      mastery,
-      band: bandFor(mastery, topicEvidence),
+      // Classify the raw mean; rounding first can move a 0.5995 topic over the
+      // 0.6 threshold and hide it from the focus list.
+      mastery: roundMastery(rawMastery),
+      band: bandFor(rawMastery, topicEvidence),
       cardCount: bucket.cardCount,
       quizQuestionCount: bucket.quizQuestionCount,
       evidenceCount: topicEvidence,

@@ -5,6 +5,7 @@ import {
   normalizeTopicLabel,
   summarizeTopicMastery,
   TOPIC_MASTERY_MIN_EVIDENCE,
+  type TopicMasteryCardSignal,
 } from "./mastery";
 
 describe("normalizeTopicLabel", () => {
@@ -140,6 +141,40 @@ describe("summarizeTopicMastery", () => {
 
     expect(result.topics.map((topic) => topic.topic)).toEqual(["Zero", "Low", "Middle", "Single"]);
     expect(result.weakTopics.map((topic) => topic.band)).toEqual(["weak", "weak"]);
+  });
+
+  it("classifies the unrounded mean at the weak boundary", () => {
+    const cards: TopicMasteryCardSignal[] = [
+      ...Array.from({ length: 80 }, () => ({ topic: "Boundary", rating: "easy" as const })),
+      { topic: "Boundary", rating: "hard" },
+      ...Array.from({ length: 53 }, () => ({ topic: "Boundary", rating: "again" as const })),
+    ];
+
+    const result = summarizeTopicMastery({ cards, quizzes: [] });
+
+    expect(result.topics[0]?.mastery).toBe(0.6);
+    expect(result.topics[0]?.band).toBe("weak");
+    expect(result.weakTopics).toHaveLength(1);
+  });
+
+  it("keeps exact threshold values in their bands", () => {
+    const developing = summarizeTopicMastery({
+      cards: [
+        ...Array.from({ length: 4 }, () => ({ topic: "Developing", rating: "good" as const })),
+        { topic: "Developing", rating: "hard" },
+      ],
+      quizzes: [],
+    });
+    expect(developing.topics[0]).toMatchObject({ mastery: 0.6, band: "developing" });
+
+    const strong = summarizeTopicMastery({
+      cards: [
+        ...Array.from({ length: 4 }, () => ({ topic: "Strong", rating: "easy" as const })),
+        { topic: "Strong", rating: "again" },
+      ],
+      quizzes: [],
+    });
+    expect(strong.topics[0]).toMatchObject({ mastery: 0.8, band: "strong" });
   });
 
   it("keeps a stable display label for tied spellings", () => {
