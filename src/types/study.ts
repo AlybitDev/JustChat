@@ -77,6 +77,12 @@ export type StudyCard = {
   review: StudyCardReview | null;
 };
 
+export type CourseDueCard = StudyCard & {
+  studySetId: string;
+  studySetTitle: string;
+  materialFilename: string;
+};
+
 export type QuizAttemptAnswer = {
   questionId: string;
   selectedIndex: number;
