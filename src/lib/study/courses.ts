@@ -8,9 +8,8 @@ import { deleteStoredMaterial } from "@/lib/storage";
 import type { CourseSummary } from "@/types/study";
 
 /**
- * Explicit columns keep course queries independent of the legacy
- * `topic_mastery_enabled` column, which still exists in databases until the
- * follow-up drop migration.
+ * Explicit columns keep course queries independent of schema changes that have
+ * not reached every deployed database yet.
  */
 const courseColumns = {
   id: courses.id,
