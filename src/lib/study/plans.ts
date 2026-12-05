@@ -120,9 +120,12 @@ function validateSettings(examDate: string, minutesPerDay: number, now: Date) {
 }
 
 /**
- * Lock the owner before the course. `createMaterial` also locks the user
- * first, so both paths wait on the same first lock instead of deadlocking on
- * each other's foreign-key checks.
+ * Lock the owner before the course, matching `createMaterial`.
+ *
+ * `NO KEY UPDATE` still serializes plan writes against material uploads, but
+ * it does not conflict with the `KEY SHARE` lock that a study-set insert needs
+ * on the user row. Study-set creation holds the course lock first, so a plan
+ * holding a stronger user lock here could deadlock with it.
  */
 async function lockUser(tx: Transaction, userId: string): Promise<void> {
   const [user] = await tx
@@ -130,7 +133,7 @@ async function lockUser(tx: Transaction, userId: string): Promise<void> {
     .from(users)
     .where(eq(users.id, userId))
     .limit(1)
-    .for("update");
+    .for("no key update");
   if (!user) throw new ApiError(401, "You must be signed in");
 }
 
