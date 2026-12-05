@@ -85,7 +85,8 @@ export function StudyPlanCard({
                 {plan.totalSessions > 0 ? (
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="size-3.5" />
-                    {plan.completedSessions} of {plan.totalSessions} sessions done
+                    {plan.completedSessions} of {plan.totalSessions}{" "}
+                    {plan.totalSessions === 1 ? "session" : "sessions"} done
                   </span>
                 ) : null}
               </p>
@@ -100,7 +101,9 @@ export function StudyPlanCard({
                       : null}
                     {plan.unscheduledPages > 0 && plan.overCapacityMinutes > 0 ? " " : null}
                     {plan.overCapacityMinutes > 0
-                      ? `${plan.overCapacityMinutes} minutes are over the daily limit across the plan.`
+                      ? `${plan.overCapacityMinutes} ${
+                          plan.overCapacityMinutes === 1 ? "minute is" : "minutes are"
+                        } over the daily limit across the plan.`
                       : null}
                   </span>
                 </p>

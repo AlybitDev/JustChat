@@ -172,13 +172,15 @@ export function StudyPlanSessions({ courseId, plan }: { courseId: string; plan: 
 
                   {session.kind === "custom" ? (
                     <div className="flex items-center gap-1">
-                      <StudyPlanTaskDialog
-                        courseId={courseId}
-                        examDate={plan.examDate}
-                        size="icon"
-                        task={session}
-                        variant="ghost"
-                      />
+                      {plan.status === "active" ? (
+                        <StudyPlanTaskDialog
+                          courseId={courseId}
+                          examDate={plan.examDate}
+                          size="icon"
+                          task={session}
+                          variant="ghost"
+                        />
+                      ) : null}
                       <Button
                         aria-label={`Delete ${session.title}`}
                         disabled={busy}

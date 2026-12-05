@@ -154,7 +154,9 @@ export default async function StudyPlanPage({ params }: PageProps) {
                           } not fit before this exam date. `
                         : null}
                       {plan.overCapacityMinutes > 0
-                        ? `${plan.overCapacityMinutes} minutes are over the daily budget across the plan.`
+                        ? `${plan.overCapacityMinutes} ${
+                            plan.overCapacityMinutes === 1 ? "minute is" : "minutes are"
+                          } over the daily budget across the plan.`
                         : null}
                     </p>
                   </div>
