@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   generatedQuizSchema,
   gradeQuizAnswers,
+  prepareGeneratedCourseQuestions,
   prepareGeneratedQuestions,
   type GradableQuestion,
 } from "./quizzes";
@@ -27,6 +28,7 @@ const gradable = (overrides: Partial<GradableQuestion> = {}): GradableQuestion =
   correctIndex: 1,
   explanation: "Two plus two is four.",
   topic: "Arithmetic",
+  sourceFilename: null,
   sourcePageNumber: 2,
   ...overrides,
 });
@@ -127,6 +129,57 @@ describe("prepareGeneratedQuestions", () => {
 
     expect(result.questions[0]?.sourcePageNumber).toBe(2);
     expect(result.questions[1]?.sourcePageNumber).toBeNull();
+  });
+
+  it("maps a course source id to its material and page", () => {
+    const result = prepareGeneratedCourseQuestions(
+      [
+        question({ prompt: "mapped", sourceId: "S0002", sourcePageNumber: 99 }),
+        question({ prompt: "unknown", sourceId: "S9999", sourcePageNumber: 2 }),
+      ],
+      {
+        limit: 10,
+        sources: new Map([
+          [
+            "S0002",
+            {
+              materialId: "00000000-0000-4000-8000-000000000010",
+              filename: "vectors.pdf",
+              pageNumber: 4,
+            },
+          ],
+        ]),
+      },
+    );
+
+    expect(result.questions[0]).toMatchObject({
+      sourceMaterialId: "00000000-0000-4000-8000-000000000010",
+      sourceFilename: "vectors.pdf",
+      sourcePageNumber: 4,
+    });
+    expect(result.questions[1]).toMatchObject({
+      sourceMaterialId: null,
+      sourceFilename: null,
+      sourcePageNumber: null,
+    });
+  });
+
+  it("accepts a lower-case course source id", () => {
+    const result = prepareGeneratedCourseQuestions([question({ sourceId: "s0001" })], {
+      limit: 10,
+      sources: new Map([
+        [
+          "S0001",
+          {
+            materialId: "00000000-0000-4000-8000-000000000010",
+            filename: "vectors.pdf",
+            pageNumber: 1,
+          },
+        ],
+      ]),
+    });
+
+    expect(result.questions[0]?.sourceFilename).toBe("vectors.pdf");
   });
 });
 

@@ -2,11 +2,11 @@
 
 **An open-source, self-hosted AI study workspace in development.**
 
-JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, page-aware chunks with ranked Postgres full-text search, course-scoped tools that list, search, and read those materials with page citations and section labels, grounded flashcard generation, spaced flashcard review, generated multiple-choice quizzes with saved attempts, tutor citations marked verified or unverified against the pages the tools actually retrieved, deterministic 2D function plots rendered from validated specifications, numeric equation checks evaluated by the app, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
+JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, page-aware chunks with ranked Postgres full-text search, course-scoped tools that list, search, and read those materials with page citations and section labels, grounded flashcard and quiz generation from one material or the whole course with per-item citations, spaced flashcard review, generated multiple-choice quizzes with saved attempts, tutor citations marked verified or unverified against the pages the tools actually retrieved, deterministic 2D function plots rendered from validated specifications, numeric equation checks evaluated by the app, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
 
-The next milestone is full-text retrieval and a course-wide review queue.
+The next milestone is a course-wide review queue and progress tracking.
 
-> **Status:** Chat foundation, study shell, material upload, course-material tools, grounded flashcard generation, per-set flashcard review, generated quizzes, verified tutor citations, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations implemented. Retrieval and course-wide review progress remain planned. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation, study shell, material upload, full-text chunk retrieval, course-material tools, grounded flashcard and quiz generation from one material or the whole course, per-set flashcard review, generated quizzes, verified tutor citations, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations implemented. Course-wide review progress remains planned. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -32,13 +32,12 @@ The next milestone is full-text retrieval and a course-wide review queue.
 
 ## Direction
 
-The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, page-aware material chunks with ranked Postgres full-text search, course-scoped material tools with page citations and section labels, grounded flashcard generation, spaced flashcard review, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. The next steps are:
+The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, page-aware material chunks with ranked Postgres full-text search, course-scoped material tools with page citations and section labels, grounded flashcard and quiz generation from one material or the whole course with per-item citations, spaced flashcard review, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. The next steps are:
 
-- **Course-wide generation.** Ground flashcards and quizzes in retrieved chunks from more than one material, with per-item citations.
 - **Review progress.** A course-wide due queue, streaks, and weak-topic surfacing.
 - **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
 
-Course-wide generation and course-wide review progress are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
+Course-wide review progress and subject packs are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
 
 ## Design
 
@@ -86,9 +85,9 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Math checks | Numeric substitution checks evaluated by the app, with visible verified or failed results                     |
 | Units       | Deterministic same-dimension conversion and significant-figure counting/rounding, with stored result cards    |
 | Steps       | Ordered algebraic rewrites checked at substituted values, with verified and unverified steps shown separately |
-| Flashcards  | Grounded card generation from one material, page citations, deduplication, daily caps                         |
+| Flashcards  | Grounded card generation from one material or the whole course, per-item page citations, deduplication, caps  |
 | Review      | Reveal/rate cards, per-set due counts, and SM-2-style intervals from a pure scheduler                         |
-| Quizzes     | Grounded multiple-choice quizzes, saved attempts, score history, and per-question explanations                |
+| Quizzes     | Grounded multiple-choice quizzes from one material or the whole course, saved attempts, score history         |
 | Folders     | Separate course folders and chat folders; each item can only move to a folder of its own type                 |
 | Images      | Image attachments with a configured cap (5 by default) and vision checks                                      |
 | Context     | Configured token budget per chat, estimated context meter, automatic trimming                                 |
@@ -107,7 +106,7 @@ For step explanations, the model calls `explain_steps` with ordered algebraic re
 
 Tutor answers render material citations as inline source chips. A chip is marked verified when its page was returned by a material tool in the current answer, or when an earlier answer in the same conversation already cited that page as verified. If two materials normalize to the same filename and page, the answer that observed the conflict marks the label unverified, and later answers inherit that marker. A page the model cites without either history is marked unverified. Verification covers the source page, not the claim: the answer is still model text and can misread the page.
 
-Flashcard and quiz generation are separately opt-in with `generation_enabled = true`. Both send one material's extracted pages to the configured default model, save only validated cards or questions, and enforce per-set, per-user per-day, and deployment per-day caps. Failed calls still count against the daily quotas because provider tokens may already have been spent. Generation is not retrieval yet: it uses the first pages that fit the context budget, so a very large document can be only partly covered.
+Flashcard and quiz generation are separately opt-in with `generation_enabled = true`. Choose one material or the whole course. Whole-course generation samples chunks evenly across every material, falls back to page text for materials without chunks, and labels each excerpt; the server maps each generated item's source label back to the exact material and page. Generation saves only validated cards or questions and enforces per-set, per-user per-day, and deployment per-day caps. Failed calls still count against the daily quotas because provider tokens may already have been spent. Only the excerpts that fit the context budget are sent, so a very large library can be only partly covered.
 
 ### Configuration
 
@@ -337,10 +336,11 @@ Shipped:
 - [x] KaTeX inline and display math
 - [x] Sidebar grouped by folders, courses, and chats
 - [x] Private PDF/text material upload and page-aware extraction
+- [x] Page-aware chunks with ranked Postgres full-text search
 - [x] Course-scoped material tools with page citations and prompt-injection defenses
-- [x] Grounded flashcard generation with validation, deduplication, and usage caps
+- [x] Grounded flashcard generation from one material or the whole course with validation, citations, deduplication, and usage caps
 - [x] Flashcard review with again/hard/good/easy ratings and due dates
-- [x] Grounded multiple-choice quizzes with saved attempts
+- [x] Grounded multiple-choice quizzes from one material or the whole course with saved attempts
 - [x] Tutor citations rendered as verified or unverified source chips
 - [x] Deterministic function plots rendered from saved, validated specs
 - [x] Numeric equation checks with visible verified or failed results
@@ -349,7 +349,6 @@ Shipped:
 
 Next, in [docs/study-roadmap.md](docs/study-roadmap.md):
 
-- [ ] Full-text retrieval and study plans
 - [ ] A course-wide due queue and review progress
 - [ ] Physics, chemistry, biology, and language packs
 

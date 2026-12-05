@@ -30,6 +30,7 @@ export const generatedQuizQuestionSchema = z.object({
     .max(MAX_CARD_TOPIC_CHARS)
     .refine(noNulCharacter, "Contains an invalid character")
     .nullish(),
+  sourceId: z.string().trim().max(16).nullish(),
   sourcePageNumber: z.coerce.number().int().nullish(),
 });
 
@@ -45,7 +46,15 @@ export type PreparedQuestion = {
   correctIndex: number;
   explanation: string;
   topic: string | null;
+  sourceMaterialId: string | null;
+  sourceFilename: string | null;
   sourcePageNumber: number | null;
+};
+
+export type GeneratedQuestionSource = {
+  materialId: string;
+  filename: string;
+  pageNumber: number;
 };
 
 function normalizeComparisonKey(value: string) {
@@ -57,16 +66,17 @@ function normalizeComparisonKey(value: string) {
     .trim();
 }
 
-/**
- * Drop malformed questions, deduplicate repeated choices and prompts, cap the
- * set, and turn out-of-range source pages into null instead of keeping a bad
- * citation. The correct answer is stored as a 0-based choice index.
- */
-export function prepareGeneratedQuestions(
+type QuestionCitation = Pick<
+  PreparedQuestion,
+  "sourceMaterialId" | "sourceFilename" | "sourcePageNumber"
+>;
+
+function prepareQuestions(
   questions: GeneratedQuizQuestion[],
-  options: { limit: number; pageNumbers: ReadonlySet<number> },
+  limit: number,
+  citationFor: (question: GeneratedQuizQuestion) => QuestionCitation,
 ): { questions: PreparedQuestion[]; duplicates: number; dropped: number } {
-  const limit = Math.max(0, Math.min(options.limit, MAX_CARDS_PER_SET_LIMIT));
+  const safeLimit = Math.max(0, Math.min(limit, MAX_CARDS_PER_SET_LIMIT));
   const seenQuestions = new Set<string>();
   const prepared: PreparedQuestion[] = [];
   let duplicates = 0;
@@ -116,24 +126,64 @@ export function prepareGeneratedQuestions(
     }
     seenQuestions.add(questionKey);
 
-    if (prepared.length >= limit) {
+    if (prepared.length >= safeLimit) {
       dropped += 1;
       continue;
     }
 
-    const page = question.sourcePageNumber;
     prepared.push({
       prompt,
       choices,
       correctIndex,
       explanation,
       topic: question.topic?.trim().slice(0, MAX_CARD_TOPIC_CHARS) || null,
-      sourcePageNumber:
-        page != null && Number.isInteger(page) && options.pageNumbers.has(page) ? page : null,
+      ...citationFor(question),
     });
   }
 
   return { questions: prepared, duplicates, dropped };
+}
+
+/**
+ * Drop malformed questions, deduplicate repeated choices and prompts, cap the
+ * set, and turn out-of-range source pages into null instead of keeping a bad
+ * citation. The correct answer is stored as a 0-based choice index.
+ */
+export function prepareGeneratedQuestions(
+  questions: GeneratedQuizQuestion[],
+  options: { limit: number; pageNumbers: ReadonlySet<number> },
+): { questions: PreparedQuestion[]; duplicates: number; dropped: number } {
+  return prepareQuestions(questions, options.limit, (question) => {
+    const page = question.sourcePageNumber;
+    return {
+      sourceMaterialId: null,
+      sourceFilename: null,
+      sourcePageNumber:
+        page != null && Number.isInteger(page) && options.pageNumbers.has(page) ? page : null,
+    };
+  });
+}
+
+/**
+ * Resolve each question's `sourceId` against the excerpts that were actually
+ * sent to the model. An unknown or missing ID becomes a null citation; the
+ * question is kept because its content may still be usable.
+ */
+export function prepareGeneratedCourseQuestions(
+  questions: GeneratedQuizQuestion[],
+  options: { limit: number; sources: ReadonlyMap<string, GeneratedQuestionSource> },
+): { questions: PreparedQuestion[]; duplicates: number; dropped: number } {
+  return prepareQuestions(questions, options.limit, (question) => {
+    const source = question.sourceId
+      ? options.sources.get(question.sourceId.trim().toUpperCase())
+      : undefined;
+
+    return {
+      sourceMaterialId: source?.materialId ?? null,
+      sourceFilename: source?.filename ?? null,
+      sourcePageNumber: source?.pageNumber ?? null,
+    };
+  });
 }
 
 export type GradableQuestion = {
@@ -144,6 +194,7 @@ export type GradableQuestion = {
   correctIndex: number;
   explanation: string;
   topic: string | null;
+  sourceFilename: string | null;
   sourcePageNumber: number | null;
 };
 

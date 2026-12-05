@@ -325,6 +325,23 @@ export async function deleteMaterial(
   const db = getDb();
 
   return db.transaction(async (tx) => {
+    const [material] = await tx
+      .select({ courseId: materials.courseId })
+      .from(materials)
+      .where(and(eq(materials.id, materialId), eq(materials.userId, userId)))
+      .limit(1);
+    if (!material) return null;
+
+    // Same lock order as createStudySet: course first, then rows that can
+    // reference a material. This avoids a deadlock while a course-wide set is
+    // being saved.
+    const [course] = await tx
+      .select({ id: courses.id })
+      .from(courses)
+      .where(and(eq(courses.id, material.courseId), eq(courses.userId, userId)))
+      .limit(1)
+      .for("update");
+
     const [deleted] = await tx
       .delete(materials)
       .where(and(eq(materials.id, materialId), eq(materials.userId, userId)))
@@ -332,10 +349,9 @@ export async function deleteMaterial(
 
     if (!deleted) return null;
 
-    await tx
-      .update(courses)
-      .set({ updatedAt: new Date() })
-      .where(and(eq(courses.id, deleted.courseId), eq(courses.userId, userId)));
+    if (course) {
+      await tx.update(courses).set({ updatedAt: new Date() }).where(eq(courses.id, course.id));
+    }
 
     return deleted;
   });

@@ -8,7 +8,7 @@ import { hasStorableUnicode } from "@/lib/storable-text";
 import { messageCitationSchema, messageCitationsSchema } from "@/lib/study/citation-contract";
 import { MAX_CARDS_PER_SET_LIMIT, MAX_QUIZ_CHOICES } from "@/lib/study/generation-limits";
 import { STUDY_MODES } from "@/lib/study/modes";
-import { CARD_RATINGS, FOLDER_SCOPES, STUDY_SET_KINDS } from "@/types/study";
+import { CARD_RATINGS, FOLDER_SCOPES, STUDY_SET_KINDS, STUDY_SET_SCOPES } from "@/types/study";
 
 export { messageCitationSchema, messageCitationsSchema };
 
@@ -141,11 +141,22 @@ export const updateConversationSchema = z
 export const uuidParamSchema = z.string().uuid();
 export const MAX_STORED_TEXT_LENGTH = 1_000_000;
 
-export const createStudySetSchema = z.object({
-  materialId: z.string().uuid("Choose a material"),
-  kind: z.enum(STUDY_SET_KINDS).optional().default("flashcard"),
-  count: z.coerce.number().int().min(1).max(50).optional().default(10),
-});
+export const createStudySetSchema = z
+  .object({
+    scope: z.enum(STUDY_SET_SCOPES).optional().default("material"),
+    materialId: z.string().uuid("Choose a material").optional(),
+    kind: z.enum(STUDY_SET_KINDS).optional().default("flashcard"),
+    count: z.coerce.number().int().min(1).max(50).optional().default(10),
+  })
+  .superRefine((input, context) => {
+    if (input.scope === "material" && !input.materialId) {
+      context.addIssue({
+        code: "custom",
+        message: "Choose a material",
+        path: ["materialId"],
+      });
+    }
+  });
 
 export const recordCardReviewSchema = z.object({
   reviewId: z.string().uuid("Review ID is missing"),

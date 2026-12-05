@@ -42,9 +42,14 @@ export const STUDY_SET_KINDS = ["flashcard", "quiz"] as const;
 
 export type StudySetKind = (typeof STUDY_SET_KINDS)[number];
 
+export const STUDY_SET_SCOPES = ["material", "course"] as const;
+
+export type StudySetScope = (typeof STUDY_SET_SCOPES)[number];
+
 export type StudySetSummary = {
   id: string;
   courseId: string;
+  scope: StudySetScope;
   materialId: string | null;
   materialFilename: string;
   kind: StudySetKind;
@@ -67,6 +72,7 @@ export type StudyCard = {
   front: string;
   back: string;
   topic: string | null;
+  sourceFilename: string | null;
   sourcePageNumber: number | null;
   review: StudyCardReview | null;
 };
@@ -82,6 +88,7 @@ export type QuizQuestion = {
   prompt: string;
   choices: string[];
   topic: string | null;
+  sourceFilename: string | null;
   sourcePageNumber: number | null;
 };
 

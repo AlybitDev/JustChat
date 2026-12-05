@@ -11,9 +11,14 @@ import { NextResponse } from "next/server";
 import { buildReasoningProviderOptions } from "@/lib/ai/reasoning";
 import { listAvailableModels } from "@/lib/ai/models";
 import {
+  buildCourseFlashcardPrompt,
+  buildCourseQuizPrompt,
   buildFlashcardPrompt,
   buildQuizPrompt,
+  COURSE_FLASHCARD_SYSTEM_PROMPT,
+  COURSE_QUIZ_SYSTEM_PROMPT,
   FLASHCARD_SYSTEM_PROMPT,
+  formatCourseSourceCitation,
   QUIZ_SYSTEM_PROMPT,
 } from "@/lib/ai/prompts";
 import { resolveModel } from "@/lib/ai/resolve-model";
@@ -24,9 +29,14 @@ import { getCourse } from "@/lib/study/courses";
 import {
   generatedCardsSchema,
   prepareGeneratedCards,
+  prepareGeneratedCourseCards,
+  type GeneratedCard,
   type PreparedCard,
 } from "@/lib/study/flashcards";
-import { selectMaterialPagesForGeneration } from "@/lib/study/generation-context";
+import {
+  selectCourseSourcesForGeneration,
+  selectMaterialPagesForGeneration,
+} from "@/lib/study/generation-context";
 import {
   getGenerationMaterialCharBudget,
   MAX_STUDY_SETS_PER_COURSE,
@@ -38,20 +48,24 @@ import {
 import { formatMaterialCitation } from "@/lib/study/citations";
 import {
   generatedQuizSchema,
+  prepareGeneratedCourseQuestions,
   prepareGeneratedQuestions,
+  type GeneratedQuizQuestion,
   type PreparedQuestion,
 } from "@/lib/study/quizzes";
 import {
   countCourseStudySets,
   createStudySet,
+  getCourseGenerationSources,
   getGenerationMaterial,
   listCourseStudySets,
   toStudySetSummary,
 } from "@/lib/study/study-sets";
 import { failGeneration, reserveGeneration } from "@/lib/study/usage";
 import { getSettings } from "@/lib/settings";
+import type { Course } from "@/lib/db/schema";
 import { createStudySetSchema, uuidParamSchema } from "@/lib/validators";
-import type { StudySetKind } from "@/types/study";
+import type { StudySetKind, StudySetScope } from "@/types/study";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -117,6 +131,169 @@ function generationNoun(kind: StudySetKind) {
   return kind === "quiz" ? "quiz questions" : "flashcards";
 }
 
+type PreparedCards = {
+  cards: PreparedCard[];
+  duplicates: number;
+  dropped: number;
+};
+
+type PreparedQuestions = {
+  questions: PreparedQuestion[];
+  duplicates: number;
+  dropped: number;
+};
+
+type PreparedGeneration = {
+  scope: StudySetScope;
+  materialId: string | null;
+  materialFilename: string;
+  title: string;
+  prompt: string;
+  system: string;
+  schemaDescription: string;
+  prepareCards: (cards: GeneratedCard[]) => PreparedCards;
+  prepareQuestions: (questions: GeneratedQuizQuestion[]) => PreparedQuestions;
+};
+
+/**
+ * Load and shape one generation request. The browser picks only the scope and,
+ * for material scope, a material ID; every source is re-scoped here to the
+ * authenticated user and course.
+ */
+async function prepareGeneration(input: {
+  userId: string;
+  course: Course;
+  scope: StudySetScope;
+  materialId: string | null;
+  kind: StudySetKind;
+  count: number;
+  charBudget: number;
+  marker: string;
+}): Promise<PreparedGeneration> {
+  if (input.scope === "course") {
+    const sources = await getCourseGenerationSources(input.userId, input.course.id);
+    if (sources.length === 0) {
+      throw new ApiError(
+        400,
+        "This course has no usable material text. Upload a PDF or text file first.",
+      );
+    }
+
+    const selected = selectCourseSourcesForGeneration(
+      sources,
+      input.charBudget,
+      (source, sourceId) =>
+        estimateMaterialWrapperOverhead(input.marker, formatCourseSourceCitation(source, sourceId)),
+    );
+    if (selected.sources.length === 0) {
+      throw new ApiError(
+        400,
+        "The course material has no usable text, or the configured context limit is too small.",
+      );
+    }
+
+    const sourceMap = new Map(
+      selected.sources.map((source) => [
+        source.sourceId,
+        {
+          materialId: source.materialId,
+          filename: source.filename,
+          pageNumber: source.pageNumber,
+        },
+      ]),
+    );
+    const materialCount = new Set(selected.sources.map((source) => source.materialId)).size;
+    const materialFilename = `${materialCount} course ${
+      materialCount === 1 ? "material" : "materials"
+    }`;
+    const promptInput = {
+      courseName: input.course.name,
+      materialCount,
+      count: input.count,
+      sources: selected.sources.map((source) => ({
+        sourceId: source.sourceId,
+        filename: source.filename,
+        pageNumber: source.pageNumber,
+        section: source.section,
+        content: source.content,
+      })),
+      truncated: selected.truncated,
+    };
+    const isQuiz = input.kind === "quiz";
+
+    return {
+      scope: "course",
+      materialId: null,
+      materialFilename,
+      title: `${materialFilename} · ${isQuiz ? "quiz" : "flashcards"}`.slice(0, 120),
+      prompt: isQuiz
+        ? buildCourseQuizPrompt(promptInput, input.marker)
+        : buildCourseFlashcardPrompt(promptInput, input.marker),
+      system: isQuiz ? COURSE_QUIZ_SYSTEM_PROMPT : COURSE_FLASHCARD_SYSTEM_PROMPT,
+      schemaDescription: isQuiz
+        ? "A set of grounded multiple-choice questions drawn from the course's materials."
+        : "A set of grounded flashcards drawn from the course's materials.",
+      prepareCards: (cards) =>
+        prepareGeneratedCourseCards(cards, { limit: input.count, sources: sourceMap }),
+      prepareQuestions: (questions) =>
+        prepareGeneratedCourseQuestions(questions, { limit: input.count, sources: sourceMap }),
+    };
+  }
+
+  if (!input.materialId) throw new ApiError(400, "Choose a material");
+
+  const source = await getGenerationMaterial(input.userId, input.course.id, input.materialId);
+  if (!source) throw new ApiError(404, "Material not found");
+
+  const worstCitation = formatMaterialCitation(source.material.filename, source.material.pageCount);
+  const pageOverheadChars = estimateMaterialWrapperOverhead(input.marker, worstCitation);
+  const selected = selectMaterialPagesForGeneration(
+    source.pages,
+    input.charBudget,
+    pageOverheadChars,
+  );
+  if (selected.pages.length === 0) {
+    throw new ApiError(
+      400,
+      "This material has no usable text, or the configured context limit is too small.",
+    );
+  }
+
+  const promptInput = {
+    courseName: input.course.name,
+    materialFilename: source.material.filename,
+    pageCount: source.material.pageCount,
+    count: input.count,
+    pages: selected.pages,
+    truncated: selected.truncated,
+  };
+  const isQuiz = input.kind === "quiz";
+
+  return {
+    scope: "material",
+    materialId: source.material.id,
+    materialFilename: source.material.filename,
+    title: `${source.material.filename} · ${isQuiz ? "quiz" : "flashcards"}`.slice(0, 120),
+    prompt: isQuiz
+      ? buildQuizPrompt(promptInput, input.marker)
+      : buildFlashcardPrompt(promptInput, input.marker),
+    system: isQuiz ? QUIZ_SYSTEM_PROMPT : FLASHCARD_SYSTEM_PROMPT,
+    schemaDescription: isQuiz
+      ? "A set of grounded multiple-choice questions for one course material."
+      : "A set of grounded flashcards for one course material.",
+    prepareCards: (cards) =>
+      prepareGeneratedCards(cards, {
+        limit: input.count,
+        pageCount: source.material.pageCount,
+      }),
+    prepareQuestions: (questions) =>
+      prepareGeneratedQuestions(questions, {
+        limit: input.count,
+        pageNumbers: new Set(selected.pages.map((page) => page.pageNumber)),
+      }),
+  };
+}
+
 export async function GET(_request: Request, context: RouteContext) {
   try {
     const user = await requireUser();
@@ -149,9 +326,6 @@ export async function POST(request: Request, context: RouteContext) {
     const noun = generationNoun(kind);
     const count = Math.min(input.count, settings.maxCardsPerSet);
 
-    const source = await getGenerationMaterial(user.id, course.id, input.materialId);
-    if (!source) throw new ApiError(404, "Material not found");
-
     const setCount = await countCourseStudySets(user.id, course.id);
     if (setCount >= MAX_STUDY_SETS_PER_COURSE) {
       throw new ApiError(
@@ -174,32 +348,16 @@ export async function POST(request: Request, context: RouteContext) {
     });
     const charBudget = getGenerationMaterialCharBudget(contextLimit);
     const marker = createMaterialDataMarker();
-    const worstCitation = formatMaterialCitation(
-      source.material.filename,
-      source.material.pageCount,
-    );
-    const pageOverheadChars = estimateMaterialWrapperOverhead(marker, worstCitation);
-    const selected = selectMaterialPagesForGeneration(source.pages, charBudget, pageOverheadChars);
-    if (selected.pages.length === 0) {
-      throw new ApiError(
-        400,
-        "This material has no usable text, or the configured context limit is too small.",
-      );
-    }
-
-    const promptInput = {
-      courseName: course.name,
-      materialFilename: source.material.filename,
-      pageCount: source.material.pageCount,
+    const generation = await prepareGeneration({
+      userId: user.id,
+      course,
+      scope: input.scope,
+      materialId: input.materialId ?? null,
+      kind,
       count,
-      pages: selected.pages,
-      truncated: selected.truncated,
-    };
-    const prompt =
-      kind === "quiz"
-        ? buildQuizPrompt(promptInput, marker)
-        : buildFlashcardPrompt(promptInput, marker);
-    const system = kind === "quiz" ? QUIZ_SYSTEM_PROMPT : FLASHCARD_SYSTEM_PROMPT;
+      charBudget,
+      marker,
+    });
     const providerOptions = buildReasoningProviderOptions({
       providerType: resolved.provider.type,
       thinkingMode: "fast",
@@ -225,18 +383,15 @@ export async function POST(request: Request, context: RouteContext) {
           model: resolved.languageModel,
           schema: generatedQuizSchema,
           schemaName: "quiz",
-          schemaDescription: "A set of grounded multiple-choice questions for one course material.",
-          system,
-          prompt,
+          schemaDescription: generation.schemaDescription,
+          system: generation.system,
+          prompt: generation.prompt,
           maxOutputTokens: resolved.model.maxOutputTokens,
           providerOptions: providerOptions as never,
           abortSignal: request.signal,
         });
 
-        const prepared = prepareGeneratedQuestions(result.object.questions, {
-          limit: count,
-          pageNumbers: new Set(selected.pages.map((page) => page.pageNumber)),
-        });
+        const prepared = generation.prepareQuestions(result.object.questions);
         if (prepared.questions.length === 0) {
           throw new ApiError(502, "The model returned no usable quiz questions. Try again.");
         }
@@ -253,18 +408,15 @@ export async function POST(request: Request, context: RouteContext) {
           model: resolved.languageModel,
           schema: generatedCardsSchema,
           schemaName: "flashcards",
-          schemaDescription: "A set of grounded flashcards for one course material.",
-          system,
-          prompt,
+          schemaDescription: generation.schemaDescription,
+          system: generation.system,
+          prompt: generation.prompt,
           maxOutputTokens: resolved.model.maxOutputTokens,
           providerOptions: providerOptions as never,
           abortSignal: request.signal,
         });
 
-        const prepared = prepareGeneratedCards(result.object.cards, {
-          limit: count,
-          pageCount: source.material.pageCount,
-        });
+        const prepared = generation.prepareCards(result.object.cards);
         if (prepared.cards.length === 0) {
           throw new ApiError(502, "The model returned no usable flashcards. Try again.");
         }
@@ -290,20 +442,16 @@ export async function POST(request: Request, context: RouteContext) {
       throw error;
     }
 
-    const title = `${source.material.filename} · ${kind === "quiz" ? "quiz" : "flashcards"}`.slice(
-      0,
-      120,
-    );
-
     try {
       const studySet =
         generated.kind === "quiz"
           ? await createStudySet({
               userId: user.id,
               courseId: course.id,
-              materialId: source.material.id,
-              materialFilename: source.material.filename,
-              title,
+              scope: generation.scope,
+              materialId: generation.materialId,
+              materialFilename: generation.materialFilename,
+              title: generation.title,
               modelId: resolved.model.id,
               modelLabel: resolved.model.displayName,
               kind: "quiz",
@@ -315,9 +463,10 @@ export async function POST(request: Request, context: RouteContext) {
           : await createStudySet({
               userId: user.id,
               courseId: course.id,
-              materialId: source.material.id,
-              materialFilename: source.material.filename,
-              title,
+              scope: generation.scope,
+              materialId: generation.materialId,
+              materialFilename: generation.materialFilename,
+              title: generation.title,
               modelId: resolved.model.id,
               modelLabel: resolved.model.displayName,
               kind: "flashcard",
