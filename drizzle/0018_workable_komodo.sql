@@ -1,0 +1,1 @@
+ALTER TABLE "courses" DROP COLUMN "topic_mastery_enabled";
