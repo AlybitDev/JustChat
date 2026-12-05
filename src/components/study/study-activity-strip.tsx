@@ -37,7 +37,7 @@ export function StudyActivityStrip({ activity }: { activity: ReviewActivitySumma
             </p>
           </div>
         </div>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
           <div
             aria-label={`Study activity for the last seven days. ${cardsLabel}.`}
             className="flex h-12 items-end gap-1.5"
