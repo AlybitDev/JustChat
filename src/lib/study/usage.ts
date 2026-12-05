@@ -22,7 +22,7 @@ export async function reserveGeneration(input: {
   userId: string;
   courseId: string;
   modelId: string;
-  kind: "flashcard_generation" | "quiz_generation";
+  kind: "flashcard_generation" | "quiz_generation" | "plan_generation";
   perUserPerDay: number;
   perDeploymentPerDay: number;
 }): Promise<string> {
@@ -76,6 +76,23 @@ export async function reserveGeneration(input: {
 
     return event.id;
   });
+}
+
+/**
+ * Mark a reserved generation that has no study set to attach (a plan batch) as
+ * succeeded. Study-set generation marks its own event inside the set insert so
+ * the set and the usage row commit together.
+ */
+export async function completeGeneration(
+  eventId: string,
+  inputTokens: number | null,
+  outputTokens: number | null,
+): Promise<void> {
+  const db = getDb();
+  await db
+    .update(usageEvents)
+    .set({ status: "succeeded", inputTokens, outputTokens })
+    .where(and(eq(usageEvents.id, eventId), eq(usageEvents.status, "pending")));
 }
 
 export async function failGeneration(eventId: string): Promise<void> {

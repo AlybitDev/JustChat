@@ -3,8 +3,8 @@ import { NextResponse } from "next/server";
 import { ApiError, handleRouteError, parseJsonBody, parseUuidParam } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
 import { getCourse } from "@/lib/study/courses";
-import { createCustomTask } from "@/lib/study/plans";
-import { createStudyPlanTaskSchema } from "@/lib/validators";
+import { createStudyPlanItem } from "@/lib/study/plans";
+import { createStudyPlanItemSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
 
@@ -20,16 +20,20 @@ export async function POST(request: Request, context: RouteContext) {
     const course = await getCourse(user.id, id);
     if (!course) throw new ApiError(404, "Course not found");
 
-    const input = await parseJsonBody(request, createStudyPlanTaskSchema);
-    const session = await createCustomTask({
+    const input = await parseJsonBody(request, createStudyPlanItemSchema);
+    const item = await createStudyPlanItem({
       userId: user.id,
       courseId: course.id,
       title: input.title,
+      description: input.description,
+      chapter: input.chapter,
       date: input.date,
-      estimatedMinutes: input.estimatedMinutes,
+      materialId: input.materialId,
+      pageStart: input.pageStart,
+      pageEnd: input.pageEnd,
     });
 
-    return NextResponse.json({ session }, { status: 201 });
+    return NextResponse.json({ item }, { status: 201 });
   } catch (error) {
     return handleRouteError(error);
   }

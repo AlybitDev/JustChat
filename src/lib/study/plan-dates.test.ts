@@ -8,7 +8,7 @@ import {
   studyPlanDateLimits,
   todayDateKey,
   validateExamDate,
-  validateTaskDate,
+  validatePlanItemDate,
 } from "@/lib/study/plan-dates";
 
 describe("study plan date keys", () => {
@@ -56,13 +56,15 @@ describe("study plan date validation", () => {
     expect(validateExamDate("2027-12-06", now)).toBe("Choose an exam date within the next year");
   });
 
-  it("keeps custom tasks between today and the day before the exam", () => {
+  it("keeps study items between today and the day before the exam", () => {
     const examDate = "2026-12-20";
-    expect(validateTaskDate("2026-12-04", examDate, now)).toBe("Choose today or a later task date");
-    expect(validateTaskDate("2026-12-05", examDate, now)).toBeNull();
-    expect(validateTaskDate("2026-12-19", examDate, now)).toBeNull();
-    expect(validateTaskDate("2026-12-20", examDate, now)).toBe(
-      "Choose a task date before the exam",
+    expect(validatePlanItemDate("2026-12-04", examDate, now)).toBe(
+      "Choose today or a later study date",
+    );
+    expect(validatePlanItemDate("2026-12-05", examDate, now)).toBeNull();
+    expect(validatePlanItemDate("2026-12-19", examDate, now)).toBeNull();
+    expect(validatePlanItemDate("2026-12-20", examDate, now)).toBe(
+      "Choose a study date before the exam",
     );
   });
 

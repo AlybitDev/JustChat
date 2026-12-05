@@ -194,3 +194,16 @@ export function selectCourseSourcesForGeneration(
 
   return { sources: selected, truncated };
 }
+
+/**
+ * Narrow course-wide generation sources to one material. The caller has
+ * already scoped every row to the authenticated user and course, so this is a
+ * presentation filter, not an authorization check.
+ */
+export function filterGenerationSourcesByMaterial(
+  sources: CourseGenerationSource[],
+  materialId: string | null,
+): CourseGenerationSource[] {
+  if (!materialId) return sources;
+  return sources.filter((source) => source.materialId === materialId);
+}
