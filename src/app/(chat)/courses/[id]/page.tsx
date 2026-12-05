@@ -14,6 +14,7 @@ import { ConversationItem } from "@/components/chat/conversation-item";
 import { CourseActions } from "@/components/study/course-actions";
 import { CourseMaterials } from "@/components/study/course-materials";
 import { ReviewActivity } from "@/components/study/review-activity";
+import { StudyPlanCard } from "@/components/study/study-plan-card";
 import { StudySetGenerateDialog } from "@/components/study/study-set-generate-dialog";
 import { StudySetList } from "@/components/study/study-set-list";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import { getCourse, toCourseSummary } from "@/lib/study/courses";
 import { listFolders } from "@/lib/study/folders";
 import { ensureCourseMaterialChunks, listCourseMaterials } from "@/lib/study/materials";
 import { STUDY_MODES, STUDY_MODE_META } from "@/lib/study/modes";
+import { getStudyPlanDetail } from "@/lib/study/plans";
 import { countCourseDueCards, getCourseReviewActivity } from "@/lib/study/reviews";
 import { countGenerationsSince, listCourseStudySets } from "@/lib/study/study-sets";
 import { startOfUtcDay } from "@/lib/study/usage";
@@ -51,6 +53,7 @@ export default async function CoursePage({ params }: PageProps) {
     generationsUsed,
     dueCount,
     activity,
+    studyPlan,
   ] = await Promise.all([
     listCourseConversations(user.id, course.id),
     listFolders(user.id),
@@ -60,6 +63,7 @@ export default async function CoursePage({ params }: PageProps) {
     countGenerationsSince(user.id, startOfUtcDay()),
     countCourseDueCards(user.id, course.id),
     getCourseReviewActivity(user.id, course.id),
+    getStudyPlanDetail(user.id, course.id),
     // Index materials uploaded before chunking existed. The first batch is
     // capped; the retrieval layer also backfills before searching.
     ensureCourseMaterialChunks(user.id, course.id),
@@ -120,6 +124,8 @@ export default async function CoursePage({ params }: PageProps) {
             ) : null}
           </div>
         </section>
+
+        <StudyPlanCard courseId={course.id} hasMaterials={materials.length > 0} plan={studyPlan} />
 
         <ReviewActivity activity={activity} />
 

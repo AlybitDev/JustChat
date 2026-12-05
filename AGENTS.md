@@ -21,7 +21,7 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 
 ## 1. Project overview
 
-JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, ranked full-text chunk retrieval, generated flashcards and quizzes from one material or the whole course, per-set flashcard review, a course-wide due queue, a review streak, seven-day activity, dashboard-wide study activity, verified citation chips in tutor answers, deterministic function plots rendered from validated specs, numeric equation checks evaluated by the app, deterministic unit conversion and significant-figure helpers, and app-checked step-by-step math explanations. Later phases add study plans. Do not describe planned study features as shipped.
+JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, ranked full-text chunk retrieval, generated flashcards and quizzes from one material or the whole course, per-set flashcard review, a course-wide due queue, a review streak, seven-day activity, dashboard-wide study activity, verified citation chips in tutor answers, deterministic function plots rendered from validated specs, numeric equation checks evaluated by the app, deterministic unit conversion and significant-figure helpers, and app-checked step-by-step math explanations, plus content-first exam study plans built from materials and custom tasks. Later phases add subject packs. Do not describe planned study features as shipped.
 
 ### Product principles
 
@@ -65,6 +65,7 @@ Shipped so far:
 - Flashcard review with reveal, again/hard/good/easy ratings, per-card due dates from a pure scheduler, a per-set due count, and a course-wide due queue batched at 100 cards.
 - Course review activity: a UTC-day current streak and a zero-filled seven-day review chart scoped to the user and course.
 - Dashboard-wide study activity: a compact user-wide UTC-day streak and seven-day chart on the home dashboard when the user has a course. It is derived from card reviews but does not show due counts or a course breakdown; review work stays on the course pages.
+- Content-first study plans: one plan per course with an exam date and daily study minutes. The deterministic planner packs material page ranges into sessions and reserves time for custom tasks; completion is optional. The plan does not count cards or review load.
 - Grounded multiple-choice quiz generation from one material or the whole course, with Zod validation, per-item page citations, server-side grading, and saved attempts.
 - Tutor citation rendering: answers show verified source chips for pages the material tools returned, and unverified chips for pages the model cites without retrieving.
 - Deterministic function plots: the model calls `plot_function` with a validated cartesian, parametric, polar, or expression-sampled scatter spec; the app stores the spec and renders a theme-aware, expandable chart.
@@ -74,7 +75,6 @@ Shipped so far:
 
 Planned next:
 
-- Study plans.
 - Caps for material size, generations per deployment day, and a deployment-wide generation budget (partially shipped with flashcard and quiz caps).
 
 The core material -> practice -> review loop is the priority. Do not start subject-pack work ahead of the phase order in `docs/study-roadmap.md`.
@@ -85,7 +85,7 @@ OCR and handwriting recognition, image generation, autonomous agents and tool ma
 
 ### Current status
 
-The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, page-aware chunks with ranked Postgres full-text search, course-scoped material tools with page citations, grounded flashcard and quiz generation from one material or the whole course with usage accounting and per-item citations, per-set flashcard review with due dates, a course-wide due queue, a review streak, seven-day activity, dashboard-wide study activity, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Study plans and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, page-aware chunks with ranked Postgres full-text search, course-scoped material tools with page citations, grounded flashcard and quiz generation from one material or the whole course with usage accounting and per-item citations, per-set flashcard review with due dates, a course-wide due queue, a review streak, seven-day activity, dashboard-wide study activity, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, app-checked step-by-step math explanations, and content-first study plans. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -319,6 +319,12 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - The spaced-repetition scheduler is a pure function. Unit-test interval, ease, due-date, and rating transitions without a database or provider.
 - A course-wide review queue filters on the user and course, uses each card's latest review, treats cards with no review as due, and reuses the per-set review write path. Keep the queue batch bounded and report cards left beyond it.
 - Review streaks count distinct UTC days with at least one review for the course. A missed day breaks the streak; a streak stays alive through the day after the last review. Keep the streak calculation pure and unit-tested, and scope activity queries to the user and course. The home dashboard aggregates the same UTC days across all of the user's courses; scope those queries to the user and do not double count reviews.
+- A study plan is content-first. Schedule material page ranges and learner-created tasks; do not drive the plan from card counts, due reviews, or review load.
+- Generate the plan deterministically in the app. Do not call a model to invent a curriculum, and do not infer reading progress from chats, quizzes, or card reviews.
+- Use UTC day boundaries for plan dates in v1 and a documented estimate of two minutes per material page. Never invent pages or schedule beyond a material's page count.
+- Marking a session done is optional. Completion must never gate access to later sessions, and the plan must remain useful when no session is marked done.
+- A rebuild replaces generated material sessions and preserves custom tasks. Warn before clearing completion marks on generated sessions.
+- Custom tasks reserve their minutes on their date. If the workload exceeds the daily budget or the material does not fit before the exam, show the shortfall instead of silently dropping content.
 
 ## 4. Local development
 
@@ -713,7 +719,7 @@ The study workspace has its own phase breakdown, acceptance criteria, and PR sli
 | 4. Study shell              | Dashboard, courses, folders, study modes, KaTeX rendering                                          |
 | 5. Grounded core loop       | PDF/text material, extraction, flashcards, quizzes, review, citations                              |
 | 6. Math toolkit             | Safe evaluation, 2D plots, numeric checks, unit conversion                                         |
-| 7. Retrieval and progress   | Full-text retrieval, citations, spaced repetition, study plans                                     |
+| 7. Retrieval and progress   | Full-text retrieval, citations, spaced repetition, and content-first study plans                   |
 | 8. Subject packs            | Physics, chemistry, biology, languages                                                             |
 | 9. Hardening and teams      | Rate limits, audit logs, quotas, backups, Playwright, team deployments                             |
 

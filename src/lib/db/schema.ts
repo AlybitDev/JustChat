@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   customType,
+  date,
   index,
   integer,
   jsonb,
@@ -23,6 +24,7 @@ import type { MessageCitation } from "@/types/chat";
 import {
   CARD_RATINGS,
   FOLDER_SCOPES,
+  STUDY_PLAN_SESSION_KINDS,
   STUDY_SET_KINDS,
   STUDY_SET_SCOPES,
   type QuizAttemptAnswer,
@@ -64,6 +66,8 @@ export const studySetKindEnum = pgEnum("study_set_kind", STUDY_SET_KINDS);
 export const studySetScopeEnum = pgEnum("study_set_scope", STUDY_SET_SCOPES);
 
 export const cardRatingEnum = pgEnum("card_rating", CARD_RATINGS);
+
+export const studyPlanSessionKindEnum = pgEnum("study_plan_session_kind", STUDY_PLAN_SESSION_KINDS);
 
 export const usageEventKindEnum = pgEnum("usage_event_kind", [
   "flashcard_generation",
@@ -420,6 +424,64 @@ export const usageEvents = pgTable(
   ],
 );
 
+export const studyPlans = pgTable(
+  "study_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    examDate: date("exam_date").notNull(),
+    minutesPerDay: integer("minutes_per_day").notNull(),
+    // Material pages that did not fit before the exam, persisted so the plan
+    // page does not have to regenerate the schedule to report the shortfall.
+    unscheduledPages: integer("unscheduled_pages").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("study_plans_course_idx").on(table.courseId),
+    index("study_plans_user_idx").on(table.userId),
+  ],
+);
+
+export const studyPlanSessions = pgTable(
+  "study_plan_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => studyPlans.id, { onDelete: "cascade" }),
+    kind: studyPlanSessionKindEnum("kind").notNull(),
+    date: date("date").notNull(),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    // Null for custom tasks. A deleted material leaves the filename snapshot
+    // so an existing session remains readable until the plan is rebuilt.
+    materialId: uuid("material_id").references(() => materials.id, { onDelete: "set null" }),
+    materialFilename: text("material_filename"),
+    pageStart: integer("page_start"),
+    pageEnd: integer("page_end"),
+    estimatedMinutes: integer("estimated_minutes").notNull(),
+    // Completion is optional; null means the learner has not marked it done.
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("study_plan_sessions_plan_date_position_idx").on(
+      table.planId,
+      table.date,
+      table.position,
+    ),
+    index("study_plan_sessions_plan_date_idx").on(table.planId, table.date),
+    index("study_plan_sessions_material_idx").on(table.materialId),
+  ],
+);
+
 export const conversations = pgTable(
   "conversations",
   {
@@ -545,6 +607,10 @@ export type QuizAttempt = typeof quizAttempts.$inferSelect;
 export type NewQuizAttempt = typeof quizAttempts.$inferInsert;
 export type CardReview = typeof cardReviews.$inferSelect;
 export type NewCardReview = typeof cardReviews.$inferInsert;
+export type StudyPlan = typeof studyPlans.$inferSelect;
+export type NewStudyPlan = typeof studyPlans.$inferInsert;
+export type StudyPlanSessionRow = typeof studyPlanSessions.$inferSelect;
+export type NewStudyPlanSession = typeof studyPlanSessions.$inferInsert;
 export type UsageEvent = typeof usageEvents.$inferSelect;
 export type NewUsageEvent = typeof usageEvents.$inferInsert;
 export type Conversation = typeof conversations.$inferSelect;
