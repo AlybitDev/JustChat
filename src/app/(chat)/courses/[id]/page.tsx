@@ -94,7 +94,7 @@ export default async function CoursePage({ params }: PageProps) {
               </span>
               <div>
                 <h2 className="font-medium" id="due-heading">
-                  Due today
+                  Due now
                 </h2>
                 <p className="text-muted-foreground mt-1 text-sm">
                   {dueCount > 0
