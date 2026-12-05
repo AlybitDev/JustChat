@@ -65,6 +65,15 @@ export function ReviewActivity({ activity }: { activity: ReviewActivitySummary }
             </div>
           ))}
         </div>
+
+        <ul className="sr-only">
+          {activity.days.map((day) => (
+            <li key={day.date}>
+              {weekdayLabel(day.date)} {day.date}: {day.count}{" "}
+              {day.count === 1 ? "review" : "reviews"}
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
