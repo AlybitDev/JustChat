@@ -3,14 +3,12 @@ import Link from "next/link";
 
 import { CourseCard } from "@/components/study/course-card";
 import { CourseCreateDialog } from "@/components/study/course-create-dialog";
-import { DashboardDueReviews } from "@/components/study/dashboard-due-reviews";
 import { FolderCard } from "@/components/study/folder-card";
 import { FolderCreateDialog } from "@/components/study/folder-create-dialog";
-import { ReviewActivity } from "@/components/study/review-activity";
+import { StudyActivityStrip } from "@/components/study/study-activity-strip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { STUDY_MODE_META } from "@/lib/study/modes";
-import type { DueReviewSummary } from "@/lib/study/progress";
 import type { ReviewActivitySummary } from "@/lib/study/streaks";
 import type { ConversationSummary } from "@/types/chat";
 import type { CourseSummary, FolderCounts, FolderSummary } from "@/types/study";
@@ -20,14 +18,12 @@ export function StudyDashboard({
   folderCounts,
   courses,
   conversations,
-  dueReviews,
   activity,
 }: {
   folders: FolderSummary[];
   folderCounts: FolderCounts;
   courses: CourseSummary[];
   conversations: ConversationSummary[];
-  dueReviews: DueReviewSummary;
   activity: ReviewActivitySummary;
 }) {
   const courseFolders = folders.filter((folder) => folder.scope === "course");
@@ -71,20 +67,7 @@ export function StudyDashboard({
           </div>
         </header>
 
-        {courses.length > 0 ? (
-          <section aria-labelledby="progress-heading" className="mt-9">
-            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-lg font-medium" id="progress-heading">
-                Progress
-              </h2>
-              <p className="text-muted-foreground text-xs">Across all your courses</p>
-            </div>
-            <div className="grid gap-3 lg:grid-cols-2">
-              <DashboardDueReviews summary={dueReviews} />
-              <ReviewActivity activity={activity} className="mt-0 h-full" headingLevel={3} />
-            </div>
-          </section>
-        ) : null}
+        {courses.length > 0 ? <StudyActivityStrip activity={activity} /> : null}
 
         <section aria-labelledby="courses-heading" className="mt-10">
           <div className="mb-4 flex items-center justify-between gap-3">
