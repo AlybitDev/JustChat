@@ -4,7 +4,8 @@ import { and, asc, count, desc, eq, isNull, lte, or, sql } from "drizzle-orm";
 
 import { ApiError } from "@/lib/api";
 import { getDb } from "@/lib/db";
-import { cardReviews, cards, studySets, type CardReview } from "@/lib/db/schema";
+import { cardReviews, cards, courses, studySets, type CardReview } from "@/lib/db/schema";
+import { summarizeDueReviews, type DueReviewSummary } from "@/lib/study/progress";
 import { scheduleReview } from "@/lib/study/scheduler";
 import { summarizeReviewActivity, type ReviewActivitySummary } from "@/lib/study/streaks";
 import type { CardRating, CourseDueCard, StudyCardReview } from "@/types/study";
@@ -126,13 +127,47 @@ export async function countCourseDueCards(
 }
 
 /**
- * Review activity for one course. Reviews are grouped by UTC day; the pure
- * helper fills the seven-day window and computes the current streak.
+ * Due across every flashcard set the user owns, grouped by course. The
+ * dashboard links each course to its existing due review page.
  */
-export async function getCourseReviewActivity(
+export async function getUserDueReviewSummary(
   userId: string,
-  courseId: string,
   now: Date = new Date(),
+): Promise<DueReviewSummary> {
+  const db = getDb();
+  const latestReview = latestReviewSubquery(userId);
+
+  const rows = await db
+    .select({
+      courseId: courses.id,
+      courseName: courses.name,
+      count: count(),
+    })
+    .from(cards)
+    .innerJoin(studySets, eq(cards.studySetId, studySets.id))
+    .innerJoin(courses, eq(studySets.courseId, courses.id))
+    .leftJoinLateral(latestReview, sql`true`)
+    .where(
+      and(
+        eq(studySets.userId, userId),
+        eq(courses.userId, userId),
+        eq(studySets.kind, "flashcard"),
+        or(isNull(latestReview.dueAt), lte(latestReview.dueAt, now)),
+      ),
+    )
+    .groupBy(courses.id, courses.name);
+
+  return summarizeDueReviews(rows);
+}
+
+/**
+ * Reviews grouped by UTC day. Passing a course ID scopes the result to that
+ * course; omitting it aggregates every course the user owns.
+ */
+async function loadReviewActivity(
+  userId: string,
+  courseId: string | null,
+  now: Date,
 ): Promise<ReviewActivitySummary> {
   const db = getDb();
   const day = sql<string>`to_char(${cardReviews.reviewedAt} at time zone 'UTC', 'YYYY-MM-DD')`;
@@ -146,7 +181,7 @@ export async function getCourseReviewActivity(
       and(
         eq(cardReviews.userId, userId),
         eq(studySets.userId, userId),
-        eq(studySets.courseId, courseId),
+        courseId ? eq(studySets.courseId, courseId) : undefined,
       ),
     )
     .groupBy(day)
@@ -156,6 +191,26 @@ export async function getCourseReviewActivity(
     rows.map((row) => ({ day: row.day, count: Number(row.count) })),
     now,
   );
+}
+
+/**
+ * Review activity for one course. Reviews are grouped by UTC day; the pure
+ * helper fills the seven-day window and computes the current streak.
+ */
+export async function getCourseReviewActivity(
+  userId: string,
+  courseId: string,
+  now: Date = new Date(),
+): Promise<ReviewActivitySummary> {
+  return loadReviewActivity(userId, courseId, now);
+}
+
+/** Review activity across every course the user owns. */
+export async function getUserReviewActivity(
+  userId: string,
+  now: Date = new Date(),
+): Promise<ReviewActivitySummary> {
+  return loadReviewActivity(userId, null, now);
 }
 
 /**

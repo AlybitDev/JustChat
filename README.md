@@ -2,11 +2,11 @@
 
 **An open-source, self-hosted AI study workspace in development.**
 
-JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, page-aware chunks with ranked Postgres full-text search, course-scoped tools that list, search, and read those materials with page citations and section labels, grounded flashcard and quiz generation from one material or the whole course with per-item citations, spaced flashcard review with a course-wide due queue, review streaks, seven-day activity, generated multiple-choice quizzes with saved attempts, tutor citations marked verified or unverified against the pages the tools actually retrieved, deterministic 2D function plots rendered from validated specifications, numeric equation checks evaluated by the app, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
+JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, page-aware chunks with ranked Postgres full-text search, course-scoped tools that list, search, and read those materials with page citations and section labels, grounded flashcard and quiz generation from one material or the whole course with per-item citations, spaced flashcard review with a course-wide due queue, review streaks, seven-day activity, dashboard-wide due counts and streak, generated multiple-choice quizzes with saved attempts, tutor citations marked verified or unverified against the pages the tools actually retrieved, deterministic 2D function plots rendered from validated specifications, numeric equation checks evaluated by the app, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
 
-The next milestone is study plans and dashboard-wide progress.
+The next milestone is study plans.
 
-> **Status:** Chat foundation, study shell, material upload, full-text chunk retrieval, course-material tools, grounded flashcard and quiz generation from one material or the whole course, per-set flashcard review, a course-wide due queue, review streaks, seven-day activity, generated quizzes, verified tutor citations, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations implemented. Study plans and dashboard-wide progress remain planned. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation, study shell, material upload, full-text chunk retrieval, course-material tools, grounded flashcard and quiz generation from one material or the whole course, per-set flashcard review, a course-wide due queue, review streaks, seven-day activity, dashboard-wide due counts and streak, generated quizzes, verified tutor citations, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations implemented. Study plans remain planned. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -32,13 +32,12 @@ The next milestone is study plans and dashboard-wide progress.
 
 ## Direction
 
-The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, page-aware material chunks with ranked Postgres full-text search, course-scoped material tools with page citations and section labels, grounded flashcard and quiz generation from one material or the whole course with per-item citations, spaced flashcard review with a course-wide due queue, a review streak, seven-day activity, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. The next steps are:
+The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, page-aware material chunks with ranked Postgres full-text search, course-scoped material tools with page citations and section labels, grounded flashcard and quiz generation from one material or the whole course with per-item citations, spaced flashcard review with a course-wide due queue, a review streak, seven-day activity, dashboard-wide due counts and streak, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. The next steps are:
 
 - **Study plans.** A plan generated from an exam date and available study time.
-- **Dashboard-wide progress.** Due reviews and streak across all courses.
 - **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
 
-Study plans, dashboard-wide activity, and subject packs are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
+Study plans and subject packs are planned, not shipped. The phase breakdown and acceptance criteria are in [docs/study-roadmap.md](docs/study-roadmap.md); the architecture decision is [ADR 0002](docs/adr/0002-study-workspace.md).
 
 ## Design
 
@@ -87,7 +86,7 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 | Units       | Deterministic same-dimension conversion and significant-figure counting/rounding, with stored result cards    |
 | Steps       | Ordered algebraic rewrites checked at substituted values, with verified and unverified steps shown separately |
 | Flashcards  | Grounded card generation from one material or the whole course, per-item page citations, deduplication, caps  |
-| Review      | Reveal/rate cards, due counts, course due queue, SM-2 intervals, streaks, and seven-day activity              |
+| Review      | Reveal/rate cards, dashboard-wide due counts and streak, course due queue, SM-2 intervals, seven-day activity |
 | Quizzes     | Grounded multiple-choice quizzes from one material or the whole course, saved attempts, score history         |
 | Folders     | Separate course folders and chat folders; each item can only move to a folder of its own type                 |
 | Images      | Image attachments with a configured cap (5 by default) and vision checks                                      |
@@ -343,6 +342,7 @@ Shipped:
 - [x] Flashcard review with again/hard/good/easy ratings and due dates
 - [x] A course-wide due review queue
 - [x] Review streaks and seven-day activity
+- [x] Dashboard-wide due reviews, streak, and seven-day activity
 - [x] Grounded multiple-choice quizzes from one material or the whole course with saved attempts
 - [x] Tutor citations rendered as verified or unverified source chips
 - [x] Deterministic function plots rendered from saved, validated specs
@@ -352,7 +352,7 @@ Shipped:
 
 Next, in [docs/study-roadmap.md](docs/study-roadmap.md):
 
-- [ ] Study plans and dashboard-wide progress
+- [ ] Study plans
 - [ ] Physics, chemistry, biology, and language packs
 
 ### Phase 5 — Hardening and self-hosting

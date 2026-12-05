@@ -21,7 +21,7 @@ If an instruction here conflicts with a direct instruction from a maintainer, as
 
 ## 1. Project overview
 
-JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, ranked full-text chunk retrieval, generated flashcards and quizzes from one material or the whole course, per-set flashcard review, a course-wide due queue, a review streak, seven-day activity, verified citation chips in tutor answers, deterministic function plots rendered from validated specs, numeric equation checks evaluated by the app, deterministic unit conversion and significant-figure helpers, and app-checked step-by-step math explanations. Later phases add study plans and dashboard-wide progress. Do not describe planned study features as shipped.
+JustChat is an open-source, self-hostable AI study workspace in development. The shipped foundation includes a focused chat app and a study shell: courses, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private course materials with page-aware extraction, course-scoped material tools with page citations, ranked full-text chunk retrieval, generated flashcards and quizzes from one material or the whole course, per-set flashcard review, a course-wide due queue, a review streak, seven-day activity, dashboard-wide due counts and streak, verified citation chips in tutor answers, deterministic function plots rendered from validated specs, numeric equation checks evaluated by the app, deterministic unit conversion and significant-figure helpers, and app-checked step-by-step math explanations. Later phases add study plans. Do not describe planned study features as shipped.
 
 ### Product principles
 
@@ -64,6 +64,7 @@ Shipped so far:
 - Grounded flashcard generation from one material or the whole course, validated with Zod, deduplicated, capped per set and per day, and persisted with per-item page citations.
 - Flashcard review with reveal, again/hard/good/easy ratings, per-card due dates from a pure scheduler, a per-set due count, and a course-wide due queue batched at 100 cards.
 - Course review activity: a UTC-day current streak and a zero-filled seven-day review chart scoped to the user and course.
+- Dashboard-wide progress: total due cards grouped by course, plus a user-wide UTC-day streak and seven-day chart, shown on the home dashboard when the user has a course. Link each due course to its existing review page; do not add a second review path.
 - Grounded multiple-choice quiz generation from one material or the whole course, with Zod validation, per-item page citations, server-side grading, and saved attempts.
 - Tutor citation rendering: answers show verified source chips for pages the material tools returned, and unverified chips for pages the model cites without retrieving.
 - Deterministic function plots: the model calls `plot_function` with a validated cartesian, parametric, polar, or expression-sampled scatter spec; the app stores the spec and renders a theme-aware, expandable chart.
@@ -73,7 +74,7 @@ Shipped so far:
 
 Planned next:
 
-- Study plans and dashboard-wide activity.
+- Study plans.
 - Caps for material size, generations per deployment day, and a deployment-wide generation budget (partially shipped with flashcard and quiz caps).
 
 The core material -> practice -> review loop is the priority. Do not start subject-pack work ahead of the phase order in `docs/study-roadmap.md`.
@@ -84,7 +85,7 @@ OCR and handwriting recognition, image generation, autonomous agents and tool ma
 
 ### Current status
 
-The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, page-aware chunks with ranked Postgres full-text search, course-scoped material tools with page citations, grounded flashcard and quiz generation from one material or the whole course with usage accounting and per-item citations, per-set flashcard review with due dates, a course-wide due queue, a review streak, seven-day activity, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Study plans, dashboard-wide due counts, and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
+The chat MVP and the study shell are implemented in this repository: Next.js app, auth, TOML configuration, invite-only signup, streaming chat, image attachments, context limits, per-model thinking controls, courses, folders, a study dashboard, course-scoped conversations, study modes, KaTeX math rendering, private course materials with page-aware extraction, page-aware chunks with ranked Postgres full-text search, course-scoped material tools with page citations, grounded flashcard and quiz generation from one material or the whole course with usage accounting and per-item citations, per-set flashcard review with due dates, a course-wide due queue, a review streak, seven-day activity, dashboard-wide due counts and streak, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Unit tests, Docker Compose, and the production Dockerfile are in place. GitHub Actions runs lint, typecheck, unit tests, and build on pushes to `main` and on pull requests. README screenshots live in `docs/screenshots/` and use demo data. Study plans and subject packs are still planned in `docs/adr/0002-study-workspace.md` and `docs/study-roadmap.md`; do not describe them as shipped. Rate limiting, Playwright coverage, audit logs, and the remaining roadmap items are still open. Do not claim an unimplemented feature is finished.
 
 ## 2. Stack
 
@@ -317,7 +318,7 @@ Keep `conversations.course_id` nullable so existing chats remain valid. A conver
 - Keep the chat route generic. Subject-specific behavior belongs in `src/lib/subjects/<subject>/` behind a shared tool interface.
 - The spaced-repetition scheduler is a pure function. Unit-test interval, ease, due-date, and rating transitions without a database or provider.
 - A course-wide review queue filters on the user and course, uses each card's latest review, treats cards with no review as due, and reuses the per-set review write path. Keep the queue batch bounded and report cards left beyond it.
-- Review streaks count distinct UTC days with at least one review for the course. A missed day breaks the streak; a streak stays alive through the day after the last review. Keep the streak calculation pure and unit-tested, and scope activity queries to the user and course.
+- Review streaks count distinct UTC days with at least one review for the course. A missed day breaks the streak; a streak stays alive through the day after the last review. Keep the streak calculation pure and unit-tested, and scope activity queries to the user and course. The home dashboard aggregates the same UTC days across all of the user's courses; scope those queries to the user and do not double count reviews.
 
 ## 4. Local development
 
@@ -676,7 +677,7 @@ A PR is ready to merge only when:
 
 ## 12. Testing
 
-- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, scanned-PDF detection, TOML configuration validation, flashcard and quiz schemas, multi-material source selection, source-ID citation mapping, deduplication, quiz grading, citation parsing/linking/verification, spaced-repetition transitions, review streaks and seven-day activity, restricted math expression parsing with input, token, depth, and argument limits, plot spec validation, sampling, geometry, and tool limits, numeric equation-check evaluation and limits, unit conversion, significant-figure counting and rounding, and step-explanation checking and limits.
+- **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, scanned-PDF detection, TOML configuration validation, flashcard and quiz schemas, multi-material source selection, source-ID citation mapping, deduplication, quiz grading, citation parsing/linking/verification, spaced-repetition transitions, review streaks and seven-day activity, dashboard due-review summaries, restricted math expression parsing with input, token, depth, and argument limits, plot spec validation, sampling, geometry, and tool limits, numeric equation-check evaluation and limits, unit conversion, significant-figure counting and rounding, and step-explanation checking and limits.
 - **Integration tests (planned):** route handlers with a test database. Verify conversation, course, material, and study-set ownership, config sync and disabled-model behavior, invite redemption, provider key redaction, and generation caps.
 - **E2E tests (planned):** first-user bootstrap, TOML provider/model setup, sign-up/sign-in, user starts a chat, uploads material, generates a study set, and reviews cards. Use a mock provider.
 - **Never call a real AI provider from CI.** Inject a mock model or a test provider.
