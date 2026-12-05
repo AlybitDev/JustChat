@@ -2,11 +2,11 @@
 
 **An open-source, self-hosted AI study workspace in development.**
 
-JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, page-aware chunks with ranked Postgres full-text search, course-scoped tools that list, search, and read those materials with page citations and section labels, grounded flashcard and quiz generation from one material or the whole course with per-item citations, spaced flashcard review with a course-wide due queue, review streaks, seven-day activity, dashboard-wide study activity, content-first exam study plans, generated multiple-choice quizzes with saved attempts, tutor citations marked verified or unverified against the pages the tools actually retrieved, deterministic 2D function plots rendered from validated specifications, numeric equation checks evaluated by the app, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
+JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, page-aware chunks with ranked Postgres full-text search, course-scoped tools that list, search, and read those materials with page citations and section labels, grounded flashcard and quiz generation from one material or the whole course with per-item citations, spaced flashcard review with a course-wide due queue, review streaks, seven-day activity, dashboard-wide study activity, described exam study plans with linked materials, generated multiple-choice quizzes with saved attempts, tutor citations marked verified or unverified against the pages the tools actually retrieved, deterministic 2D function plots rendered from validated specifications, numeric equation checks evaluated by the app, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
 
 The next milestone is subject packs.
 
-> **Status:** Chat foundation, study shell, material upload, full-text chunk retrieval, course-material tools, grounded flashcard and quiz generation from one material or the whole course, per-set flashcard review, a course-wide due queue, review streaks, seven-day activity, dashboard-wide study activity, content-first study plans, generated quizzes, verified tutor citations, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations implemented. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation, study shell, material upload, full-text chunk retrieval, course-material tools, grounded flashcard and quiz generation from one material or the whole course, per-set flashcard review, a course-wide due queue, review streaks, seven-day activity, dashboard-wide study activity, described study plans, generated quizzes, verified tutor citations, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations implemented. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -21,7 +21,7 @@ The next milestone is subject packs.
 - **Verifiable citations.** Tutor answers render page citations as source chips and flag any page the tools did not actually retrieve.
 - **Grounded flashcards.** Generate validated cards from one material with page citations and daily caps.
 - **Spaced review.** Reveal each card, rate it again/hard/good/easy, and see what is due next.
-- **Content-first study plans.** Set an exam date and daily study time; the app splits material pages into sessions and leaves room for custom tasks.
+- **Described study plans.** Set an exam date, then add study items with a description, an optional chapter, and an optional linked material and page range. AI can suggest items from your materials. Open any day to read its items, follow the material link, and mark work done.
 - **Generated quizzes.** Turn one material into a saved multiple-choice quiz with explanations and attempt history.
 - **Deterministic plots.** Ask for a function plot and get a theme-aware chart rendered from a validated expression spec, not a screenshot or model-drawn coordinates.
 - **Verified numeric checks.** Arithmetic and proposed solutions are checked by the app at substituted values, with verified and failed results shown separately from model reasoning.
@@ -33,7 +33,7 @@ The next milestone is subject packs.
 
 ## Direction
 
-The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, page-aware material chunks with ranked Postgres full-text search, course-scoped material tools with page citations and section labels, grounded flashcard and quiz generation from one material or the whole course with per-item citations, spaced flashcard review with a course-wide due queue, a review streak, seven-day activity, dashboard-wide study activity, content-first study plans from an exam date and daily study time, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. The next steps are:
+The study shell is in place: courses, folders, a dashboard, course-scoped chats, four study modes, KaTeX math rendering, private PDF/text materials, page-aware material chunks with ranked Postgres full-text search, course-scoped material tools with page citations and section labels, grounded flashcard and quiz generation from one material or the whole course with per-item citations, spaced flashcard review with a course-wide due queue, a review streak, seven-day activity, dashboard-wide study activity, described study plans from an exam date with linked materials and optional AI suggestions, generated quizzes with saved attempts, verified citation rendering in tutor answers, deterministic function plots, numeric equation checks, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. The next steps are:
 
 - **Subject packs.** Physics, chemistry, biology, and languages through shared subject tools.
 
@@ -71,29 +71,29 @@ The screenshots use demo data. No real provider keys or conversations are shown.
 
 ## Features
 
-| Area        | What it does                                                                                                                  |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Providers   | TOML-configured OpenAI, Anthropic, Google, OpenRouter, Ollama, or OpenAI-compatible endpoints                                 |
-| Models      | TOML catalogue with context window, vision support, deep-thinking support, fast/deep effort, default                          |
-| Users       | Credentials accounts created with `pnpm user:create` or invite links; no roles or per-user model picks                        |
-| Access      | Credentials auth, invite-only signup, member-created single-use invite links                                                  |
-| Chat        | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, config model                           |
-| Study       | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                                         |
-| Materials   | Private PDF/text upload, page-aware extraction, course-scoped list/search/read tools, page citations                          |
-| Citations   | Tutor citation chips marked verified when the page was retrieved in the conversation, unverified otherwise                    |
-| Plots       | Deterministic cartesian, parametric, polar, and scatter charts rendered from validated expression specs                       |
-| Math checks | Numeric substitution checks evaluated by the app, with visible verified or failed results                                     |
-| Units       | Deterministic same-dimension conversion and significant-figure counting/rounding, with stored result cards                    |
-| Steps       | Ordered algebraic rewrites checked at substituted values, with verified and unverified steps shown separately                 |
-| Flashcards  | Grounded card generation from one material or the whole course, per-item page citations, deduplication, caps                  |
-| Review      | Reveal/rate cards, dashboard-wide study activity, course due queue, SM-2 intervals, seven-day activity                        |
-| Plans       | Content-first exam plans from an exam date and daily minutes: material page-range sessions, custom tasks, optional completion |
-| Quizzes     | Grounded multiple-choice quizzes from one material or the whole course, saved attempts, score history                         |
-| Folders     | Separate course folders and chat folders; each item can only move to a folder of its own type                                 |
-| Images      | Image attachments with a configured cap (5 by default) and vision checks                                                      |
-| Context     | Configured token budget per chat, estimated context meter, automatic trimming                                                 |
-| Thinking    | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                                          |
-| Ops         | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                                        |
+| Area        | What it does                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Providers   | TOML-configured OpenAI, Anthropic, Google, OpenRouter, Ollama, or OpenAI-compatible endpoints                                                          |
+| Models      | TOML catalogue with context window, vision support, deep-thinking support, fast/deep effort, default                                                   |
+| Users       | Credentials accounts created with `pnpm user:create` or invite links; no roles or per-user model picks                                                 |
+| Access      | Credentials auth, invite-only signup, member-created single-use invite links                                                                           |
+| Chat        | Streaming responses, conversation history, markdown and code blocks, stop, regenerate, config model                                                    |
+| Study       | Dashboard, courses, course-scoped chats, tutor/explain/quiz/summary modes, KaTeX math                                                                  |
+| Materials   | Private PDF/text upload, page-aware extraction, course-scoped list/search/read tools, page citations                                                   |
+| Citations   | Tutor citation chips marked verified when the page was retrieved in the conversation, unverified otherwise                                             |
+| Plots       | Deterministic cartesian, parametric, polar, and scatter charts rendered from validated expression specs                                                |
+| Math checks | Numeric substitution checks evaluated by the app, with visible verified or failed results                                                              |
+| Units       | Deterministic same-dimension conversion and significant-figure counting/rounding, with stored result cards                                             |
+| Steps       | Ordered algebraic rewrites checked at substituted values, with verified and unverified steps shown separately                                          |
+| Flashcards  | Grounded card generation from one material or the whole course, per-item page citations, deduplication, caps                                           |
+| Review      | Reveal/rate cards, dashboard-wide study activity, course due queue, SM-2 intervals, seven-day activity                                                 |
+| Plans       | Described exam plans: study items with descriptions, chapters, optional material and page links, AI suggestions, a day dialog, and optional completion |
+| Quizzes     | Grounded multiple-choice quizzes from one material or the whole course, saved attempts, score history                                                  |
+| Folders     | Separate course folders and chat folders; each item can only move to a folder of its own type                                                          |
+| Images      | Image attachments with a configured cap (5 by default) and vision checks                                                                               |
+| Context     | Configured token budget per chat, estimated context meter, automatic trimming                                                                          |
+| Thinking    | Per-model deep-thinking toggle and fast/deep reasoning effort levels                                                                                   |
+| Ops         | Docker Compose, PostgreSQL, Drizzle migrations, production Next.js image, health check                                                                 |
 
 Material retrieval is opt-in. Set `material_tools_enabled = true` under `[app]` and `supports_tools = true` on a model that supports tool calling. Both default to `false`, so existing deployments do not send stored material to a provider until an operator enables it. Disabling retrieval stops new lookups; earlier assistant answers that quote material remain in chat history.
 
@@ -344,7 +344,7 @@ Shipped:
 - [x] A course-wide due review queue
 - [x] Review streaks and seven-day activity
 - [x] A compact dashboard-wide study activity strip
-- [x] Content-first study plans from an exam date and daily study time
+- [x] Described study plans with linked materials and an optional AI plan
 - [x] Grounded multiple-choice quizzes from one material or the whole course with saved attempts
 - [x] Tutor citations rendered as verified or unverified source chips
 - [x] Deterministic function plots rendered from saved, validated specs

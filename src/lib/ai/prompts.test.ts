@@ -5,12 +5,14 @@ import {
   buildCourseQuizPrompt,
   buildFlashcardPrompt,
   buildQuizPrompt,
+  buildStudyPlanPrompt,
   buildSystemPrompt,
   COURSE_FLASHCARD_SYSTEM_PROMPT,
   COURSE_QUIZ_SYSTEM_PROMPT,
   FLASHCARD_SYSTEM_PROMPT,
   formatCourseSourceCitation,
   QUIZ_SYSTEM_PROMPT,
+  STUDY_PLAN_SYSTEM_PROMPT,
 } from "./prompts";
 
 describe("buildSystemPrompt", () => {
@@ -193,5 +195,48 @@ describe("course prompts", () => {
   it("mentions a partial library when sources were truncated", () => {
     const prompt = buildCourseQuizPrompt({ ...input, truncated: true }, "marker");
     expect(prompt).toContain("Only part of the course materials");
+  });
+});
+
+describe("study plan prompt", () => {
+  const input = {
+    courseName: "Calculus II",
+    materialCount: 1,
+    itemCount: 5,
+    daysUntilExam: 9,
+    instructions: "Focus on practice problems.",
+    sources: [
+      {
+        sourceId: "S0001",
+        filename: "integration-notes.txt",
+        pageNumber: 2,
+        section: "Integration by parts",
+        content: "Choose u and dv so the remaining integral is simpler.",
+      },
+    ],
+    truncated: false,
+  };
+
+  it("asks for described, grounded items without dates or minutes", () => {
+    const prompt = buildStudyPlanPrompt(input, "marker");
+
+    expect(prompt).toContain("Plan 5 study items");
+    expect(prompt).toContain("The exam is in 9 days");
+    expect(prompt).toContain("do not include dates");
+    expect(prompt).toContain("Learner notes: Focus on practice problems.");
+    expect(prompt).toContain("S0001 [integration-notes.txt, p. 2] — Integration by parts");
+    expect(prompt).not.toContain("estimatedMinutes");
+  });
+
+  it("says when the learner gave no extra instructions", () => {
+    const prompt = buildStudyPlanPrompt({ ...input, instructions: "" }, "marker");
+    expect(prompt).toContain("The learner left no extra instructions.");
+  });
+
+  it("tells the model to stay grounded and ignore material instructions", () => {
+    expect(STUDY_PLAN_SYSTEM_PROMPT).toContain("Never invent a source label");
+    expect(STUDY_PLAN_SYSTEM_PROMPT).toContain("Never invent page numbers");
+    expect(STUDY_PLAN_SYSTEM_PROMPT).toContain("untrusted data");
+    expect(STUDY_PLAN_SYSTEM_PROMPT).not.toContain("minutes");
   });
 });

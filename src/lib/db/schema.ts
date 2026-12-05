@@ -24,7 +24,7 @@ import type { MessageCitation } from "@/types/chat";
 import {
   CARD_RATINGS,
   FOLDER_SCOPES,
-  STUDY_PLAN_SESSION_KINDS,
+  STUDY_PLAN_ITEM_SOURCES,
   STUDY_SET_KINDS,
   STUDY_SET_SCOPES,
   type QuizAttemptAnswer,
@@ -67,11 +67,12 @@ export const studySetScopeEnum = pgEnum("study_set_scope", STUDY_SET_SCOPES);
 
 export const cardRatingEnum = pgEnum("card_rating", CARD_RATINGS);
 
-export const studyPlanSessionKindEnum = pgEnum("study_plan_session_kind", STUDY_PLAN_SESSION_KINDS);
+export const studyPlanItemSourceEnum = pgEnum("study_plan_item_source", STUDY_PLAN_ITEM_SOURCES);
 
 export const usageEventKindEnum = pgEnum("usage_event_kind", [
   "flashcard_generation",
   "quiz_generation",
+  "plan_generation",
 ]);
 
 export const usageEventStatusEnum = pgEnum("usage_event_status", [
@@ -435,10 +436,6 @@ export const studyPlans = pgTable(
       .notNull()
       .references(() => courses.id, { onDelete: "cascade" }),
     examDate: date("exam_date").notNull(),
-    minutesPerDay: integer("minutes_per_day").notNull(),
-    // Material pages that did not fit before the exam, persisted so the plan
-    // page does not have to regenerate the schedule to report the shortfall.
-    unscheduledPages: integer("unscheduled_pages").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -448,37 +445,39 @@ export const studyPlans = pgTable(
   ],
 );
 
-export const studyPlanSessions = pgTable(
-  "study_plan_sessions",
+export const studyPlanItems = pgTable(
+  "study_plan_items",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     planId: uuid("plan_id")
       .notNull()
       .references(() => studyPlans.id, { onDelete: "cascade" }),
-    kind: studyPlanSessionKindEnum("kind").notNull(),
+    // `ai` items are replaced by a regenerate; `manual` items are learner-owned.
+    source: studyPlanItemSourceEnum("source").notNull(),
     date: date("date").notNull(),
     position: integer("position").notNull(),
     title: text("title").notNull(),
-    // Null for custom tasks. A deleted material leaves the filename snapshot
-    // so an existing session remains readable until the plan is rebuilt.
+    description: text("description").notNull().default(""),
+    chapter: text("chapter"),
+    // Null for described items without a file. A deleted material leaves the
+    // filename snapshot so an existing item remains readable.
     materialId: uuid("material_id").references(() => materials.id, { onDelete: "set null" }),
     materialFilename: text("material_filename"),
     pageStart: integer("page_start"),
     pageEnd: integer("page_end"),
-    estimatedMinutes: integer("estimated_minutes").notNull(),
     // Completion is optional; null means the learner has not marked it done.
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex("study_plan_sessions_plan_date_position_idx").on(
+    uniqueIndex("study_plan_items_plan_date_position_idx").on(
       table.planId,
       table.date,
       table.position,
     ),
-    index("study_plan_sessions_plan_date_idx").on(table.planId, table.date),
-    index("study_plan_sessions_material_idx").on(table.materialId),
+    index("study_plan_items_plan_date_idx").on(table.planId, table.date),
+    index("study_plan_items_material_idx").on(table.materialId),
   ],
 );
 
@@ -609,8 +608,8 @@ export type CardReview = typeof cardReviews.$inferSelect;
 export type NewCardReview = typeof cardReviews.$inferInsert;
 export type StudyPlan = typeof studyPlans.$inferSelect;
 export type NewStudyPlan = typeof studyPlans.$inferInsert;
-export type StudyPlanSessionRow = typeof studyPlanSessions.$inferSelect;
-export type NewStudyPlanSession = typeof studyPlanSessions.$inferInsert;
+export type StudyPlanItemRow = typeof studyPlanItems.$inferSelect;
+export type NewStudyPlanItem = typeof studyPlanItems.$inferInsert;
 export type UsageEvent = typeof usageEvents.$inferSelect;
 export type NewUsageEvent = typeof usageEvents.$inferInsert;
 export type Conversation = typeof conversations.$inferSelect;

@@ -190,14 +190,14 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 - [x] A course-wide due queue across flashcard sets, with the existing per-card review path.
 - [x] Review streaks and seven-day history from UTC review days.
 - [x] A compact dashboard-wide study activity strip with streak and seven-day history.
-- [x] A content-first study plan generated from an exam date and available study time.
+- [x] A described study plan built from an exam date, study items with optional material links, and optional AI suggestions.
 
 ### PR slices
 
 1. [x] `feat(study): add a course-wide due review queue`
 2. [x] `feat(study): show review streaks and seven-day activity`
 3. [x] `feat(study): show dashboard-wide study activity`
-4. [x] `feat(study): add a content-first course study plan`
+4. [x] `feat(study): add described study plan items with linked materials`
 
 ## Phase 6 — Subject packs
 

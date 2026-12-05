@@ -29,7 +29,6 @@ export async function PUT(request: Request, context: RouteContext) {
       userId: user.id,
       courseId: course.id,
       examDate: input.examDate,
-      minutesPerDay: input.minutesPerDay,
     });
 
     return NextResponse.json({ plan });
