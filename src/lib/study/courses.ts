@@ -13,7 +13,6 @@ export function toCourseSummary(course: Course): CourseSummary {
     name: course.name,
     description: course.description,
     folderId: course.folderId,
-    topicMasteryEnabled: course.topicMasteryEnabled,
     createdAt: course.createdAt.toISOString(),
     updatedAt: course.updatedAt.toISOString(),
   };
@@ -81,12 +80,7 @@ export async function createCourse(input: {
 export async function updateCourse(
   userId: string,
   courseId: string,
-  input: {
-    name?: string;
-    description?: string;
-    folderId?: string | null;
-    topicMasteryEnabled?: boolean;
-  },
+  input: { name?: string; description?: string; folderId?: string | null },
 ): Promise<Course | null> {
   const db = getDb();
   const values: {
@@ -94,16 +88,12 @@ export async function updateCourse(
     name?: string;
     description?: string;
     folderId?: string | null;
-    topicMasteryEnabled?: boolean;
   } = {
     updatedAt: new Date(),
   };
   if (input.name !== undefined) values.name = input.name;
   if (input.description !== undefined) values.description = input.description;
   if (input.folderId !== undefined) values.folderId = input.folderId;
-  if (input.topicMasteryEnabled !== undefined) {
-    values.topicMasteryEnabled = input.topicMasteryEnabled;
-  }
 
   const [course] = await db
     .update(courses)

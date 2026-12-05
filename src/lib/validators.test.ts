@@ -65,14 +65,6 @@ describe("course schemas", () => {
     expect(parsed).toEqual({ description: "Eigenvalues" });
     expect(parsed).not.toHaveProperty("name");
   });
-
-  it("accepts a topic mastery toggle but rejects an empty update", () => {
-    expect(updateCourseSchema.parse({ topicMasteryEnabled: true })).toEqual({
-      topicMasteryEnabled: true,
-    });
-    expect(updateCourseSchema.safeParse({ topicMasteryEnabled: "yes" }).success).toBe(false);
-    expect(updateCourseSchema.safeParse({}).success).toBe(false);
-  });
 });
 
 describe("folder schemas", () => {
