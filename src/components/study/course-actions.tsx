@@ -44,6 +44,7 @@ export function CourseActions({
   const [error, setError] = useState<string | null>(null);
   const actionsButtonRef = useRef<HTMLButtonElement>(null);
   const initialTopicMasteryRef = useRef(course.topicMasteryEnabled);
+  const attemptedTopicMasteryRef = useRef<boolean | null>(null);
   const courseFolders = folders.filter((folder) => folder.scope === "course");
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -61,9 +62,15 @@ export function CourseActions({
       } = { name: nextName, description: description.trim() };
 
       // Only send the flag when it changed while this dialog was open, so a
-      // stale form cannot revert an update made in another tab.
-      if (topicMasteryEnabled !== initialTopicMasteryRef.current) {
+      // stale form cannot revert an update made in another tab. After a failed
+      // save, keep sending an attempted change so a committed-but-lost response
+      // can still be reversed or retried.
+      if (
+        topicMasteryEnabled !== initialTopicMasteryRef.current ||
+        attemptedTopicMasteryRef.current !== null
+      ) {
         payload.topicMasteryEnabled = topicMasteryEnabled;
+        attemptedTopicMasteryRef.current = topicMasteryEnabled;
       }
 
       const response = await fetch(`/api/courses/${course.id}`, {
@@ -76,6 +83,7 @@ export function CourseActions({
         throw new Error(payload?.error ?? "Could not update the course");
       }
 
+      attemptedTopicMasteryRef.current = null;
       setEditOpen(false);
       toast.success("Course updated");
       router.refresh();
@@ -141,6 +149,7 @@ export function CourseActions({
               setName(course.name);
               setDescription(course.description);
               initialTopicMasteryRef.current = course.topicMasteryEnabled;
+              attemptedTopicMasteryRef.current = null;
               setTopicMasteryEnabled(course.topicMasteryEnabled);
               setError(null);
               setEditOpen(true);
