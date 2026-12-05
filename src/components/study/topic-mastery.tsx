@@ -1,7 +1,12 @@
 import { Target } from "lucide-react";
 
 import { Badge, type BadgeProps } from "@/components/ui/badge";
-import type { CourseTopicMastery, TopicMastery, TopicMasteryBand } from "@/lib/study/mastery";
+import {
+  TOPIC_MASTERY_MIN_EVIDENCE,
+  type CourseTopicMastery,
+  type TopicMastery,
+  type TopicMasteryBand,
+} from "@/lib/study/mastery";
 
 const MAX_VISIBLE_TOPICS = 6;
 
@@ -69,16 +74,16 @@ export function TopicMasteryPanel({ mastery }: { mastery: CourseTopicMastery }) 
 
         {mastery.topics.length === 0 ? (
           <p className="text-muted-foreground mt-4 rounded-xl border border-dashed p-4 text-sm leading-relaxed">
-            Cards and quiz questions now carry a topic label. Review a card or answer a quiz
+            New cards and quiz questions include a topic label. Review a card or answer a quiz
             question to build the first estimate.
           </p>
         ) : (
           <>
             {mastery.weakTopics.length > 0 ? (
               <div className="mt-4">
-                <p className="text-muted-foreground text-xs font-medium tracking-[0.16em] uppercase">
+                <h3 className="text-muted-foreground text-xs font-medium tracking-[0.16em] uppercase">
                   Focus next
-                </p>
+                </h3>
                 <ul className="mt-2 flex flex-wrap gap-1.5">
                   {focusTopics.map((topic) => (
                     <li key={topic.topic}>
@@ -139,7 +144,8 @@ export function TopicMasteryPanel({ mastery }: { mastery: CourseTopicMastery }) 
 
             <p className="text-muted-foreground border-border mt-4 border-t pt-3 text-xs leading-relaxed">
               Based on each card&apos;s latest rating and each quiz question&apos;s latest answer.
-              Topics need two signals before they can be listed as weak or strong.
+              Topics need {TOPIC_MASTERY_MIN_EVIDENCE} signals before they can be listed as weak or
+              strong.
             </p>
           </>
         )}
