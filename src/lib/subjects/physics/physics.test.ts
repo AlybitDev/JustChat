@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { createEquationCheck } from "@/lib/math/equation-check";
+import { dimensionCheckInputSchema } from "@/lib/subjects/physics/contract";
 import {
   assertVectorDimension,
   checkDimension,
@@ -194,22 +196,40 @@ describe("checkDimension", () => {
       checkDimension({ left: "x", right: "y", variables: { x: 0, y: 0 }, units: {} }).verified,
     ).toBe(true);
 
-    // A relative difference of about 1e-6 is at the limit; 1e-5 fails.
+    // Exact equality always passes, even at large magnitudes.
     expect(
       checkDimension({
         left: "x",
         right: "y",
-        variables: { x: 1_000_000, y: 1_000_001 },
+        variables: { x: 1_000_000, y: 1_000_000 },
         units: {},
       }).verified,
     ).toBe(true);
+  });
+
+  it("matches the numeric equation check on the same substituted values", () => {
+    // The two verified badges must never disagree. A difference of one part in
+    // a million passes the old 1e-6 threshold but not the equation check.
+    const variables = { x: 1_000_000, y: 1_000_001 };
+    const equation = createEquationCheck({ left: "x", right: "y", variables });
+    const dimension = checkDimension({ left: "x", right: "y", variables, units: {} });
+    expect(dimension.verified).toBe(equation.verified);
+
+    const exact = { x: 1_000_000, y: 1_000_000 };
+    expect(createEquationCheck({ left: "x", right: "y", variables: exact }).verified).toBe(true);
+    expect(checkDimension({ left: "x", right: "y", variables: exact, units: {} }).verified).toBe(
+      true,
+    );
+  });
+
+  it("rejects padded variable keys instead of silently dropping a value", () => {
     expect(
-      checkDimension({
+      dimensionCheckInputSchema.safeParse({
         left: "x",
         right: "y",
-        variables: { x: 1_000_000, y: 1_000_010 },
+        variables: { x: 1, " x ": 2 },
         units: {},
-      }).verified,
+      }).success,
     ).toBe(false);
   });
 

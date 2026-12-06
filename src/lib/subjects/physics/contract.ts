@@ -117,9 +117,10 @@ export const dimensionCheckInputSchema = z
     /** Substituted finite values, for example { "m": 2, "g": 9.81 }. */
     variables: z
       .record(
+        // Do not trim the key: two keys that differ only by spaces would then
+        // collapse into one record entry and silently drop a supplied value.
         z
           .string()
-          .trim()
           .min(1)
           .max(32)
           .refine((name) => !/[^A-Za-z0-9_]/.test(name), {
@@ -134,7 +135,6 @@ export const dimensionCheckInputSchema = z
       .record(
         z
           .string()
-          .trim()
           .min(1)
           .max(32)
           .refine((name) => !/[^A-Za-z0-9_]/.test(name), {

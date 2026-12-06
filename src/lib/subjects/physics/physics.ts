@@ -4,6 +4,7 @@
  * vector, or operation, and the app computes the result.
  */
 
+import { EQUATION_CHECK_TOLERANCE } from "@/lib/math/equation-check";
 import { compileExpression, ExpressionError, type CompiledExpression } from "@/lib/math/expression";
 import {
   MAX_VECTOR_DIMENSION,
@@ -16,8 +17,11 @@ import {
   type VectorResult,
 } from "@/lib/subjects/physics/contract";
 
-/** Same relative tolerance as numeric equation checks, and not adjustable by the model. */
-export const DIMENSION_CHECK_RELATIVE_TOLERANCE = 1e-6;
+/**
+ * Reuse the numeric equation check's tolerance so two "verified" results in the
+ * same answer can never disagree. The model cannot widen it.
+ */
+export const DIMENSION_CHECK_RELATIVE_TOLERANCE = EQUATION_CHECK_TOLERANCE;
 
 export class PhysicsError extends Error {
   constructor(message: string) {
