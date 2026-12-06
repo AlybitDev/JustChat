@@ -29,13 +29,9 @@ import { getDb } from "@/lib/db";
 import { isForeignKeyViolation } from "@/lib/db/errors";
 import { attachments, messages, type MessagePart } from "@/lib/db/schema";
 import { MAX_EQUATION_CHECKS_PER_MESSAGE, type EquationCheck } from "@/lib/math/equation-check";
-import { createEquationCheckTools } from "@/lib/math/equation-check-tools";
 import { MAX_PLOTS_PER_MESSAGE, type PlotSpec } from "@/lib/math/plot-spec";
-import { createPlotTools } from "@/lib/math/plot-tools";
 import { MAX_STEP_EXPLANATIONS_PER_MESSAGE, type StepExplanation } from "@/lib/math/step-contract";
-import { createStepExplanationTools } from "@/lib/math/step-tools";
 import { BASE_MATH_TOOL_MAX_STEPS, getMathToolBudget } from "@/lib/math/tool-budget";
-import { createUnitTools } from "@/lib/math/unit-tools";
 import { MAX_UNIT_RESULTS_PER_MESSAGE, type MathUnitResult } from "@/lib/math/unit-contract";
 import { getSettings } from "@/lib/settings";
 import { deleteStoredImage } from "@/lib/storage";
@@ -49,6 +45,8 @@ import { getMaterialToolResultBudget, MATERIAL_TOOL_MAX_STEPS } from "@/lib/stud
 import { courseHasMaterials } from "@/lib/study/materials";
 import { createCourseMaterialTools, trimToolStepMessages } from "@/lib/study/material-tools";
 import { DEFAULT_STUDY_MODE, type StudyMode } from "@/lib/study/modes";
+import { createMathPack } from "@/lib/subjects/math/pack";
+import { combineSubjectToolPacks, type SubjectToolPack } from "@/lib/subjects/types";
 import type { MessageCitation } from "@/types/chat";
 import {
   chatSchema,
@@ -375,55 +373,43 @@ export async function POST(request: Request) {
             },
           )
         : null;
-    const plotTools = mathToolsEnabled
-      ? createPlotTools({
+    // Each subject pack owns its tools and prompt rules. Packs are additive;
+    // the math pack needs only model tool support and the shared context
+    // budget because it reads no private material.
+    const subjectPacks: SubjectToolPack[] = [
+      createMathPack(
+        {
           onPlotCreated: (plot) => {
             if (createdPlots.length < MAX_PLOTS_PER_MESSAGE) createdPlots.push(plot);
           },
-        })
-      : null;
-    const equationCheckTools = mathToolsEnabled
-      ? createEquationCheckTools({
           onCheckCreated: (check) => {
             if (createdChecks.length < MAX_EQUATION_CHECKS_PER_MESSAGE) createdChecks.push(check);
           },
-        })
-      : null;
-    const unitTools = mathToolsEnabled
-      ? createUnitTools({
-          onResultCreated: (result) => {
+          onUnitCreated: (result) => {
             if (createdUnits.length < MAX_UNIT_RESULTS_PER_MESSAGE) createdUnits.push(result);
           },
-        })
-      : null;
-    const stepTools = mathToolsEnabled
-      ? createStepExplanationTools({
-          onExplanationCreated: (explanation) => {
+          onStepCreated: (explanation) => {
             if (createdSteps.length < MAX_STEP_EXPLANATIONS_PER_MESSAGE) {
               createdSteps.push(explanation);
             }
           },
-        })
-      : null;
-    const tools = {
-      ...(materialTools ?? {}),
-      ...(plotTools ?? {}),
-      ...(equationCheckTools ?? {}),
-      ...(unitTools ?? {}),
-      ...(stepTools ?? {}),
-    };
+        },
+        mathToolsEnabled,
+      ),
+    ];
+    const combined = combineSubjectToolPacks(subjectPacks);
+    const tools = { ...(materialTools ?? {}), ...combined.tools };
     const hasTools = Object.keys(tools).length > 0;
-    // Math tools share the existing material or plot step ceiling. Their own
-    // call caps bound how much work a single answer can request.
-    const toolMaxSteps = materialTools ? MATERIAL_TOOL_MAX_STEPS : BASE_MATH_TOOL_MAX_STEPS;
+    // Material access gets its own larger ceiling; otherwise packs share the
+    // ceiling they requested. Per-tool call caps still bound the work.
+    const toolMaxSteps = materialTools
+      ? MATERIAL_TOOL_MAX_STEPS
+      : (combined.maxSteps ?? BASE_MATH_TOOL_MAX_STEPS);
     const result = streamText({
       model: resolved.languageModel,
       system: buildSystemPrompt(mode, {
         courseMaterials: useMaterialTools,
-        plots: mathToolsEnabled,
-        equationChecks: mathToolsEnabled,
-        unitConversions: mathToolsEnabled,
-        stepExplanations: mathToolsEnabled,
+        subjectPrompts: mathToolsEnabled ? [combined.prompt] : [],
       }),
       messages: context.messages,
       maxOutputTokens: effectiveMaxOutputTokens,
