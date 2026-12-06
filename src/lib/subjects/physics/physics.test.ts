@@ -396,6 +396,27 @@ describe("checkDimension", () => {
     }
   });
 
+  it("accepts a numeric-only check with no units at all", () => {
+    // The tool schema is the boundary every model call passes through, so an
+    // omitted or empty unit map must stay valid for a numeric-only check.
+    expect(
+      dimensionCheckInputSchema.safeParse({
+        left: "x",
+        right: "x",
+        variables: { x: 2 },
+      }).success,
+    ).toBe(true);
+    expect(
+      dimensionCheckInputSchema.safeParse({
+        left: "x",
+        right: "x",
+        variables: { x: 2 },
+        units: {},
+      }).success,
+    ).toBe(true);
+    expect(dimensionCheckInputSchema.safeParse({ left: "2+2", right: "4" }).success).toBe(true);
+  });
+
   it("requires a unit for every substituted variable when any unit is given", () => {
     expect(
       dimensionCheckInputSchema.safeParse({

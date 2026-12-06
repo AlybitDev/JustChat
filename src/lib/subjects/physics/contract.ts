@@ -189,6 +189,10 @@ export const dimensionCheckInputSchema = z
     // skip the coverage checks that would otherwise report it as "extra".
     if (variables.rejected.size > 0 || units.rejected.size > 0) return;
 
+    // No units means a numeric-only check. Only require a unit for every
+    // variable once the caller has opted into dimensional analysis.
+    if (Object.keys(value.units).length === 0) return;
+
     const missing = [...variables.normalized].filter((name) => !units.normalized.has(name));
     const extra = [...units.normalized].filter((name) => !variables.normalized.has(name));
 
