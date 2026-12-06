@@ -16,6 +16,7 @@ import { messageEquationChecksSchema, type EquationCheck } from "@/lib/math/equa
 import { messagePlotsSchema, type PlotSpec } from "@/lib/math/plot-spec";
 import { messageStepExplanationsSchema, type StepExplanation } from "@/lib/math/step-contract";
 import { messageMathUnitsSchema, type MathUnitResult } from "@/lib/math/unit-contract";
+import { messageSubjectResultsSchema, type PhysicsResult } from "@/lib/subjects/physics/contract";
 import type { StudyMode } from "@/lib/study/modes";
 import { messageCitationsSchema, messagePartsSchema } from "@/lib/validators";
 import type { ChatMessage, ConversationSummary, MessageCitation } from "@/types/chat";
@@ -143,6 +144,7 @@ export function toChatMessage({
     mathChecks: message.mathChecks,
     mathUnits: message.mathUnits,
     mathSteps: message.mathSteps,
+    subjectResults: message.subjectResults,
     modelLabel: message.modelLabel,
     thinkingMode: message.thinkingMode,
     status: message.status,
@@ -209,6 +211,7 @@ export async function addMessage(input: {
   mathChecks?: EquationCheck[];
   mathUnits?: MathUnitResult[];
   mathSteps?: StepExplanation[];
+  subjectResults?: PhysicsResult[];
   /** Delete this prior assistant row in the same transaction as the insert. */
   replaceMessageId?: string;
   modelId: string | null;
@@ -225,6 +228,7 @@ export async function addMessage(input: {
   const mathChecks = messageEquationChecksSchema.parse(input.mathChecks ?? []);
   const mathUnits = messageMathUnitsSchema.parse(input.mathUnits ?? []);
   const mathSteps = messageStepExplanationsSchema.parse(input.mathSteps ?? []);
+  const subjectResults = messageSubjectResultsSchema.parse(input.subjectResults ?? []);
   const values = {
     id: input.id,
     conversationId: input.conversationId,
@@ -235,6 +239,7 @@ export async function addMessage(input: {
     mathChecks,
     mathUnits,
     mathSteps,
+    subjectResults,
     text: input.text,
     modelId: input.modelId,
     modelLabel: input.modelLabel,

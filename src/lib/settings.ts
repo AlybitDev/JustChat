@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS = {
   maxImagesPerMessage: 5,
   materialToolsEnabled: false,
   generationEnabled: false,
+  physicsPackEnabled: false,
   maxCardsPerSet: 20,
   maxGenerationsPerUserPerDay: 20,
   maxGenerationsPerDay: 200,

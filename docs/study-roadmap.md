@@ -203,12 +203,21 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 **Goal:** extend beyond math without branching the app.
 
-- **Physics:** units and dimensional analysis, vectors, kinematics graphs.
-- **Chemistry:** equation balancing, molar mass, molecule rendering from SMILES.
-- **Biology:** labeled diagrams and image annotation.
-- **Languages:** conjugation drills, listening exercises, and vocabulary review using the same scheduler.
+**Status:** In progress. The shared pack interface and the physics pack shipped; chemistry, biology, and languages remain.
 
-Each pack exposes tools through the shared interface in `src/lib/subjects/`. Do not fork the chat route per subject.
+- [x] A shared `SubjectToolPack` interface, with the math tools moved behind it.
+- [x] **Physics:** vector resolution and arithmetic plus numeric dimension checks, gated by `app.physics_pack_enabled`.
+- [ ] **Physics:** kinematics graphs and dimensional analysis over the unit registry.
+- [ ] **Chemistry:** equation balancing and molar mass. Molecule rendering from SMILES is deferred until a reviewed renderer and its license are chosen.
+- [ ] **Biology:** labeled diagrams and image annotation.
+- [ ] **Languages:** conjugation drills, listening exercises, and vocabulary review using the same scheduler.
+
+Each pack exposes tools through the shared interface in `src/lib/subjects/`. Do not fork the chat route per subject. Store new result shapes in `messages.subject_results` as a discriminated-union variant, not a new column.
+
+### PR slices
+
+1. [x] `refactor(study): put deterministic subject tools behind a shared pack interface`
+2. [x] `feat(study): add the physics vector and dimension tools`
 
 ## Phase 7 — Team and deployment hardening
 

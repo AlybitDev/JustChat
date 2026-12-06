@@ -15,6 +15,9 @@ max_images_per_message = 5
 material_tools_enabled = true
 # Opt in to flashcard and quiz generation from course material. Default is false.
 generation_enabled = true
+# Opt in to the physics tool pack (vectors and numeric dimension checks).
+# Default is false.
+physics_pack_enabled = true
 # Caps for study generation. The per-user cap cannot exceed the deployment cap.
 max_cards_per_set = 20
 max_generations_per_user_per_day = 20

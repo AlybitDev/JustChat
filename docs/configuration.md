@@ -135,7 +135,7 @@ If you omit an existing provider or model, it is disabled rather than deleted. C
 
 ## Rolling back
 
-Builds before the material tools change do not understand `app.material_tools_enabled` or `models.supports_tools`. Builds before flashcard generation do not understand `app.generation_enabled`, `app.max_cards_per_set`, `app.max_generations_per_user_per_day`, or `app.max_generations_per_day`. Remove those keys from `justchat.toml` before starting an older build, because the older strict parser rejects unknown keys.
+Builds before the material tools change do not understand `app.material_tools_enabled` or `models.supports_tools`. Builds before flashcard generation do not understand `app.generation_enabled`, `app.max_cards_per_set`, `app.max_generations_per_user_per_day`, or `app.max_generations_per_day`. Builds before the physics pack do not understand `app.physics_pack_enabled`, and they reject it even when it is `false`. Remove those keys from `justchat.toml` before starting an older build, because the older strict parser rejects unknown keys; a rejected key fails per request rather than at startup.
 
 Builds before quiz generation list quiz sets as flashcard sets. The older list shows the quiz's question count as “cards” and does not label the set's kind, so identify quiz sets before deleting anything. After running migration `0008`, query the database directly:
 

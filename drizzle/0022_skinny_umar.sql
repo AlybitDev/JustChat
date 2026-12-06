@@ -1,0 +1,2 @@
+ALTER TABLE "app_settings" ADD COLUMN "physics_pack_enabled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "messages" ADD COLUMN "subject_results" jsonb DEFAULT '[]'::jsonb NOT NULL;

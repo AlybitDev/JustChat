@@ -1,0 +1,208 @@
+/**
+ * Shared physics contract: limits, Zod input schemas, and stored result
+ * schemas. This module contains no evaluation logic so client-side response
+ * validation stays small.
+ */
+
+import { z } from "zod";
+
+import { MAX_CHECK_VARIABLES } from "@/lib/math/check-variables";
+
+export const PHYSICS_RESULT_VERSION = 1;
+export const MAX_PHYSICS_RESULTS_PER_MESSAGE = 4;
+export const MAX_VECTOR_COMPONENTS = 6;
+export const MAX_VECTOR_DIMENSION = 6;
+export const MAX_VECTOR_MAGNITUDE = 1e12;
+export const MAX_PHYSICS_EXPRESSION_LENGTH = 400;
+
+export const PHYSICS_VECTOR_KINDS = ["magnitude_angle", "components"] as const;
+
+export const vectorInputSchema = z
+  .object({
+    /** 2D or 3D. Higher dimensions make no sense for angles. */
+    dimension: z.union([z.literal(2), z.literal(3)]),
+    kind: z.enum(PHYSICS_VECTOR_KINDS),
+    /**
+     * `magnitude_angle`: magnitude and one angle per plane, in degrees.
+     * `components`: one finite component per dimension.
+     */
+    magnitude: z.number().finite().min(0).max(MAX_VECTOR_MAGNITUDE).optional(),
+    angleDegrees: z.number().finite().min(-360).max(360).optional(),
+    components: z
+      .array(z.number().finite().min(-MAX_VECTOR_MAGNITUDE).max(MAX_VECTOR_MAGNITUDE))
+      .min(1)
+      .max(MAX_VECTOR_COMPONENTS)
+      .optional(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.kind === "magnitude_angle") {
+      if (value.magnitude === undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["magnitude"],
+          message: "Give the magnitude",
+        });
+      }
+      if (value.angleDegrees === undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["angleDegrees"],
+          message: "Give the angle in degrees",
+        });
+      }
+      if (value.components !== undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["components"],
+          message: "Magnitude-angle input does not take components",
+        });
+      }
+      return;
+    }
+
+    if (!value.components || value.components.length !== value.dimension) {
+      context.addIssue({
+        code: "custom",
+        path: ["components"],
+        message: `Give exactly ${value.dimension} components`,
+      });
+    }
+  });
+
+export type PhysicsVectorInput = z.infer<typeof vectorInputSchema>;
+
+export const vectorOperationSchema = z.enum(["add", "subtract", "scale", "dot", "cross"]);
+export type VectorOperation = z.infer<typeof vectorOperationSchema>;
+
+export const vectorMathInputSchema = z
+  .object({
+    operation: vectorOperationSchema,
+    /** `a` is always required. `b` is required for add, subtract, dot, and cross. */
+    a: vectorInputSchema,
+    b: vectorInputSchema.optional(),
+    /** Only for `scale`, and required there. */
+    scalar: z.number().finite().min(-MAX_VECTOR_MAGNITUDE).max(MAX_VECTOR_MAGNITUDE).optional(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.operation === "scale") {
+      if (value.scalar === undefined) {
+        context.addIssue({ code: "custom", path: ["scalar"], message: "Give a scalar" });
+      }
+      if (value.b !== undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["b"],
+          message: "Scaling takes one vector",
+        });
+      }
+      return;
+    }
+
+    if (!value.b) {
+      context.addIssue({
+        code: "custom",
+        path: ["b"],
+        message: `${value.operation} needs a second vector`,
+      });
+    }
+  });
+
+export type VectorMathInput = z.infer<typeof vectorMathInputSchema>;
+
+export const dimensionCheckInputSchema = z
+  .object({
+    /** Expressions in the variables declared in `variables`, for example "m*g". */
+    left: z.string().trim().min(1).max(MAX_PHYSICS_EXPRESSION_LENGTH),
+    right: z.string().trim().min(1).max(MAX_PHYSICS_EXPRESSION_LENGTH),
+    /** Substituted finite values, for example { "m": 2, "g": 9.81 }. */
+    variables: z
+      .record(
+        // Do not trim the key: two keys that differ only by spaces would then
+        // collapse into one record entry and silently drop a supplied value.
+        z
+          .string()
+          .min(1)
+          .max(32)
+          .refine((name) => !/[^A-Za-z0-9_]/.test(name), {
+            message: "Use letters, numbers, and underscores for variable names",
+          }),
+        z.number().finite(),
+      )
+      .refine((record) => Object.keys(record).length <= MAX_CHECK_VARIABLES, {
+        message: `At most ${MAX_CHECK_VARIABLES} variables are supported`,
+      })
+      .optional()
+      .default({}),
+    /** Unit string per expression variable, for example { "m": "kg", "g": "m/s^2" }. */
+    units: z
+      .record(
+        z
+          .string()
+          .min(1)
+          .max(32)
+          .refine((name) => !/[^A-Za-z0-9_]/.test(name), {
+            message: "Use letters, numbers, and underscores for variable names",
+          }),
+        z.string().trim().min(1).max(64),
+      )
+      .optional()
+      .default({}),
+  })
+  .strict();
+
+export type DimensionCheckInput = z.infer<typeof dimensionCheckInputSchema>;
+
+/**
+ * A checked dimension result. `verified` is true only when the app proved the
+ * numeric equality at the substituted values; the symbolic dimension is
+ * reported separately and never guessed.
+ */
+export const dimensionCheckResultSchema = z
+  .object({
+    kind: z.literal("dimension_check"),
+    version: z.literal(PHYSICS_RESULT_VERSION),
+    left: z.string().min(1).max(MAX_PHYSICS_EXPRESSION_LENGTH),
+    right: z.string().min(1).max(MAX_PHYSICS_EXPRESSION_LENGTH),
+    leftValue: z.number().finite(),
+    rightValue: z.number().finite(),
+    relativeDifference: z.number().finite().min(0),
+    variables: z.record(z.string().max(32), z.number().finite()),
+    verified: z.boolean(),
+  })
+  .strict();
+
+export const vectorResultSchema = z
+  .object({
+    kind: z.literal("vector"),
+    version: z.literal(PHYSICS_RESULT_VERSION),
+    operation: z.union([vectorOperationSchema, z.literal("magnitude_angle")]),
+    dimension: z.union([z.literal(2), z.literal(3)]),
+    components: z.array(z.number().finite()).length(2).or(z.array(z.number().finite()).length(3)),
+    magnitude: z.number().finite().min(0),
+    /** Angle from the positive first axis toward the second, in degrees. */
+    angleDegrees: z.number().finite().min(-360).max(360),
+    /** Only for `dot`. */
+    dot: z.number().finite().optional(),
+    /** Only for `cross`, in 3D. */
+    cross: z.array(z.number().finite()).length(3).optional(),
+    componentsA: z.array(z.number().finite()).optional(),
+    componentsB: z.array(z.number().finite()).optional(),
+    scalar: z.number().finite().optional(),
+  })
+  .strict();
+
+export type VectorResult = z.infer<typeof vectorResultSchema>;
+
+export const physicsResultSchema = z.discriminatedUnion("kind", [
+  vectorResultSchema,
+  dimensionCheckResultSchema,
+]);
+
+export const messageSubjectResultsSchema = z
+  .array(physicsResultSchema)
+  .max(MAX_PHYSICS_RESULTS_PER_MESSAGE);
+
+export type DimensionCheckResult = z.infer<typeof dimensionCheckResultSchema>;
+export type PhysicsResult = z.infer<typeof physicsResultSchema>;
