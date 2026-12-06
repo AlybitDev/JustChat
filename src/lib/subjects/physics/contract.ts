@@ -160,28 +160,37 @@ export const dimensionCheckInputSchema = z
   })
   .strict()
   .superRefine((value, context) => {
-    if (Object.keys(value.units).length === 0) return;
-
     // Normalize both sides with the one variable-name rule, so `X` and `x` are
-    // the same variable here exactly as they are during evaluation.
-    const normalize = (names: string[]) => {
+    // the same variable here exactly as they are during evaluation. The record
+    // key schema checks characters only, so reserved names are rejected here
+    // rather than left to fail later in the evaluator.
+    const normalize = (names: string[], path: "variables" | "units") => {
       const normalized = new Set<string>();
+      const rejected = new Set<string>();
+
       for (const name of names) {
         try {
           normalized.add(normalizeCheckVariableName(name));
-        } catch {
-          // The record key schema already reports invalid names; skip here so
-          // one problem does not produce duplicate issues.
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : "This variable name cannot be used";
+          context.addIssue({ code: "custom", path: [path, name], message });
+          rejected.add(name);
         }
       }
-      return normalized;
+
+      return { normalized, rejected };
     };
 
-    const variableNames = normalize(Object.keys(value.variables));
-    const unitNames = normalize(Object.keys(value.units));
+    const variables = normalize(Object.keys(value.variables), "variables");
+    const units = normalize(Object.keys(value.units), "units");
 
-    const missing = [...variableNames].filter((name) => !unitNames.has(name));
-    const extra = [...unitNames].filter((name) => !variableNames.has(name));
+    // A normalization failure already explains what is wrong with that key, so
+    // skip the coverage checks that would otherwise report it as "extra".
+    if (variables.rejected.size > 0 || units.rejected.size > 0) return;
+
+    const missing = [...variables.normalized].filter((name) => !units.normalized.has(name));
+    const extra = [...units.normalized].filter((name) => !variables.normalized.has(name));
 
     if (missing.length > 0) {
       context.addIssue({
@@ -197,7 +206,7 @@ export const dimensionCheckInputSchema = z
         message: `These units name no substituted variable: ${extra.join(", ")}`,
       });
     }
-    if (unitNames.size !== Object.keys(value.units).length) {
+    if (units.normalized.size !== Object.keys(value.units).length) {
       context.addIssue({
         code: "custom",
         path: ["units"],

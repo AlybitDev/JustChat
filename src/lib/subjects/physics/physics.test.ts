@@ -438,6 +438,44 @@ describe("checkDimension", () => {
     ).toBe(false);
   });
 
+  it("reports a reserved name on the key that has it, not as a coverage error", () => {
+    // The record key schema checks characters only, so a reserved name such as
+    // `log` must be rejected here instead of later by the evaluator.
+    const reservedVariable = dimensionCheckInputSchema.safeParse({
+      left: "x",
+      right: "x",
+      variables: { x: 1, log: 2 },
+      units: { x: "m" },
+    });
+    expect(reservedVariable.success).toBe(false);
+    if (!reservedVariable.success) {
+      expect(reservedVariable.error.issues).toEqual([
+        expect.objectContaining({
+          path: ["variables", "log"],
+          message: expect.stringMatching(/reserved/),
+        }),
+      ]);
+    }
+
+    const reservedUnit = dimensionCheckInputSchema.safeParse({
+      left: "x",
+      right: "x",
+      variables: { x: 1 },
+      units: { x: "m", log: "s" },
+    });
+    expect(reservedUnit.success).toBe(false);
+    if (!reservedUnit.success) {
+      // The old code reported this as two unit keys resolving to one name,
+      // which was wrong: neither key is a duplicate.
+      expect(reservedUnit.error.issues).toEqual([
+        expect.objectContaining({
+          path: ["units", "log"],
+          message: expect.stringMatching(/reserved/),
+        }),
+      ]);
+    }
+  });
+
   it("rejects padded variable keys instead of silently dropping a value", () => {
     expect(
       dimensionCheckInputSchema.safeParse({
