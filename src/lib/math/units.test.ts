@@ -58,6 +58,17 @@ describe("createUnitConversion", () => {
     expect(createUnitConversion({ value: 1, from: "kHz", to: "Hz" }).outputValue).toBe(1000);
   });
 
+  it("does not treat bare C and F as temperature units", () => {
+    // C and F are coulomb and farad. Folding them to Celsius and Fahrenheit
+    // would let a conversion or a dimension check pass on the wrong unit.
+    for (const unit of ["C", "c", "F", "f"]) {
+      expect(() => createUnitConversion({ value: 0, from: unit, to: "K" })).toThrow(
+        /Unknown from unit/,
+      );
+    }
+    expect(createUnitConversion({ value: 0, from: "°C", to: "K" }).outputValue).toBe(273.15);
+  });
+
   it("handles affine temperature conversions", () => {
     const boiling = createUnitConversion({ value: 100, from: "celsius", to: "fahrenheit" });
     const freezing = createUnitConversion({ value: 32, from: "°F", to: "°C" });
