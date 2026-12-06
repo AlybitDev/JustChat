@@ -46,6 +46,12 @@ import { courseHasMaterials } from "@/lib/study/materials";
 import { createCourseMaterialTools, trimToolStepMessages } from "@/lib/study/material-tools";
 import { DEFAULT_STUDY_MODE, type StudyMode } from "@/lib/study/modes";
 import { createMathPack } from "@/lib/subjects/math/pack";
+import { createPhysicsPack } from "@/lib/subjects/physics/pack";
+import {
+  MAX_PHYSICS_RESULTS_PER_MESSAGE,
+  type DimensionCheckResult,
+  type VectorResult,
+} from "@/lib/subjects/physics/contract";
 import { combineSubjectToolPacks, type SubjectToolPack } from "@/lib/subjects/types";
 import type { MessageCitation } from "@/types/chat";
 import {
@@ -330,6 +336,7 @@ export async function POST(request: Request) {
     const createdChecks: EquationCheck[] = [];
     const createdUnits: MathUnitResult[] = [];
     const createdSteps: StepExplanation[] = [];
+    const createdPhysics: Array<VectorResult | DimensionCheckResult> = [];
     const latestUserRow = rows.find(({ message }) => message.id === latestUserMessageId);
     const latestTurnTokens = latestUserRow
       ? estimatePartsTokens(latestUserRow.message.parts, true)
@@ -396,6 +403,21 @@ export async function POST(request: Request) {
         },
         mathToolsEnabled,
       ),
+      createPhysicsPack(
+        {
+          onVectorCreated: (result) => {
+            if (createdPhysics.length < MAX_PHYSICS_RESULTS_PER_MESSAGE)
+              createdPhysics.push(result);
+          },
+          onCheckCreated: (result) => {
+            if (createdPhysics.length < MAX_PHYSICS_RESULTS_PER_MESSAGE)
+              createdPhysics.push(result);
+          },
+        },
+        // The physics pack needs model tool support, the deployment gate, and
+        // the same shared context reserve the math tools use.
+        mathToolsEnabled && settings.physicsPackEnabled,
+      ),
     ];
     const combined = combineSubjectToolPacks(subjectPacks);
     const tools = { ...(materialTools ?? {}), ...combined.tools };
@@ -409,7 +431,7 @@ export async function POST(request: Request) {
       model: resolved.languageModel,
       system: buildSystemPrompt(mode, {
         courseMaterials: useMaterialTools,
-        subjectPrompts: mathToolsEnabled ? [combined.prompt] : [],
+        subjectPrompts: subjectPacks.filter((pack) => pack.isAvailable).map((pack) => pack.prompt),
       }),
       messages: context.messages,
       maxOutputTokens: effectiveMaxOutputTokens,
@@ -465,6 +487,7 @@ export async function POST(request: Request) {
       const mathChecks = createdChecks.slice(0, MAX_EQUATION_CHECKS_PER_MESSAGE);
       const mathUnits = createdUnits.slice(0, MAX_UNIT_RESULTS_PER_MESSAGE);
       const mathSteps = createdSteps.slice(0, MAX_STEP_EXPLANATIONS_PER_MESSAGE);
+      const subjectResults = createdPhysics.slice(0, MAX_PHYSICS_RESULTS_PER_MESSAGE);
 
       await addMessage({
         id: assistantMessageId,
@@ -477,6 +500,7 @@ export async function POST(request: Request) {
         mathChecks,
         mathUnits,
         mathSteps,
+        subjectResults,
         replaceMessageId: previousAssistantId ?? undefined,
         modelId: resolved.model.id,
         modelLabel: resolved.model.displayName,

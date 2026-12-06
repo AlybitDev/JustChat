@@ -4,9 +4,9 @@
 
 JustChat ships a chat foundation and a study shell: a dashboard, courses, course-scoped chats, four study modes, KaTeX math rendering, private course materials, page-aware chunks with ranked Postgres full-text search, course-scoped tools that list, search, and read those materials with page citations and section labels, grounded flashcard and quiz generation from one material or the whole course with per-item citations, spaced flashcard review with a course-wide due queue, review streaks, seven-day activity, dashboard-wide study activity, described exam study plans with linked materials, generated multiple-choice quizzes with saved attempts, tutor citations marked verified or unverified against the pages the tools actually retrieved, deterministic 2D function plots rendered from validated specifications, numeric equation checks evaluated by the app, deterministic unit conversion with significant-figure helpers, and app-checked step-by-step math explanations. Providers, models, and deployment limits come from a single `justchat.toml` file; API keys stay in environment variables and are encrypted at rest. Users sign in, study with the configured default model, and keep their history.
 
-The next milestone is subject packs.
+The subject packs are in progress: the shared pack interface and physics ship first; chemistry, biology, and languages follow.
 
-> **Status:** Chat foundation, study shell, material upload, full-text chunk retrieval, course-material tools, grounded flashcard and quiz generation from one material or the whole course, per-set flashcard review, a course-wide due queue, review streaks, seven-day activity, dashboard-wide study activity, described study plans, generated quizzes, verified tutor citations, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, and app-checked step-by-step math explanations implemented. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
+> **Status:** Chat foundation, study shell, material upload, full-text chunk retrieval, course-material tools, grounded flashcard and quiz generation from one material or the whole course, per-set flashcard review, a course-wide due queue, review streaks, seven-day activity, dashboard-wide study activity, described study plans, generated quizzes, verified tutor citations, deterministic function plots, numeric equation checks, unit conversion with significant-figure helpers, app-checked step-by-step math explanations, and physics vector and dimension tools implemented. Hardening, rate limits, audit logs, and end-to-end tests are still in progress.
 
 ## Why JustChat?
 
@@ -27,6 +27,7 @@ The next milestone is subject packs.
 - **Verified numeric checks.** Arithmetic and proposed solutions are checked by the app at substituted values, with verified and failed results shown separately from model reasoning.
 - **Deterministic unit conversion.** Convert values between compatible units and count or round significant figures in the app, with results shown separately from model reasoning.
 - **App-checked step explanations.** Multi-step algebraic rewrites are checked by the app at substituted values, and each verified or unverified step is rendered separately from model prose.
+- **Physics tools.** Resolve vectors, add, subtract, scale, dot, and cross them, and check whether two expressions are numerically equal at substituted values. The app computes every value and shows it separately from model reasoning; a passing check covers only the substituted values. Gated by `physics_pack_enabled` in `justchat.toml`.
 - **Math-ready chat.** Render inline and display LaTeX with KaTeX.
 - **Self-hosted.** PostgreSQL, local file storage, Docker Compose, and no required cloud services.
 - **Open source.** AGPL-3.0 licensed, no telemetry by default.
@@ -356,6 +357,7 @@ Shipped:
 - [x] Review streaks and seven-day activity
 - [x] A compact dashboard-wide study activity strip
 - [x] Described study plans with linked materials and an optional AI plan
+- [x] Physics vector and dimension tools behind a shared subject pack interface
 - [x] Grounded multiple-choice quizzes from one material or the whole course with saved attempts
 - [x] Tutor citations rendered as verified or unverified source chips
 - [x] Deterministic function plots rendered from saved, validated specs

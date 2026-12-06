@@ -59,6 +59,7 @@ describe("parseConfig", () => {
       invites_enabled: false,
       max_context_tokens: 32_000,
       max_images_per_message: 5,
+      physics_pack_enabled: false,
       material_tools_enabled: false,
       generation_enabled: false,
       max_cards_per_set: 20,

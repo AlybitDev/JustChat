@@ -17,6 +17,7 @@ import {
 
 import type { EquationCheck } from "@/lib/math/equation-check";
 import type { PlotSpec } from "@/lib/math/plot-spec";
+import type { PhysicsResult } from "@/lib/subjects/physics/contract";
 import type { StepExplanation } from "@/lib/math/step-contract";
 import type { MathUnitResult } from "@/lib/math/unit-contract";
 import { STUDY_MODES } from "@/lib/study/modes";
@@ -535,6 +536,12 @@ export const messages = pgTable(
       .$type<StepExplanation[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
+    // Verified results from enabled subject packs. Add a discriminated-union
+    // variant, not a column, when a pack needs a new result shape.
+    subjectResults: jsonb("subject_results")
+      .$type<PhysicsResult[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     text: text("text").notNull().default(""),
     modelId: uuid("model_id").references(() => models.id, { onDelete: "set null" }),
     modelLabel: text("model_label"),
@@ -574,6 +581,7 @@ export const appSettings = pgTable("app_settings", {
   maxImagesPerMessage: integer("max_images_per_message").notNull().default(5),
   materialToolsEnabled: boolean("material_tools_enabled").notNull().default(false),
   generationEnabled: boolean("generation_enabled").notNull().default(false),
+  physicsPackEnabled: boolean("physics_pack_enabled").notNull().default(false),
   maxCardsPerSet: integer("max_cards_per_set").notNull().default(20),
   maxGenerationsPerUserPerDay: integer("max_generations_per_user_per_day").notNull().default(20),
   maxGenerationsPerDay: integer("max_generations_per_day").notNull().default(200),

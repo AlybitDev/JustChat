@@ -28,6 +28,7 @@ import { ContextMeter } from "@/components/chat/context-meter";
 import { EquationCheckCard } from "@/components/chat/equation-check-card";
 import { Markdown } from "@/components/chat/markdown";
 import { MathUnitCard } from "@/components/chat/math-unit-card";
+import { PhysicsResultCard } from "@/components/chat/physics-result-card";
 import { PlotCard } from "@/components/chat/plot-card";
 import { StepExplanationCard } from "@/components/chat/step-explanation-card";
 import { Logo } from "@/components/logo";
@@ -178,6 +179,13 @@ function MessageItem({
             ))}
           </div>
         ) : null}
+        {message.subjectResults.length > 0 ? (
+          <div className="mt-3 space-y-3">
+            {message.subjectResults.map((result, index) => (
+              <PhysicsResultCard key={`${message.id}-subject-${index}`} result={result} />
+            ))}
+          </div>
+        ) : null}
         {message.plots.length > 0 ? (
           <div className="mt-3 space-y-3">
             {message.plots.map((plot, index) => (
@@ -191,7 +199,8 @@ function MessageItem({
         message.plots.length === 0 &&
         message.mathChecks.length === 0 &&
         message.mathUnits.length === 0 &&
-        message.mathSteps.length === 0 ? (
+        message.mathSteps.length === 0 &&
+        message.subjectResults.length === 0 ? (
           <p className="text-muted-foreground text-sm">No response was saved.</p>
         ) : null}
         {isStreaming && message.text ? (
@@ -596,6 +605,7 @@ export function ChatView({
       mathChecks: [],
       mathUnits: [],
       mathSteps: [],
+      subjectResults: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "complete",
@@ -615,6 +625,7 @@ export function ChatView({
       mathChecks: [],
       mathUnits: [],
       mathSteps: [],
+      subjectResults: [],
       modelLabel: selectedModel.displayName,
       thinkingMode: effectiveThinkingMode,
       status: "streaming",
