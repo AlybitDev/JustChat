@@ -89,19 +89,19 @@ The chat MVP and the study shell are implemented in this repository: Next.js app
 
 ## 2. Stack
 
-| Layer           | Choice                                   | Notes                                                                                              |
-| --------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Framework       | Next.js App Router, React, TypeScript    | Strict TypeScript. Server Components by default.                                                   |
-| UI              | Tailwind CSS v4, shadcn-style primitives | Components live in `src/components/ui`. Use variants before forking.                               |
-| Database        | PostgreSQL                               | Use `timestamptz`, foreign keys, and real constraints.                                             |
-| ORM             | Drizzle ORM + drizzle-kit                | Schema in `src/lib/db/schema.ts`; migrations committed in `drizzle/`.                              |
-| Auth            | Auth.js                                  | Credentials provider for v1, JWT sessions. OAuth is post-MVP.                                      |
-| AI              | Vercel AI SDK                            | `ai` plus provider packages; `createOpenAICompatible` for Ollama/LM Studio/vLLM.                   |
-| Validation      | Zod                                      | Validate every external boundary. Infer TypeScript types from schemas.                             |
-| Package manager | pnpm                                     | Do not add npm/yarn lockfiles.                                                                     |
-| Tests           | Vitest                                   | Unit tests today; Playwright and integration tests are roadmap items. Mock all AI providers in CI. |
-| Lint/format     | ESLint, Prettier                         | Next.js config; Tailwind class sorting via Prettier plugin.                                        |
-| Local infra     | Docker Compose                           | PostgreSQL for development.                                                                        |
+| Layer           | Choice                                   | Notes                                                                                                                |
+| --------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Framework       | Next.js App Router, React, TypeScript    | Strict TypeScript. Server Components by default.                                                                     |
+| UI              | Tailwind CSS v4, shadcn-style primitives | Components live in `src/components/ui`. Use variants before forking.                                                 |
+| Database        | PostgreSQL                               | Use `timestamptz`, foreign keys, and real constraints.                                                               |
+| ORM             | Drizzle ORM + drizzle-kit                | Schema in `src/lib/db/schema.ts`; migrations committed in `drizzle/`.                                                |
+| Auth            | Auth.js                                  | Credentials provider for v1, JWT sessions. OAuth is post-MVP.                                                        |
+| AI              | Vercel AI SDK                            | `ai` plus provider packages; `createOpenAICompatible` for Ollama/LM Studio/vLLM.                                     |
+| Validation      | Zod                                      | Validate every external boundary. Infer TypeScript types from schemas.                                               |
+| Package manager | pnpm                                     | Do not add npm/yarn lockfiles.                                                                                       |
+| Tests           | Vitest                                   | Unit tests plus database integration tests for SQL paths; Playwright is a roadmap item. Mock all AI providers in CI. |
+| Lint/format     | ESLint, Prettier                         | Next.js config; Tailwind class sorting via Prettier plugin.                                                          |
+| Local infra     | Docker Compose                           | PostgreSQL for development.                                                                                          |
 
 Changing a core choice (framework, database, ORM, auth library, AI SDK) requires an ADR in `docs/adr/` and maintainer approval. Do not silently introduce a second library for the same job.
 
@@ -369,7 +369,8 @@ The app container checks for `justchat.toml`, applies migrations, and then start
 | `pnpm lint` / `pnpm lint:fix`       | ESLint                                 |
 | `pnpm format` / `pnpm format:check` | Prettier                               |
 | `pnpm typecheck`                    | `tsc --noEmit`                         |
-| `pnpm test` / `pnpm test:watch`     | Vitest                                 |
+| `pnpm test` / `pnpm test:watch`     | Vitest unit tests                      |
+| `pnpm test:integration`             | Vitest database integration tests      |
 | `pnpm check`                        | Lint, typecheck, and unit tests        |
 | `pnpm db:generate`                  | Generate a Drizzle migration           |
 | `pnpm db:migrate`                   | Apply migrations                       |
@@ -684,7 +685,8 @@ A PR is ready to merge only when:
 ## 12. Testing
 
 - **Unit tests (implemented):** pure logic, token/context selection, reasoning option mapping, crypto round-trips and tamper detection, invite tokens, SSRF address classification, formatting helpers, PDF/text page extraction, page caps, scanned-PDF detection, TOML configuration validation, flashcard and quiz schemas, multi-material source selection, source-ID citation mapping, deduplication, quiz grading, citation parsing/linking/verification, spaced-repetition transitions, review streaks and seven-day activity, restricted math expression parsing with input, token, depth, and argument limits, plot spec validation, sampling, geometry, and tool limits, numeric equation-check evaluation and limits, unit conversion, significant-figure counting and rounding, and step-explanation checking and limits.
-- **Integration tests (planned):** route handlers with a test database. Verify conversation, course, material, and study-set ownership, config sync and disabled-model behavior, invite redemption, provider key redaction, and generation caps.
+- **Database integration tests (implemented for review queries):** run only with `JUSTCHAT_TEST_DATABASE_URL` pointing at a dedicated database whose name contains "test"; without it the suite skips visibly. Current coverage lives in `src/lib/study/reviews.integration.test.ts` and checks the latest-review lateral join, the due-time boundary, user and course isolation, the flashcard-only filter, the 100-card batch cap with the full due count, ordering, and the per-set review write path. Reuse the harness in `src/test/db.ts`. The URL guard rejects a database name without "test", and CI uses an ephemeral PostgreSQL service. Never run this suite against a developer or production database.
+- **Integration tests (planned):** route handlers with the same harness. Verify conversation, course, material, and study-set ownership, config sync and disabled-model behavior, invite redemption, provider key redaction, and generation caps.
 - **E2E tests (planned):** first-user bootstrap, TOML provider/model setup, sign-up/sign-in, user starts a chat, uploads material, generates a study set, and reviews cards. Use a mock provider.
 - **Never call a real AI provider from CI.** Inject a mock model or a test provider.
 - Tests must be deterministic. No arbitrary sleeps. Clean or isolate database state per test.

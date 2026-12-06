@@ -14,8 +14,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: justchat
+          POSTGRES_PASSWORD: justchat-ci
+          POSTGRES_DB: justchat_integration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U justchat -d justchat_integration_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
     env:
       NEXT_TELEMETRY_DISABLED: "1"
+      JUSTCHAT_TEST_DATABASE_URL: postgresql://justchat:justchat-ci@127.0.0.1:5432/justchat_integration_test
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,6 +58,9 @@ jobs:
 
       - name: Unit tests
         run: pnpm test
+
+      - name: Database integration tests
+        run: pnpm test:integration
 
       - name: Build
         run: pnpm build
