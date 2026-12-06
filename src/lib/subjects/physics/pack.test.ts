@@ -80,6 +80,39 @@ describe("createPhysicsPack", () => {
     expect(output.result).toMatchObject({ kind: "dimension_check", verified: true });
   });
 
+  it("reports a dimension mismatch through the tool without failing the call", async () => {
+    const checks: unknown[] = [];
+    const pack = createPhysicsPack({ onCheckCreated: (result) => checks.push(result) });
+
+    const output = await call(pack.tools, "check_dimension", {
+      left: "a",
+      right: "x",
+      variables: { a: 2, x: 2 },
+      units: { a: "m/s^2", x: "m" },
+    });
+
+    expect(output.error).toBeUndefined();
+    expect(output.result).toMatchObject({
+      kind: "dimension_check",
+      verified: true,
+      dimensionAnalysis: { consistent: false },
+    });
+    expect(checks).toHaveLength(1);
+  });
+
+  it("turns an unknown unit into a safe tool error", async () => {
+    const pack = createPhysicsPack();
+    const output = await call(pack.tools, "check_dimension", {
+      left: "d",
+      right: "d",
+      variables: { d: 1 },
+      units: { d: "furlong" },
+    });
+
+    expect(output.result).toBeUndefined();
+    expect(output.error).toMatch(/Unknown unit/);
+  });
+
   it("turns a bad expression into a safe tool error instead of throwing", async () => {
     const pack = createPhysicsPack();
     const output = await call(pack.tools, "check_dimension", {

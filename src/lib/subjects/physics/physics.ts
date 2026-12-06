@@ -4,11 +4,30 @@
  * vector, or operation, and the app computes the result.
  */
 
-import { CheckVariableError, normalizeCheckVariables } from "@/lib/math/check-variables";
+import {
+  CheckVariableError,
+  normalizeCheckVariableName,
+  normalizeCheckVariables,
+} from "@/lib/math/check-variables";
+import {
+  DimensionError,
+  dimensionOfNode,
+  dimensionsEqual,
+  formatDimension,
+  parseUnitDimension,
+  type Dimension,
+} from "@/lib/math/dimension";
 import { EQUATION_CHECK_TOLERANCE } from "@/lib/math/equation-check";
-import { compileExpression, ExpressionError, type CompiledExpression } from "@/lib/math/expression";
+import {
+  evaluateExpressionNode,
+  ExpressionError,
+  parseExpressionTree,
+  type ExpressionNode,
+  type ParsedExpression,
+} from "@/lib/math/expression";
 import {
   MAX_VECTOR_DIMENSION,
+  type DimensionAnalysis,
   type DimensionCheckInput,
   type DimensionCheckResult,
   type PhysicsResult,
@@ -233,8 +252,10 @@ export function computeVectorOperation(input: VectorMathInput): VectorResult {
 export function checkDimension(input: DimensionCheckInput): DimensionCheckResult {
   const { values, names } = normalizeAssignments(input.variables);
 
-  const left = compilePhysicsExpression(input.left, names);
-  const right = compilePhysicsExpression(input.right, names);
+  // Parse once, then evaluate both the numeric values and the dimensions from
+  // the same trees. Two parses could disagree if the input were reinterpreted.
+  const left = parsePhysicsExpression(input.left, names);
+  const right = parsePhysicsExpression(input.right, names);
   const leftValue = evaluatePhysicsExpression(left, values, "The left side");
   const rightValue = evaluatePhysicsExpression(right, values, "The right side");
 
@@ -265,16 +286,102 @@ export function checkDimension(input: DimensionCheckInput): DimensionCheckResult
     relativeDifference: Object.is(relativeDifference, -0) ? 0 : relativeDifference,
     variables: values,
     verified,
+    dimensionAnalysis: analyzeDimensions(input, values, left.root, right.root),
   };
 }
 
-function compilePhysicsExpression(
+/**
+ * Reduce both sides to base dimensions when the caller supplied a unit for
+ * every variable. Returns null for a numeric-only check so the stored result
+ * never claims a dimensional verdict it did not compute.
+ *
+ * A unit mismatch is not an error: the caller asked whether the relation holds,
+ * and "the sides have different dimensions" is a useful answer. Unknown units
+ * and malformed unit strings are errors, because guessing would be dishonest.
+ */
+function analyzeDimensions(
+  input: DimensionCheckInput,
+  values: Readonly<Record<string, number>>,
+  leftRoot: ExpressionNode,
+  rightRoot: ExpressionNode,
+): DimensionAnalysis | null {
+  if (Object.keys(input.units).length === 0) return null;
+
+  const resolvedUnits: Record<string, string> = {};
+  const variableDimensions = new Map<string, Dimension>();
+  const seen = new Set<string>();
+
+  for (const [rawName, rawUnit] of Object.entries(input.units)) {
+    let name: string;
+    try {
+      name = normalizeCheckVariableName(rawName);
+    } catch (error) {
+      if (error instanceof CheckVariableError) throw new PhysicsError(error.message);
+      throw error;
+    }
+    if (seen.has(name)) {
+      throw new PhysicsError(`Two units were supplied for ${name}.`);
+    }
+    seen.add(name);
+
+    try {
+      resolvedUnits[name] = rawUnit.trim();
+      variableDimensions.set(name, parseUnitDimension(rawUnit));
+    } catch (error) {
+      if (error instanceof DimensionError) {
+        throw new PhysicsError(`The unit for ${name}: ${error.message}`);
+      }
+      throw error;
+    }
+  }
+
+  // A partial map would compare only the terms that happen to have units, so
+  // require a unit for every substituted value. The tool schema enforces this
+  // too, but direct callers do not pass through it.
+  const missing = Object.keys(values).filter((name) => !variableDimensions.has(name));
+  if (missing.length > 0) {
+    throw new PhysicsError(
+      `Supply a unit for every variable; missing ${missing.join(", ")}. Omit units entirely for a numeric-only check.`,
+    );
+  }
+
+  let leftDimension: Dimension;
+  let rightDimension: Dimension;
+  try {
+    leftDimension = dimensionOfNode(leftRoot, variableDimensions);
+    rightDimension = dimensionOfNode(rightRoot, variableDimensions);
+  } catch (error) {
+    if (error instanceof DimensionError) {
+      throw new PhysicsError(`The dimensions could not be checked: ${error.message}`);
+    }
+    throw error;
+  }
+
+  return {
+    left: formatDimension(leftDimension),
+    right: formatDimension(rightDimension),
+    consistent: dimensionsEqual(leftDimension, rightDimension),
+    units: resolvedUnits,
+  };
+}
+
+type ParsedPhysicsExpression = ParsedExpression & {
+  evaluate: (values: Readonly<Record<string, number>>) => number;
+};
+
+function parsePhysicsExpression(
   source: string,
   variables: readonly string[],
-): CompiledExpression {
+): ParsedPhysicsExpression {
   try {
     // Declare the substituted names, falling back to `x` for a constant check.
-    return compileExpression(source, { variables: variables.length > 0 ? variables : ["x"] });
+    const parsed = parseExpressionTree(source, {
+      variables: variables.length > 0 ? variables : ["x"],
+    });
+    return {
+      ...parsed,
+      evaluate: (values) => evaluateExpressionNode(parsed.root, values),
+    };
   } catch (error) {
     if (error instanceof ExpressionError) {
       throw new PhysicsError(`The expression could not be evaluated: ${error.message}`);
@@ -284,7 +391,7 @@ function compilePhysicsExpression(
 }
 
 function evaluatePhysicsExpression(
-  expression: CompiledExpression,
+  expression: ParsedPhysicsExpression,
   values: Readonly<Record<string, number>>,
   label: string,
 ): number {

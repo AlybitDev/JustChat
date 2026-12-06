@@ -85,26 +85,34 @@ function VectorCard({ result }: { result: VectorResult }) {
 
 function DimensionCheckCard({ result }: { result: DimensionCheckResult }) {
   const differencePercent = result.relativeDifference * 100;
+  const analysis = result.dimensionAnalysis;
+  const numericStatus = result.verified ? "Verified numerically" : "Not verified numerically";
+
+  // A numeric pass with a dimension mismatch is a real and useful outcome:
+  // the numbers agree at these values, but the relation cannot hold generally.
+  const status =
+    analysis && !analysis.consistent ? `${numericStatus}, dimensions differ` : numericStatus;
+  const passed = result.verified && (analysis ? analysis.consistent : true);
 
   return (
     <section
-      aria-label={`Dimension check: ${result.verified ? "verified" : "not verified"}`}
+      aria-label={`Dimension check: ${result.verified ? "verified" : "not verified"}${
+        analysis && !analysis.consistent ? ", dimensions differ" : ""
+      }`}
       className={cn(
         "rounded-xl border px-3 py-2.5 text-sm",
-        result.verified
+        passed
           ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
           : "border-red-500/25 bg-red-500/10 text-red-800 dark:text-red-300",
       )}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        {result.verified ? (
+        {passed ? (
           <CheckCircle2 aria-hidden className="size-4 shrink-0" />
         ) : (
           <XCircle aria-hidden className="size-4 shrink-0" />
         )}
-        <span className="font-medium">
-          {result.verified ? "Verified numerically" : "Not verified numerically"}
-        </span>
+        <span className="font-medium">{status}</span>
       </div>
 
       <div className="mt-2 font-mono text-[13px] break-words">
@@ -124,9 +132,32 @@ function DimensionCheckCard({ result }: { result: DimensionCheckResult }) {
         </div>
       ) : null}
 
+      {analysis ? (
+        <div className="mt-2 space-y-0.5 border-t pt-2 font-mono text-xs break-words opacity-90">
+          <div>
+            left dimension = <span className="font-semibold">{analysis.left}</span>
+          </div>
+          <div>
+            right dimension = <span className="font-semibold">{analysis.right}</span>
+          </div>
+          <div>
+            {analysis.consistent
+              ? "the sides have the same base dimensions"
+              : "the sides have different base dimensions"}
+          </div>
+          <div className="opacity-80">
+            units:{" "}
+            {Object.entries(analysis.units)
+              .map(([name, unit]) => `${name} in ${unit}`)
+              .join(", ")}
+          </div>
+        </div>
+      ) : null}
+
       <p className="mt-2 text-[11px] leading-relaxed opacity-80">
-        Evaluated by the app at the substituted values. A passing check covers only those values; it
-        is not a symbolic proof or a derivation check.
+        {analysis
+          ? "Evaluated by the app from the supplied units and values. Dimensional consistency is a property of the expressions; the numeric result still covers only the substituted values."
+          : "Evaluated by the app at the substituted values. A passing check covers only those values; it is not a symbolic proof or a derivation check."}
       </p>
     </section>
   );

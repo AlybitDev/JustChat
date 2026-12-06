@@ -7,7 +7,7 @@
  * could disagree about which values were actually substituted.
  */
 
-import { MAX_EXPRESSION_VARIABLES } from "@/lib/math/expression";
+import { isReservedVariableName, MAX_EXPRESSION_VARIABLES } from "@/lib/math/expression";
 
 export const MAX_CHECK_VARIABLE_NAME_LENGTH = 32;
 export const MAX_CHECK_VARIABLES = MAX_EXPRESSION_VARIABLES;
@@ -25,6 +25,32 @@ export type NormalizedAssignment = { name: string; value: number };
 
 function normalizeZero(value: number): number {
   return Object.is(value, -0) ? 0 : value;
+}
+
+/**
+ * Normalize one variable name and reject every name the checks cannot use.
+ * Exported so the physics unit map is keyed by exactly the same rule as the
+ * substituted values instead of a second copy of this logic.
+ */
+export function normalizeCheckVariableName(rawName: string): string {
+  const name = rawName.trim().toLowerCase();
+  if (name.length === 0) {
+    throw new CheckVariableError("Variable names cannot be empty.");
+  }
+  if (name.length > MAX_CHECK_VARIABLE_NAME_LENGTH) {
+    throw new CheckVariableError(
+      `Variable names can use at most ${MAX_CHECK_VARIABLE_NAME_LENGTH} characters.`,
+    );
+  }
+  if (RESERVED_OBJECT_NAMES.has(name)) {
+    throw new CheckVariableError(`Variable name "${name}" is reserved.`);
+  }
+  if (isReservedVariableName(name)) {
+    throw new CheckVariableError(
+      `Variable name "${name}" is reserved by a function or constant. Use a different name.`,
+    );
+  }
+  return name;
 }
 
 /**
@@ -51,15 +77,7 @@ export function normalizeCheckVariables(variables: Readonly<Record<string, numbe
       throw new CheckVariableError("Variable values must be finite numbers.");
     }
 
-    const name = rawName.trim().toLowerCase();
-    if (name.length > MAX_CHECK_VARIABLE_NAME_LENGTH) {
-      throw new CheckVariableError(
-        `Variable names can use at most ${MAX_CHECK_VARIABLE_NAME_LENGTH} characters.`,
-      );
-    }
-    if (RESERVED_OBJECT_NAMES.has(name)) {
-      throw new CheckVariableError(`Variable name "${name}" is reserved.`);
-    }
+    const name = normalizeCheckVariableName(rawName);
     if (seen.has(name)) {
       throw new CheckVariableError(`Duplicate variable name: ${name}.`);
     }

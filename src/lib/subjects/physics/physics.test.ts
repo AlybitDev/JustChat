@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { createEquationCheck } from "@/lib/math/equation-check";
-import { dimensionCheckInputSchema } from "@/lib/subjects/physics/contract";
+import {
+  dimensionCheckInputSchema,
+  messageSubjectResultsSchema,
+} from "@/lib/subjects/physics/contract";
 import {
   assertVectorDimension,
   checkDimension,
@@ -174,6 +177,148 @@ describe("checkDimension", () => {
     expect(result.relativeDifference).toBeLessThanOrEqual(DIMENSION_CHECK_RELATIVE_TOLERANCE);
     // Variable names are normalized to lowercase, as the equation check does.
     expect(result.variables).toEqual({ f: 19.62, g: 9.81, m: 2 });
+    expect(result.dimensionAnalysis).toEqual({
+      left: "kg·m/s²",
+      right: "kg·m/s²",
+      consistent: true,
+      units: { f: "N", g: "m/s^2", m: "kg" },
+    });
+  });
+
+  it("keeps a numeric-only check free of any dimensional claim", () => {
+    const result = checkDimension({
+      left: "m*g",
+      right: "F",
+      variables: { m: 2, g: 9.81, F: 19.62 },
+      units: {},
+    });
+    expect(result.dimensionAnalysis).toBeNull();
+  });
+
+  it("reports a dimension mismatch even when the numbers agree at these values", () => {
+    // 2 m/s^2 happens to equal 2 m at these substituted numbers, so the numeric
+    // check passes while the relation cannot hold in general. This is exactly
+    // the case a numeric-only check would wrongly bless.
+    const result = checkDimension({
+      left: "a",
+      right: "x",
+      variables: { a: 2, x: 2 },
+      units: { a: "m/s^2", x: "m" },
+    });
+
+    expect(result.verified).toBe(true);
+    expect(result.dimensionAnalysis?.consistent).toBe(false);
+    expect(result.dimensionAnalysis?.left).toBe("m/s²");
+    expect(result.dimensionAnalysis?.right).toBe("m");
+  });
+
+  it("reduces derived units on both sides", () => {
+    const result = checkDimension({
+      left: "F*x",
+      right: "W*t",
+      variables: { F: 4, x: 3, W: 12, t: 1 },
+      units: { F: "N", x: "m", W: "W", t: "s" },
+    });
+
+    // N*m and W*s are both kg·m²/s², so the relation is dimensionally sound.
+    expect(result.verified).toBe(true);
+    expect(result.dimensionAnalysis).toMatchObject({
+      left: "kg·m²/s²",
+      right: "kg·m²/s²",
+      consistent: true,
+    });
+  });
+
+  it("normalizes unit keys the same way it normalizes variable names", () => {
+    const result = checkDimension({
+      left: "M*G",
+      right: "F",
+      variables: { M: 2, G: 9.81, F: 19.62 },
+      units: { M: "kg", G: "m/s^2", F: "N" },
+    });
+    expect(result.dimensionAnalysis?.units).toEqual({ f: "N", g: "m/s^2", m: "kg" });
+    expect(result.dimensionAnalysis?.consistent).toBe(true);
+  });
+
+  it("rejects a variable name reserved by a constant", () => {
+    // `E` for energy collides with Euler's number; the error must name the
+    // variable rather than failing later during evaluation.
+    expect(() =>
+      checkDimension({
+        left: "F",
+        right: "E",
+        variables: { F: 10, E: 10 },
+        units: { F: "N", E: "J" },
+      }),
+    ).toThrow(/reserved/);
+  });
+
+  it("rejects a partial unit map when called directly, not only through the schema", () => {
+    // y is substituted but never referenced, so without this guard the check
+    // would report a dimension verdict computed from x alone.
+    expect(() =>
+      checkDimension({
+        left: "x",
+        right: "x",
+        variables: { x: 2, y: 3 },
+        units: { x: "m" },
+      }),
+    ).toThrow(/Supply a unit for every variable; missing y/);
+  });
+
+  it("rejects two unit keys that normalize to the same variable", () => {
+    expect(() =>
+      checkDimension({
+        left: "x",
+        right: "x",
+        variables: { x: 2 },
+        units: { x: "m", X: "s" },
+      }),
+    ).toThrow(/Two units were supplied for x/);
+  });
+
+  it("rejects bare C and F as temperature units", () => {
+    expect(() =>
+      checkDimension({
+        left: "a",
+        right: "b",
+        variables: { a: 1, b: 1 },
+        units: { a: "C", b: "F" },
+      }),
+    ).toThrow(/coulomb|farad/);
+  });
+
+  it("rejects an unknown unit instead of guessing", () => {
+    expect(() =>
+      checkDimension({
+        left: "d",
+        right: "d",
+        variables: { d: 1 },
+        units: { d: "furlong" },
+      }),
+    ).toThrow(/Unknown unit "furlong"/);
+  });
+
+  it("rejects an expression whose own units do not add up", () => {
+    expect(() =>
+      checkDimension({
+        left: "x + y",
+        right: "x",
+        variables: { x: 1, y: 1 },
+        units: { x: "m", y: "s" },
+      }),
+    ).toThrow(/matching dimensions/);
+  });
+
+  it("rejects a dimensionally invalid function argument", () => {
+    expect(() =>
+      checkDimension({
+        left: "sin(x)",
+        right: "1",
+        variables: { x: 1 },
+        units: { x: "m" },
+      }),
+    ).toThrow(/dimensionless argument/);
   });
 
   it("fails a relation that disagrees at the substituted values", () => {
@@ -251,6 +396,107 @@ describe("checkDimension", () => {
     }
   });
 
+  it("accepts a numeric-only check with no units at all", () => {
+    // The tool schema is the boundary every model call passes through, so an
+    // omitted or empty unit map must stay valid for a numeric-only check.
+    expect(
+      dimensionCheckInputSchema.safeParse({
+        left: "x",
+        right: "x",
+        variables: { x: 2 },
+      }).success,
+    ).toBe(true);
+    expect(
+      dimensionCheckInputSchema.safeParse({
+        left: "x",
+        right: "x",
+        variables: { x: 2 },
+        units: {},
+      }).success,
+    ).toBe(true);
+    expect(dimensionCheckInputSchema.safeParse({ left: "2+2", right: "4" }).success).toBe(true);
+  });
+
+  it("requires a unit for every substituted variable when any unit is given", () => {
+    expect(
+      dimensionCheckInputSchema.safeParse({
+        left: "m*a",
+        right: "F",
+        variables: { m: 1, a: 1, F: 1 },
+        units: { m: "kg", a: "m/s^2" },
+      }).success,
+    ).toBe(false);
+    expect(
+      dimensionCheckInputSchema.safeParse({
+        left: "m",
+        right: "m",
+        variables: { m: 1 },
+        units: { m: "kg", z: "m" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("matches unit keys by normalized variable name", () => {
+    // `X` and `x` are the same variable during evaluation, so the unit map
+    // must be matched the same way rather than reporting a false mismatch.
+    expect(
+      dimensionCheckInputSchema.safeParse({
+        left: "X",
+        right: "X",
+        variables: { X: 2 },
+        units: { x: "m" },
+      }).success,
+    ).toBe(true);
+
+    // Two unit keys that normalize to one name would silently overwrite.
+    expect(
+      dimensionCheckInputSchema.safeParse({
+        left: "x",
+        right: "x",
+        variables: { x: 2 },
+        units: { x: "m", X: "s" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("reports a reserved name on the key that has it, not as a coverage error", () => {
+    // The record key schema checks characters only, so a reserved name such as
+    // `log` must be rejected here instead of later by the evaluator.
+    const reservedVariable = dimensionCheckInputSchema.safeParse({
+      left: "x",
+      right: "x",
+      variables: { x: 1, log: 2 },
+      units: { x: "m" },
+    });
+    expect(reservedVariable.success).toBe(false);
+    if (!reservedVariable.success) {
+      expect(reservedVariable.error.issues).toEqual([
+        expect.objectContaining({
+          path: ["variables", "log"],
+          message: expect.stringMatching(/reserved/),
+        }),
+      ]);
+    }
+
+    const reservedUnit = dimensionCheckInputSchema.safeParse({
+      left: "x",
+      right: "x",
+      variables: { x: 1 },
+      units: { x: "m", log: "s" },
+    });
+    expect(reservedUnit.success).toBe(false);
+    if (!reservedUnit.success) {
+      // The old code reported this as two unit keys resolving to one name,
+      // which was wrong: neither key is a duplicate.
+      expect(reservedUnit.error.issues).toEqual([
+        expect.objectContaining({
+          path: ["units", "log"],
+          message: expect.stringMatching(/reserved/),
+        }),
+      ]);
+    }
+  });
+
   it("rejects padded variable keys instead of silently dropping a value", () => {
     expect(
       dimensionCheckInputSchema.safeParse({
@@ -292,5 +538,29 @@ describe("assertVectorDimension", () => {
     for (const value of [1, 7, 2.5, Number.NaN]) {
       expect(() => assertVectorDimension(value)).toThrow(PhysicsError);
     }
+  });
+});
+
+describe("stored dimension-check results", () => {
+  it("parses a result stored before dimensional analysis existed", () => {
+    // Older rows in messages.subject_results have no dimensionAnalysis field.
+    // They must keep parsing as numeric-only rather than breaking the readback.
+    const parsed = messageSubjectResultsSchema.parse([
+      {
+        kind: "dimension_check",
+        version: 1,
+        left: "m*g",
+        right: "F",
+        leftValue: 19.62,
+        rightValue: 19.62,
+        relativeDifference: 0,
+        variables: { f: 19.62, g: 9.81, m: 2 },
+        verified: true,
+      },
+    ]);
+
+    expect(parsed).toEqual([
+      expect.objectContaining({ kind: "dimension_check", dimensionAnalysis: null }),
+    ]);
   });
 });

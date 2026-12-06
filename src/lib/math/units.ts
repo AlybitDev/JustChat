@@ -107,19 +107,12 @@ const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
 
   // Temperature. Kelvin is (numerator * value + offset) / denominator.
   temperature("K", 1n, 0n, 1n, ["kelvin", "kelvins", "k"]),
-  temperature("°C", 100n, 27_315n, 100n, [
-    "celsius",
-    "degree celsius",
-    "degrees celsius",
-    "degc",
-    "c",
-  ]),
+  temperature("°C", 100n, 27_315n, 100n, ["celsius", "degree celsius", "degrees celsius", "degc"]),
   temperature("°F", 500n, 229_835n, 900n, [
     "fahrenheit",
     "degree fahrenheit",
     "degrees fahrenheit",
     "degf",
-    "f",
   ]),
 
   // Area
@@ -586,6 +579,17 @@ function resolveUnit(raw: string, label: "from" | "to"): UnitDefinition {
   }
 
   return definition;
+}
+
+/**
+ * Dimension of one registry unit symbol or alias, or null when the name is
+ * unknown. Deterministic analyzers use this so they never keep a second copy of
+ * the registry.
+ */
+export function findUnitDimension(raw: string): UnitDimension | null {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_UNIT_NAME_LENGTH) return null;
+  return UNIT_BY_ALIAS.get(normalizeUnitName(trimmed))?.dimension ?? null;
 }
 
 /**

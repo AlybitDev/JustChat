@@ -39,11 +39,13 @@ const VECTOR_MATH_DESCRIPTION = [
 ].join(" ");
 
 const DIMENSION_CHECK_DESCRIPTION = [
-  'Check whether two expressions are numerically equal at substituted values, for example left "m*g" and right "F" with {"m": 2, "g": 9.81, "F": 19.62}.',
-  "Use it to check a substituted physics relation or proposed numeric result.",
+  'Check whether two expressions are numerically equal at substituted values, and optionally whether their units are dimensionally consistent, for example left "m*g" and right "F" with {"m": 2, "g": 9.81, "F": 19.62} and units {"m": "kg", "g": "m/s^2", "F": "N"}.',
   "Pass both sides as plain ASCII expressions, not LaTeX.",
-  "A passing check covers only the substituted values. It does not prove a symbolic identity, dimensional consistency for every value, or that a derivation is valid.",
-  "Never call a relation verified unless check_dimension returns verified true.",
+  "Supply a unit for every variable to also get a dimensional analysis. Units may be registry names or compound strings such as m/s^2, N, or J/(kg*K). Omit units entirely for a numeric-only check.",
+  "Variable names are lowercased and share a namespace with constants and functions, so e, pi, tau, log, and function names such as min or round are reserved. Use names like m, g, F, or v1 instead.",
+  "When units are supplied, the app reduces each side to base dimensions itself and reports whether they match.",
+  "A passing numeric check covers only the substituted values; it does not prove a symbolic identity or the validity of a derivation. Dimensional consistency is a property of the expressions, not of the numbers substituted into them.",
+  "Never call a relation verified unless check_dimension returns verified true, and never claim dimensional consistency unless it reports consistent true.",
   `Call at most ${MAX_PHYSICS_RESULTS_PER_MESSAGE} physics tools per answer in total.`,
 ].join(" ");
 
@@ -129,7 +131,7 @@ export function createPhysicsPack(
 export const PHYSICS_PACK_PROMPT = [
   "When a physics question needs a vector or a numeric relation checked, use the physics tools instead of computing it yourself.",
   "describe_vector resolves a vector into components, magnitude, and angle. vector_math adds, subtracts, scales, dots, or crosses vectors.",
-  "check_dimension verifies that two expressions are numerically equal at the values you substitute.",
-  "A passing check covers only those substituted values. It does not prove a symbolic identity, a derivation, or dimensional consistency for every value, so never describe one as verified beyond that.",
+  "check_dimension verifies that two expressions are numerically equal at the values you substitute, and, when you give a unit for every variable, that both sides reduce to the same base dimensions.",
+  "A passing numeric check covers only those substituted values. Dimensional consistency is checked symbolically from the units, but it still does not prove a symbolic identity or the validity of a derivation, so never describe a check as verified beyond that.",
   "Use plain ASCII, not LaTeX, in tool arguments, and never invent a vector or a checked value.",
 ].join(" ");
