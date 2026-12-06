@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MATH_PACK_PROMPT } from "@/lib/subjects/math/pack";
 import {
   buildCourseFlashcardPrompt,
   buildCourseQuizPrompt,
@@ -33,12 +34,7 @@ describe("buildSystemPrompt", () => {
   });
 
   it("keeps quiz answers hidden until the learner responds", () => {
-    const prompt = buildSystemPrompt("quiz", {
-      plots: true,
-      equationChecks: true,
-      unitConversions: true,
-      stepExplanations: true,
-    });
+    const prompt = buildSystemPrompt("quiz", { subjectPrompts: [MATH_PACK_PROMPT] });
     expect(prompt).toContain("Do not reveal the answer");
     expect(prompt).toContain("do not call a math tool");
   });
@@ -63,12 +59,7 @@ describe("buildSystemPrompt", () => {
 
   it("adds plot, numeric-check, unit, and step rules only when math tools are enabled", () => {
     const general = buildSystemPrompt("tutor");
-    const math = buildSystemPrompt("tutor", {
-      plots: true,
-      equationChecks: true,
-      unitConversions: true,
-      stepExplanations: true,
-    });
+    const math = buildSystemPrompt("tutor", { subjectPrompts: [MATH_PACK_PROMPT] });
 
     expect(general).not.toContain("plot_function");
     expect(general).not.toContain("check_equation");

@@ -50,7 +50,7 @@ A course owns its material, conversations, and study sets. Chat is a tutor mode 
 
 ### 4. Subject tool packs
 
-Keep the chat route generic. Put subject-specific behavior behind a shared tool interface in `src/lib/subjects/<subject>/`. Math ships first; physics, chemistry, biology, and languages follow as packs rather than separate applications. The spaced-repetition engine and course model are subject-agnostic.
+Keep the chat route generic. Put subject-specific behavior behind the shared `SubjectToolPack` contract in `src/lib/subjects/types.ts`, with one pack per subject in `src/lib/subjects/<subject>/`. Math ships first as `src/lib/subjects/math/pack.ts`; physics, chemistry, biology, and languages follow as packs rather than separate applications. The spaced-repetition engine and course model are subject-agnostic.
 
 ### 5. Ownership and tenancy
 
