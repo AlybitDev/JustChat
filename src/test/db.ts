@@ -1,0 +1,178 @@
+import { fileURLToPath } from "node:url";
+
+import { inArray } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import postgres from "postgres";
+
+import { closeDb, getDb } from "@/lib/db";
+import { cards, cardReviews, courses, studySets, users } from "@/lib/db/schema";
+import type { CardRating, StudySetKind } from "@/types/study";
+
+/**
+ * Database integration tests only run against an explicitly named test
+ * database. Unit tests never need PostgreSQL, so this variable stays unset for
+ * `pnpm test`; `pnpm test:integration` skips the suite when it is missing.
+ */
+export const TEST_DATABASE_ENV = "JUSTCHAT_TEST_DATABASE_URL";
+
+const TEST_EMAIL_PREFIX = "justchat-integration-";
+const MIGRATIONS_FOLDER = fileURLToPath(new URL("../../drizzle", import.meta.url));
+
+/**
+ * Read and validate the test database URL. Requiring "test" in the database
+ * name is a deliberate guard: a mistyped variable must not point the suite at
+ * a developer or production database.
+ */
+export function getTestDatabaseUrl(): string | null {
+  const raw = process.env[TEST_DATABASE_ENV]?.trim();
+  if (!raw) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`${TEST_DATABASE_ENV} is not a valid PostgreSQL URL.`);
+  }
+  if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") {
+    throw new Error(`${TEST_DATABASE_ENV} must use the postgres or postgresql protocol.`);
+  }
+
+  const databaseName = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+  if (!/test/i.test(databaseName)) {
+    throw new Error(
+      `${TEST_DATABASE_ENV} points at database "${databaseName}", which does not look like a test database. ` +
+        'Use a dedicated database whose name contains "test".',
+    );
+  }
+
+  return raw;
+}
+
+/**
+ * Point the app's database module at the test database, then apply the
+ * committed migrations. Migrations take an advisory lock so parallel test
+ * files cannot race each other while creating the schema.
+ */
+export async function prepareTestDatabase(url: string): Promise<void> {
+  process.env.DATABASE_URL = url;
+
+  const client = postgres(url, { max: 1 });
+  try {
+    await client.unsafe("select pg_advisory_lock(hashtext('justchat-integration-migrations'))");
+    await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
+  } finally {
+    await client.unsafe("select pg_advisory_unlock(hashtext('justchat-integration-migrations'))");
+    await client.end();
+  }
+}
+
+export type TestUser = { id: string; email: string };
+
+export async function createTestUser(label: string): Promise<TestUser> {
+  const db = getDb();
+  const [user] = await db
+    .insert(users)
+    .values({
+      name: `Integration ${label}`,
+      email: `${TEST_EMAIL_PREFIX}${label}-${crypto.randomUUID()}@example.com`,
+      // These tests never authenticate, so a real Argon2 hash is unnecessary.
+      passwordHash: "integration-test-not-a-password-hash",
+    })
+    .returning({ id: users.id, email: users.email });
+  if (!user) throw new Error("Could not create a test user");
+  return user;
+}
+
+export async function createTestCourse(userId: string, name: string): Promise<string> {
+  const db = getDb();
+  const [course] = await db
+    .insert(courses)
+    .values({ userId, name, description: "Integration test course" })
+    .returning({ id: courses.id });
+  if (!course) throw new Error("Could not create a test course");
+  return course.id;
+}
+
+export async function createTestStudySet(input: {
+  userId: string;
+  courseId: string;
+  title?: string;
+  kind?: StudySetKind;
+  materialFilename?: string;
+}): Promise<{ id: string; title: string }> {
+  const db = getDb();
+  const title = input.title ?? "Integration set";
+  const [set] = await db
+    .insert(studySets)
+    .values({
+      userId: input.userId,
+      courseId: input.courseId,
+      kind: input.kind ?? "flashcard",
+      scope: "material",
+      title,
+      materialFilename: input.materialFilename ?? "integration-notes.pdf",
+      cardCount: 0,
+    })
+    .returning({ id: studySets.id, title: studySets.title });
+  if (!set) throw new Error("Could not create a test study set");
+  return set;
+}
+
+export async function createTestCards(input: {
+  studySetId: string;
+  count: number;
+  frontPrefix?: string;
+  startPosition?: number;
+}): Promise<Array<{ id: string; position: number; front: string }>> {
+  const db = getDb();
+  const startPosition = input.startPosition ?? 0;
+  const frontPrefix = input.frontPrefix ?? "Card";
+
+  const rows = await db
+    .insert(cards)
+    .values(
+      Array.from({ length: input.count }, (_, index) => ({
+        studySetId: input.studySetId,
+        position: startPosition + index,
+        front: `${frontPrefix} ${startPosition + index + 1}`,
+        back: `Answer ${startPosition + index + 1}`,
+      })),
+    )
+    .returning({ id: cards.id, position: cards.position, front: cards.front });
+  if (rows.length !== input.count) throw new Error("Could not create every test card");
+  return rows;
+}
+
+export async function createTestReview(input: {
+  cardId: string;
+  userId: string;
+  reviewedAt: Date;
+  dueAt: Date;
+  rating?: CardRating;
+  intervalDays?: number;
+  ease?: number;
+}): Promise<void> {
+  const db = getDb();
+  await db.insert(cardReviews).values({
+    cardId: input.cardId,
+    userId: input.userId,
+    rating: input.rating ?? "good",
+    reviewedAt: input.reviewedAt,
+    dueAt: input.dueAt,
+    intervalDays: input.intervalDays ?? 1,
+    ease: input.ease ?? 2.5,
+  });
+}
+
+/** Delete test users; courses, sets, cards, and reviews cascade from them. */
+export async function deleteTestUsers(userIds: readonly string[]): Promise<void> {
+  if (userIds.length === 0) return;
+  const db = getDb();
+  await db.delete(users).where(inArray(users.id, [...userIds]));
+}
+
+/** Close the app's cached pool so Vitest can exit cleanly. */
+export async function closeTestDatabase(): Promise<void> {
+  await closeDb();
+}

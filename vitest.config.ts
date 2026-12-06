@@ -7,6 +7,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
+    // Database integration tests need PostgreSQL and run from their own
+    // config so `pnpm test` stays unit-only and offline.
+    exclude: ["**/*.integration.test.ts", "**/node_modules/**"],
   },
   resolve: {
     alias: {

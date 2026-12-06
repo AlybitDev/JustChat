@@ -42,4 +42,15 @@ export function getDb(): Database {
   return db;
 }
 
+/**
+ * Close the cached pool and forget it. Integration tests need this so Vitest
+ * can exit; the app never calls it in normal operation.
+ */
+export async function closeDb(): Promise<void> {
+  const client = globalForDb.justchatClient;
+  delete globalForDb.justchatDb;
+  delete globalForDb.justchatClient;
+  if (client) await client.end({ timeout: 5 });
+}
+
 export { schema };

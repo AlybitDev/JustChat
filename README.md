@@ -238,6 +238,15 @@ pnpm test
 pnpm build
 ```
 
+Database integration tests need a dedicated PostgreSQL database. They skip when `JUSTCHAT_TEST_DATABASE_URL` is unset and refuse a URL whose database name does not contain "test":
+
+```bash
+createdb justchat_integration_test
+JUSTCHAT_TEST_DATABASE_URL="postgresql://justchat:justchat@localhost:5432/justchat_integration_test" pnpm test:integration
+```
+
+CI provisions an ephemeral PostgreSQL service for this suite.
+
 If chat requests fail after pulling a new version, run `pnpm db:migrate` and restart the app. A schema that is behind the committed migrations now returns a clear "database schema is out of date" error instead of a generic failure. The Docker app container runs migrations on startup, but local, bare-metal, and custom deployments must run the command themselves.
 
 ## Configuration
