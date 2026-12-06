@@ -15,10 +15,11 @@ import {
 } from "@/lib/math/dimension";
 import { EQUATION_CHECK_TOLERANCE } from "@/lib/math/equation-check";
 import {
-  compileExpression,
+  evaluateExpressionNode,
   ExpressionError,
   parseExpressionTree,
-  type CompiledExpression,
+  type ExpressionNode,
+  type ParsedExpression,
 } from "@/lib/math/expression";
 import {
   MAX_VECTOR_DIMENSION,
@@ -247,8 +248,10 @@ export function computeVectorOperation(input: VectorMathInput): VectorResult {
 export function checkDimension(input: DimensionCheckInput): DimensionCheckResult {
   const { values, names } = normalizeAssignments(input.variables);
 
-  const left = compilePhysicsExpression(input.left, names);
-  const right = compilePhysicsExpression(input.right, names);
+  // Parse once, then evaluate both the numeric values and the dimensions from
+  // the same trees. Two parses could disagree if the input were reinterpreted.
+  const left = parsePhysicsExpression(input.left, names);
+  const right = parsePhysicsExpression(input.right, names);
   const leftValue = evaluatePhysicsExpression(left, values, "The left side");
   const rightValue = evaluatePhysicsExpression(right, values, "The right side");
 
@@ -279,7 +282,7 @@ export function checkDimension(input: DimensionCheckInput): DimensionCheckResult
     relativeDifference: Object.is(relativeDifference, -0) ? 0 : relativeDifference,
     variables: values,
     verified,
-    dimensionAnalysis: analyzeDimensions(input, left, right),
+    dimensionAnalysis: analyzeDimensions(input, left.root, right.root, left.source, right.source),
   };
 }
 
@@ -294,8 +297,10 @@ export function checkDimension(input: DimensionCheckInput): DimensionCheckResult
  */
 function analyzeDimensions(
   input: DimensionCheckInput,
-  left: CompiledExpression,
-  right: CompiledExpression,
+  leftRoot: ExpressionNode,
+  rightRoot: ExpressionNode,
+  leftSource: string,
+  rightSource: string,
 ): DimensionAnalysis | null {
   if (Object.keys(input.units).length === 0) return null;
 
@@ -318,20 +323,19 @@ function analyzeDimensions(
   let leftDimension: Dimension;
   let rightDimension: Dimension;
   try {
-    leftDimension = dimensionOfNode(
-      parseExpressionTree(left.source, { variables: namedVariables(left) }).root,
-      variableDimensions,
-    );
-    rightDimension = dimensionOfNode(
-      parseExpressionTree(right.source, { variables: namedVariables(right) }).root,
-      variableDimensions,
-    );
+    leftDimension = dimensionOfNode(leftRoot, variableDimensions);
+    rightDimension = dimensionOfNode(rightRoot, variableDimensions);
   } catch (error) {
     if (error instanceof DimensionError) {
       throw new PhysicsError(`The dimensions could not be checked: ${error.message}`);
     }
     throw error;
   }
+
+  // The stored source strings are the trimmed expressions, matching the numeric
+  // fields above.
+  void leftSource;
+  void rightSource;
 
   return {
     left: formatDimension(leftDimension),
@@ -341,17 +345,23 @@ function analyzeDimensions(
   };
 }
 
-function namedVariables(expression: CompiledExpression): string[] {
-  return expression.variables.length > 0 ? [...expression.variables] : ["x"];
-}
+type ParsedPhysicsExpression = ParsedExpression & {
+  evaluate: (values: Readonly<Record<string, number>>) => number;
+};
 
-function compilePhysicsExpression(
+function parsePhysicsExpression(
   source: string,
   variables: readonly string[],
-): CompiledExpression {
+): ParsedPhysicsExpression {
   try {
     // Declare the substituted names, falling back to `x` for a constant check.
-    return compileExpression(source, { variables: variables.length > 0 ? variables : ["x"] });
+    const parsed = parseExpressionTree(source, {
+      variables: variables.length > 0 ? variables : ["x"],
+    });
+    return {
+      ...parsed,
+      evaluate: (values) => evaluateExpressionNode(parsed.root, values),
+    };
   } catch (error) {
     if (error instanceof ExpressionError) {
       throw new PhysicsError(`The expression could not be evaluated: ${error.message}`);
@@ -361,7 +371,7 @@ function compilePhysicsExpression(
 }
 
 function evaluatePhysicsExpression(
-  expression: CompiledExpression,
+  expression: ParsedPhysicsExpression,
   values: Readonly<Record<string, number>>,
   label: string,
 ): number {

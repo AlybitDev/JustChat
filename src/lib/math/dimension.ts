@@ -522,11 +522,8 @@ function parseUnitDimensionWithoutReciprocal(trimmed: string): Dimension {
   return dimension;
 }
 
-/**
- * Variables referenced by a parsed expression. Used to require a unit for
- * every variable before dimensional analysis can run.
- */
-export function collectExpressionVariables(node: ExpressionNode): Set<string> {
+/** Variable names referenced by an exponent, so a variable exponent is rejected. */
+function collectExpressionVariables(node: ExpressionNode): Set<string> {
   const names = new Set<string>();
 
   function walk(current: ExpressionNode): void {
