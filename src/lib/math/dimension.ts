@@ -257,6 +257,16 @@ type UnitToken =
 
 const END: UnitToken = { type: "end" };
 
+/**
+ * Symbols that the registry does not support but that look like supported ones.
+ * `C`, `c`, `F`, and `f` are SI coulomb and farad, not degrees Celsius or
+ * Fahrenheit, and the registry folds case.
+ */
+const UNSUPPORTED_UNIT_SYMBOLS: ReadonlyMap<string, { symbol: string; name: string }> = new Map([
+  ["c", { symbol: "C", name: "coulomb" }],
+  ["f", { symbol: "F", name: "farad" }],
+]);
+
 function isUnitNameStart(character: string): boolean {
   return (
     (character >= "a" && character <= "z") ||
@@ -379,7 +389,20 @@ function parseUnitAtom(state: UnitParseState): Dimension {
     return dimension;
   }
 
+  if (token.type === "number") {
+    // A bare `1` is a dimensionless atom, so `1/s*m` is `m/s` by normal
+    // left-to-right operator order. Any other leading number is not a unit.
+    if (token.value === 1) return DIMENSIONLESS;
+    throw new DimensionError("A unit expression cannot start with a number.");
+  }
+
   if (token.type === "name") {
+    const unsupported = UNSUPPORTED_UNIT_SYMBOLS.get(token.name.toLowerCase());
+    if (unsupported) {
+      throw new DimensionError(
+        `"${unsupported.symbol}" means ${unsupported.name}, which this app does not model. Write "°C" or "°F" for temperature.`,
+      );
+    }
     const dimension = dimensionOfRegistryUnit(token.name);
     if (!dimension) {
       throw new DimensionError(
@@ -459,7 +482,7 @@ function parseUnitExponent(state: UnitParseState): Fraction {
 }
 
 function startsUnitAtom(token: UnitToken): boolean {
-  return token.type === "name" || token.type === "left-paren";
+  return token.type === "name" || token.type === "left-paren" || token.type === "number";
 }
 
 function parseUnitMultiplyDivide(state: UnitParseState): Dimension {
@@ -502,13 +525,6 @@ export function parseUnitDimension(raw: string): Dimension {
 
   const registryDimension = dimensionOfRegistryUnit(trimmed);
   if (registryDimension) return registryDimension;
-
-  // A leading `1/` is common for frequency and rate, as in `1/s`.
-  if (trimmed.startsWith("1/")) {
-    const rest = trimmed.slice(2).trim();
-    const denominator = parseUnitDimensionWithoutReciprocal(rest);
-    return divideDimensions(DIMENSIONLESS, denominator);
-  }
 
   return parseUnitDimensionWithoutReciprocal(trimmed);
 }
@@ -727,12 +743,16 @@ function evaluateConstant(node: ExpressionNode): number {
  * numbers and simple roots; anything else is rejected rather than approximated.
  */
 function exponentToFraction(value: number): Fraction {
+  // Exact zero is the only way to reach a zero exponent; a tiny nonzero value
+  // must never round to zero and silently change the dimension.
+  if (value === 0) return ZERO;
   if (Number.isInteger(value)) return fraction(value);
 
   for (let denominator = 2; denominator <= 12; denominator += 1) {
     const numerator = value * denominator;
-    if (Math.abs(numerator - Math.round(numerator)) < 1e-9) {
-      return fraction(Math.round(numerator), denominator);
+    const rounded = Math.round(numerator);
+    if (rounded !== 0 && Math.abs(numerator - rounded) < 1e-9) {
+      return fraction(rounded, denominator);
     }
   }
 

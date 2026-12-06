@@ -49,6 +49,23 @@ describe("parseUnitDimension", () => {
     expect(reduce("1/s")).toBe("1/s");
   });
 
+  it("treats a leading 1 as a dimensionless atom with normal operator order", () => {
+    expect(reduce("1/s")).toBe("1/s");
+    expect(reduce("1 / s")).toBe("1/s");
+    expect(reduce("(1/s)")).toBe("1/s");
+    expect(reduce("1")).toBe("dimensionless");
+    // Left to right, so this is m/s rather than 1/(s*m).
+    expect(reduce("1/s*m")).toBe("m/s");
+    expect(dimensionsEqual(parseUnitDimension("1/s*m"), parseUnitDimension("m/s"))).toBe(true);
+    // Parentheses still invert the whole product.
+    expect(reduce("1/(s*m)")).toBe("1/(m·s)");
+    expect(reduce("1/s^2")).toBe("1/s²");
+  });
+
+  it("rejects a leading number other than 1", () => {
+    expect(() => parseUnitDimension("2/s")).toThrow(/cannot start with a number/);
+  });
+
   it("treats radians and degrees as dimensionless", () => {
     expect(reduce("rad")).toBe("dimensionless");
     expect(reduce("deg")).toBe("dimensionless");
@@ -59,6 +76,22 @@ describe("parseUnitDimension", () => {
   it("accepts superscript and multiplication-sign input", () => {
     expect(reduce("m×s")).toBe("m·s");
     expect(reduce("m·s")).toBe("m·s");
+  });
+
+  it("rejects bare C and F because they are coulomb and farad", () => {
+    // The registry folds case, so allowing `c` and `f` as temperature aliases
+    // would report C = F as a dimension match.
+    for (const symbol of ["C", "c", "F", "f"]) {
+      expect(() => parseUnitDimension(symbol)).toThrow(/coulomb|farad/);
+    }
+    expect(() => parseUnitDimension("C/s")).toThrow(/coulomb/);
+    expect(() => parseUnitDimension("J/F")).toThrow(/farad/);
+  });
+
+  it("still accepts explicit Celsius and Fahrenheit forms", () => {
+    for (const unit of ["°C", "°F", "celsius", "fahrenheit", "degc", "degf"]) {
+      expect(reduce(unit)).toBe("K");
+    }
   });
 
   it("rejects unknown units", () => {
@@ -73,8 +106,20 @@ describe("parseUnitDimension", () => {
   });
 
   it("rejects a unit string with too many tokens", () => {
-    const unit = Array.from({ length: MAX_UNIT_EXPRESSION_TOKENS + 1 }, () => "m").join("*");
-    expect(() => parseUnitDimension(unit)).toThrow(/at most/);
+    // Each term and each `*` separator is a token, so 17 one-character terms
+    // are 33 characters and 33 tokens. Keeping it under the 64-character limit
+    // is what proves the token guard itself rejects it.
+    const terms = 17;
+    const unit = Array.from({ length: terms }, () => "m").join("*");
+    expect(unit.length).toBe(2 * terms - 1);
+    expect(unit.length).toBeLessThanOrEqual(MAX_UNIT_EXPRESSION_LENGTH);
+    expect(2 * terms - 1).toBeGreaterThan(MAX_UNIT_EXPRESSION_TOKENS);
+    expect(() => parseUnitDimension(unit)).toThrow(`at most ${MAX_UNIT_EXPRESSION_TOKENS} tokens`);
+  });
+
+  it("rejects a unit string that is too long before tokenizing", () => {
+    const unit = "m".repeat(MAX_UNIT_EXPRESSION_LENGTH + 1);
+    expect(() => parseUnitDimension(unit)).toThrow(/characters/);
   });
 
   it("rejects a fractional exponent with a zero denominator", () => {
@@ -163,6 +208,13 @@ describe("dimensionOfNode", () => {
 
   it("rejects a variable dimension exponent", () => {
     expect(() => dimensionOf("x^m", ["x", "m"])).toThrow(/constant/);
+  });
+
+  it("never rounds a nonzero exponent down to zero", () => {
+    // x^1e-12 = 1 passes numerically for x = 1, but reducing the exponent to
+    // zero would claim both sides are dimensionless.
+    expect(() => dimensionOf("x^1e-12", ["x"])).toThrow(/whole-number or simple fractional/);
+    expect(() => dimensionOf("x^0.0000001", ["x"])).toThrow(/whole-number or simple fractional/);
   });
 
   it("rejects a fractional exponent that is not simple", () => {

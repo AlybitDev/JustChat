@@ -17,7 +17,7 @@ import {
 const CONVERT_UNITS_DESCRIPTION = [
   "Convert a measured value between units of the same dimension using the app's fixed unit registry.",
   "Use this instead of doing the conversion arithmetic yourself.",
-  "Unit names and symbols are case-insensitive, for example m, km, cm, mm, in, ft, mi, kg, g, lb, s, min, h, K, celsius, fahrenheit, L, mL, m/s, km/h, mph, J, cal, kWh, Pa, atm, psi, N, W, Hz, rad, and deg.",
+  "Unit names and symbols are case-insensitive, for example m, km, cm, mm, in, ft, mi, kg, g, lb, s, min, h, K, celsius, fahrenheit, L, mL, m/s, km/h, mph, J, cal, kWh, Pa, atm, psi, N, W, Hz, rad, and deg. Write °C or °F for temperature; bare C and F mean coulomb and farad and are not supported.",
   "Temperature conversions handle offsets. Values below absolute zero are rejected.",
   "Set significantFigures to round the result for display. Omit it for general precision.",
   `Call at most ${MAX_UNIT_RESULTS_PER_MESSAGE} unit or significant-figure tools per answer in total.`,

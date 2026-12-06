@@ -107,19 +107,12 @@ const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
 
   // Temperature. Kelvin is (numerator * value + offset) / denominator.
   temperature("K", 1n, 0n, 1n, ["kelvin", "kelvins", "k"]),
-  temperature("°C", 100n, 27_315n, 100n, [
-    "celsius",
-    "degree celsius",
-    "degrees celsius",
-    "degc",
-    "c",
-  ]),
+  temperature("°C", 100n, 27_315n, 100n, ["celsius", "degree celsius", "degrees celsius", "degc"]),
   temperature("°F", 500n, 229_835n, 900n, [
     "fahrenheit",
     "degree fahrenheit",
     "degrees fahrenheit",
     "degf",
-    "f",
   ]),
 
   // Area

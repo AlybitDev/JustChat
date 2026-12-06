@@ -28,6 +28,32 @@ function normalizeZero(value: number): number {
 }
 
 /**
+ * Normalize one variable name and reject every name the checks cannot use.
+ * Exported so the physics unit map is keyed by exactly the same rule as the
+ * substituted values instead of a second copy of this logic.
+ */
+export function normalizeCheckVariableName(rawName: string): string {
+  const name = rawName.trim().toLowerCase();
+  if (name.length === 0) {
+    throw new CheckVariableError("Variable names cannot be empty.");
+  }
+  if (name.length > MAX_CHECK_VARIABLE_NAME_LENGTH) {
+    throw new CheckVariableError(
+      `Variable names can use at most ${MAX_CHECK_VARIABLE_NAME_LENGTH} characters.`,
+    );
+  }
+  if (RESERVED_OBJECT_NAMES.has(name)) {
+    throw new CheckVariableError(`Variable name "${name}" is reserved.`);
+  }
+  if (isReservedVariableName(name)) {
+    throw new CheckVariableError(
+      `Variable name "${name}" is reserved by a function or constant. Use a different name.`,
+    );
+  }
+  return name;
+}
+
+/**
  * Normalize a variable record into sorted assignments. Names are trimmed,
  * lowercased, reserved names rejected, duplicates rejected, and the count and
  * length limits enforced. Returns `name -> value` in the same order so callers
@@ -51,20 +77,7 @@ export function normalizeCheckVariables(variables: Readonly<Record<string, numbe
       throw new CheckVariableError("Variable values must be finite numbers.");
     }
 
-    const name = rawName.trim().toLowerCase();
-    if (name.length > MAX_CHECK_VARIABLE_NAME_LENGTH) {
-      throw new CheckVariableError(
-        `Variable names can use at most ${MAX_CHECK_VARIABLE_NAME_LENGTH} characters.`,
-      );
-    }
-    if (RESERVED_OBJECT_NAMES.has(name)) {
-      throw new CheckVariableError(`Variable name "${name}" is reserved.`);
-    }
-    if (isReservedVariableName(name)) {
-      throw new CheckVariableError(
-        `Variable name "${name}" is reserved by a function or constant. Use a different name.`,
-      );
-    }
+    const name = normalizeCheckVariableName(rawName);
     if (seen.has(name)) {
       throw new CheckVariableError(`Duplicate variable name: ${name}.`);
     }

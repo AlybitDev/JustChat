@@ -4,7 +4,11 @@
  * vector, or operation, and the app computes the result.
  */
 
-import { CheckVariableError, normalizeCheckVariables } from "@/lib/math/check-variables";
+import {
+  CheckVariableError,
+  normalizeCheckVariableName,
+  normalizeCheckVariables,
+} from "@/lib/math/check-variables";
 import {
   DimensionError,
   dimensionOfNode,
@@ -282,7 +286,7 @@ export function checkDimension(input: DimensionCheckInput): DimensionCheckResult
     relativeDifference: Object.is(relativeDifference, -0) ? 0 : relativeDifference,
     variables: values,
     verified,
-    dimensionAnalysis: analyzeDimensions(input, left.root, right.root, left.source, right.source),
+    dimensionAnalysis: analyzeDimensions(input, values, left.root, right.root),
   };
 }
 
@@ -297,18 +301,29 @@ export function checkDimension(input: DimensionCheckInput): DimensionCheckResult
  */
 function analyzeDimensions(
   input: DimensionCheckInput,
+  values: Readonly<Record<string, number>>,
   leftRoot: ExpressionNode,
   rightRoot: ExpressionNode,
-  leftSource: string,
-  rightSource: string,
 ): DimensionAnalysis | null {
   if (Object.keys(input.units).length === 0) return null;
 
   const resolvedUnits: Record<string, string> = {};
   const variableDimensions = new Map<string, Dimension>();
+  const seen = new Set<string>();
 
   for (const [rawName, rawUnit] of Object.entries(input.units)) {
-    const name = rawName.trim().toLowerCase();
+    let name: string;
+    try {
+      name = normalizeCheckVariableName(rawName);
+    } catch (error) {
+      if (error instanceof CheckVariableError) throw new PhysicsError(error.message);
+      throw error;
+    }
+    if (seen.has(name)) {
+      throw new PhysicsError(`Two units were supplied for ${name}.`);
+    }
+    seen.add(name);
+
     try {
       resolvedUnits[name] = rawUnit.trim();
       variableDimensions.set(name, parseUnitDimension(rawUnit));
@@ -318,6 +333,16 @@ function analyzeDimensions(
       }
       throw error;
     }
+  }
+
+  // A partial map would compare only the terms that happen to have units, so
+  // require a unit for every substituted value. The tool schema enforces this
+  // too, but direct callers do not pass through it.
+  const missing = Object.keys(values).filter((name) => !variableDimensions.has(name));
+  if (missing.length > 0) {
+    throw new PhysicsError(
+      `Supply a unit for every variable; missing ${missing.join(", ")}. Omit units entirely for a numeric-only check.`,
+    );
   }
 
   let leftDimension: Dimension;
@@ -331,11 +356,6 @@ function analyzeDimensions(
     }
     throw error;
   }
-
-  // The stored source strings are the trimmed expressions, matching the numeric
-  // fields above.
-  void leftSource;
-  void rightSource;
 
   return {
     left: formatDimension(leftDimension),

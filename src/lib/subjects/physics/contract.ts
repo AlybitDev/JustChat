@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 
-import { MAX_CHECK_VARIABLES } from "@/lib/math/check-variables";
+import { MAX_CHECK_VARIABLES, normalizeCheckVariableName } from "@/lib/math/check-variables";
 import { MAX_UNIT_EXPRESSION_LENGTH } from "@/lib/math/dimension";
 
 export const PHYSICS_RESULT_VERSION = 1;
@@ -160,12 +160,26 @@ export const dimensionCheckInputSchema = z
   })
   .strict()
   .superRefine((value, context) => {
-    const unitNames = new Set(Object.keys(value.units));
-    if (unitNames.size === 0) return;
+    if (Object.keys(value.units).length === 0) return;
 
-    // A partial unit map would silently compare only some terms, so require an
-    // exact match with the substituted variable names.
-    const variableNames = new Set(Object.keys(value.variables));
+    // Normalize both sides with the one variable-name rule, so `X` and `x` are
+    // the same variable here exactly as they are during evaluation.
+    const normalize = (names: string[]) => {
+      const normalized = new Set<string>();
+      for (const name of names) {
+        try {
+          normalized.add(normalizeCheckVariableName(name));
+        } catch {
+          // The record key schema already reports invalid names; skip here so
+          // one problem does not produce duplicate issues.
+        }
+      }
+      return normalized;
+    };
+
+    const variableNames = normalize(Object.keys(value.variables));
+    const unitNames = normalize(Object.keys(value.units));
+
     const missing = [...variableNames].filter((name) => !unitNames.has(name));
     const extra = [...unitNames].filter((name) => !variableNames.has(name));
 
@@ -181,6 +195,13 @@ export const dimensionCheckInputSchema = z
         code: "custom",
         path: ["units"],
         message: `These units name no substituted variable: ${extra.join(", ")}`,
+      });
+    }
+    if (unitNames.size !== Object.keys(value.units).length) {
+      context.addIssue({
+        code: "custom",
+        path: ["units"],
+        message: "Two unit keys resolve to the same variable name",
       });
     }
   });

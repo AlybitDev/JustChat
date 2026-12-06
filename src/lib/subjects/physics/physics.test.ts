@@ -253,6 +253,41 @@ describe("checkDimension", () => {
     ).toThrow(/reserved/);
   });
 
+  it("rejects a partial unit map when called directly, not only through the schema", () => {
+    // y is substituted but never referenced, so without this guard the check
+    // would report a dimension verdict computed from x alone.
+    expect(() =>
+      checkDimension({
+        left: "x",
+        right: "x",
+        variables: { x: 2, y: 3 },
+        units: { x: "m" },
+      }),
+    ).toThrow(/Supply a unit for every variable; missing y/);
+  });
+
+  it("rejects two unit keys that normalize to the same variable", () => {
+    expect(() =>
+      checkDimension({
+        left: "x",
+        right: "x",
+        variables: { x: 2 },
+        units: { x: "m", X: "s" },
+      }),
+    ).toThrow(/Two units were supplied for x/);
+  });
+
+  it("rejects bare C and F as temperature units", () => {
+    expect(() =>
+      checkDimension({
+        left: "a",
+        right: "b",
+        variables: { a: 1, b: 1 },
+        units: { a: "C", b: "F" },
+      }),
+    ).toThrow(/coulomb|farad/);
+  });
+
   it("rejects an unknown unit instead of guessing", () => {
     expect(() =>
       checkDimension({
@@ -376,6 +411,29 @@ describe("checkDimension", () => {
         right: "m",
         variables: { m: 1 },
         units: { m: "kg", z: "m" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("matches unit keys by normalized variable name", () => {
+    // `X` and `x` are the same variable during evaluation, so the unit map
+    // must be matched the same way rather than reporting a false mismatch.
+    expect(
+      dimensionCheckInputSchema.safeParse({
+        left: "X",
+        right: "X",
+        variables: { X: 2 },
+        units: { x: "m" },
+      }).success,
+    ).toBe(true);
+
+    // Two unit keys that normalize to one name would silently overwrite.
+    expect(
+      dimensionCheckInputSchema.safeParse({
+        left: "x",
+        right: "x",
+        variables: { x: 2 },
+        units: { x: "m", X: "s" },
       }).success,
     ).toBe(false);
   });
