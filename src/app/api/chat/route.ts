@@ -45,14 +45,13 @@ import { getMaterialToolResultBudget, MATERIAL_TOOL_MAX_STEPS } from "@/lib/stud
 import { courseHasMaterials } from "@/lib/study/materials";
 import { createCourseMaterialTools, trimToolStepMessages } from "@/lib/study/material-tools";
 import { DEFAULT_STUDY_MODE, type StudyMode } from "@/lib/study/modes";
-import { createMathPack } from "@/lib/subjects/math/pack";
-import { createPhysicsPack } from "@/lib/subjects/physics/pack";
+import { createSubjectPacks } from "@/lib/subjects/registry";
 import {
   MAX_PHYSICS_RESULTS_PER_MESSAGE,
   type DimensionCheckResult,
   type VectorResult,
 } from "@/lib/subjects/physics/contract";
-import { combineSubjectToolPacks, type SubjectToolPack } from "@/lib/subjects/types";
+import { combineSubjectToolPacks } from "@/lib/subjects/types";
 import type { MessageCitation } from "@/types/chat";
 import {
   chatSchema,
@@ -383,9 +382,10 @@ export async function POST(request: Request) {
     // Each subject pack owns its tools and prompt rules. Packs are additive;
     // the math pack needs only model tool support and the shared context
     // budget because it reads no private material.
-    const subjectPacks: SubjectToolPack[] = [
-      createMathPack(
-        {
+    const subjectPacks = createSubjectPacks({
+      math: {
+        available: mathToolsEnabled,
+        options: {
           onPlotCreated: (plot) => {
             if (createdPlots.length < MAX_PLOTS_PER_MESSAGE) createdPlots.push(plot);
           },
@@ -401,10 +401,12 @@ export async function POST(request: Request) {
             }
           },
         },
-        mathToolsEnabled,
-      ),
-      createPhysicsPack(
-        {
+      },
+      physics: {
+        // The physics pack needs model tool support, the deployment gate, and
+        // the same shared context reserve the math tools use.
+        available: mathToolsEnabled && settings.physicsPackEnabled,
+        options: {
           onVectorCreated: (result) => {
             if (createdPhysics.length < MAX_PHYSICS_RESULTS_PER_MESSAGE)
               createdPhysics.push(result);
@@ -414,11 +416,8 @@ export async function POST(request: Request) {
               createdPhysics.push(result);
           },
         },
-        // The physics pack needs model tool support, the deployment gate, and
-        // the same shared context reserve the math tools use.
-        mathToolsEnabled && settings.physicsPackEnabled,
-      ),
-    ];
+      },
+    });
     const combined = combineSubjectToolPacks(subjectPacks);
     const tools = { ...(materialTools ?? {}), ...combined.tools };
     const hasTools = Object.keys(tools).length > 0;
