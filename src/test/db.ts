@@ -20,9 +20,23 @@ const TEST_EMAIL_PREFIX = "justchat-integration-";
 const MIGRATIONS_FOLDER = fileURLToPath(new URL("../../drizzle", import.meta.url));
 
 /**
- * Read and validate the test database URL. Requiring "test" in the database
- * name is a deliberate guard: a mistyped variable must not point the suite at
- * a developer or production database.
+ * The database postgres.js will actually open, not only the URL path. A query
+ * parameter such as `?database=justchat` overrides the path, so checking the
+ * pathname alone would let the suite migrate the wrong database.
+ *
+ * postgres.js also falls back to `PGDATABASE`; the caller must clear it so this
+ * value is the effective one.
+ */
+function effectiveDatabaseName(parsed: URL): string {
+  const override = parsed.searchParams.get("database") ?? parsed.searchParams.get("db");
+  const fromPath = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+  return (override ?? fromPath).trim();
+}
+
+/**
+ * Read and validate the test database URL. Requiring "test" in the effective
+ * database name is a deliberate guard: a mistyped variable or a query override
+ * must not point the suite at a developer or production database.
  */
 export function getTestDatabaseUrl(): string | null {
   const raw = process.env[TEST_DATABASE_ENV]?.trim();
@@ -37,8 +51,16 @@ export function getTestDatabaseUrl(): string | null {
   if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") {
     throw new Error(`${TEST_DATABASE_ENV} must use the postgres or postgresql protocol.`);
   }
+  if (process.env.PGDATABASE) {
+    throw new Error(
+      `Unset PGDATABASE before running integration tests; it can override the database in ${TEST_DATABASE_ENV}.`,
+    );
+  }
 
-  const databaseName = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+  const databaseName = effectiveDatabaseName(parsed);
+  if (!databaseName) {
+    throw new Error(`${TEST_DATABASE_ENV} must name a database.`);
+  }
   if (!/test/i.test(databaseName)) {
     throw new Error(
       `${TEST_DATABASE_ENV} points at database "${databaseName}", which does not look like a test database. ` +
@@ -47,6 +69,20 @@ export function getTestDatabaseUrl(): string | null {
   }
 
   return raw;
+}
+
+/**
+ * Last-resort check after connecting. The URL guard covers the common cases;
+ * this catches a server-side default or another override before any fixture or
+ * migration runs.
+ */
+async function assertConnectedDatabase(client: postgres.Sql): Promise<void> {
+  const [row] = await client<[{ name: string }]>`select current_database() as name`;
+  if (!row || !/test/i.test(row.name)) {
+    throw new Error(
+      `Refusing to run integration tests against database "${row?.name ?? "unknown"}"; the name must contain "test".`,
+    );
+  }
 }
 
 /**
@@ -59,6 +95,7 @@ export async function prepareTestDatabase(url: string): Promise<void> {
 
   const client = postgres(url, { max: 1 });
   try {
+    await assertConnectedDatabase(client);
     await client.unsafe("select pg_advisory_lock(hashtext('justchat-integration-migrations'))");
     await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
   } finally {
