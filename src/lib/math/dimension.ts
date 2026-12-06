@@ -148,7 +148,7 @@ export function multiplyDimensions(left: Dimension, right: Dimension): Dimension
   });
 }
 
-export function divideDimensions(left: Dimension, right: Dimension): Dimension {
+function divideDimensions(left: Dimension, right: Dimension): Dimension {
   return makeDimension({
     mass: subtractFractions(left.mass, right.mass),
     length: subtractFractions(left.length, right.length),
