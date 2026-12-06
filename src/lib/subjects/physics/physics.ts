@@ -5,10 +5,24 @@
  */
 
 import { CheckVariableError, normalizeCheckVariables } from "@/lib/math/check-variables";
+import {
+  DimensionError,
+  dimensionOfNode,
+  dimensionsEqual,
+  formatDimension,
+  parseUnitDimension,
+  type Dimension,
+} from "@/lib/math/dimension";
 import { EQUATION_CHECK_TOLERANCE } from "@/lib/math/equation-check";
-import { compileExpression, ExpressionError, type CompiledExpression } from "@/lib/math/expression";
+import {
+  compileExpression,
+  ExpressionError,
+  parseExpressionTree,
+  type CompiledExpression,
+} from "@/lib/math/expression";
 import {
   MAX_VECTOR_DIMENSION,
+  type DimensionAnalysis,
   type DimensionCheckInput,
   type DimensionCheckResult,
   type PhysicsResult,
@@ -265,7 +279,70 @@ export function checkDimension(input: DimensionCheckInput): DimensionCheckResult
     relativeDifference: Object.is(relativeDifference, -0) ? 0 : relativeDifference,
     variables: values,
     verified,
+    dimensionAnalysis: analyzeDimensions(input, left, right),
   };
+}
+
+/**
+ * Reduce both sides to base dimensions when the caller supplied a unit for
+ * every variable. Returns null for a numeric-only check so the stored result
+ * never claims a dimensional verdict it did not compute.
+ *
+ * A unit mismatch is not an error: the caller asked whether the relation holds,
+ * and "the sides have different dimensions" is a useful answer. Unknown units
+ * and malformed unit strings are errors, because guessing would be dishonest.
+ */
+function analyzeDimensions(
+  input: DimensionCheckInput,
+  left: CompiledExpression,
+  right: CompiledExpression,
+): DimensionAnalysis | null {
+  if (Object.keys(input.units).length === 0) return null;
+
+  const resolvedUnits: Record<string, string> = {};
+  const variableDimensions = new Map<string, Dimension>();
+
+  for (const [rawName, rawUnit] of Object.entries(input.units)) {
+    const name = rawName.trim().toLowerCase();
+    try {
+      resolvedUnits[name] = rawUnit.trim();
+      variableDimensions.set(name, parseUnitDimension(rawUnit));
+    } catch (error) {
+      if (error instanceof DimensionError) {
+        throw new PhysicsError(`The unit for ${name}: ${error.message}`);
+      }
+      throw error;
+    }
+  }
+
+  let leftDimension: Dimension;
+  let rightDimension: Dimension;
+  try {
+    leftDimension = dimensionOfNode(
+      parseExpressionTree(left.source, { variables: namedVariables(left) }).root,
+      variableDimensions,
+    );
+    rightDimension = dimensionOfNode(
+      parseExpressionTree(right.source, { variables: namedVariables(right) }).root,
+      variableDimensions,
+    );
+  } catch (error) {
+    if (error instanceof DimensionError) {
+      throw new PhysicsError(`The dimensions could not be checked: ${error.message}`);
+    }
+    throw error;
+  }
+
+  return {
+    left: formatDimension(leftDimension),
+    right: formatDimension(rightDimension),
+    consistent: dimensionsEqual(leftDimension, rightDimension),
+    units: resolvedUnits,
+  };
+}
+
+function namedVariables(expression: CompiledExpression): string[] {
+  return expression.variables.length > 0 ? [...expression.variables] : ["x"];
 }
 
 function compilePhysicsExpression(

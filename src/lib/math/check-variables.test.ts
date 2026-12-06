@@ -33,6 +33,15 @@ describe("normalizeCheckVariables", () => {
     expect(() => normalizeCheckVariables({ ["a".repeat(33)]: 1 })).toThrow(/at most 32/);
   });
 
+  it("rejects names reserved by a constant or function before evaluation", () => {
+    // `E` is a natural name for energy, but `e` is Euler's number. Rejecting it
+    // here gives a clear error instead of a failed evaluation later.
+    for (const name of ["e", "E", "pi", "tau", "log", "sin", "min", "round"]) {
+      expect(() => normalizeCheckVariables({ [name]: 1 })).toThrow(/reserved/);
+    }
+    expect(() => normalizeCheckVariables({ energy: 1, force: 2 })).not.toThrow();
+  });
+
   it("rejects reserved object names", () => {
     for (const name of ["__proto__", "constructor", "prototype"]) {
       expect(() => normalizeCheckVariables({ [name]: 1 })).toThrow(/reserved/);

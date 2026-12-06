@@ -589,6 +589,17 @@ function resolveUnit(raw: string, label: "from" | "to"): UnitDefinition {
 }
 
 /**
+ * Dimension of one registry unit symbol or alias, or null when the name is
+ * unknown. Deterministic analyzers use this so they never keep a second copy of
+ * the registry.
+ */
+export function findUnitDimension(raw: string): UnitDimension | null {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_UNIT_NAME_LENGTH) return null;
+  return UNIT_BY_ALIAS.get(normalizeUnitName(trimmed))?.dimension ?? null;
+}
+
+/**
  * Convert one value between units of the same dimension. Throws
  * `UnitMathError` for unknown units, mismatched dimensions, values below
  * absolute zero, and non-finite results.

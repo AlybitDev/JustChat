@@ -207,7 +207,8 @@ This document turns [ADR 0002](adr/0002-study-workspace.md) into shippable phase
 
 - [x] A shared `SubjectToolPack` interface, with the math tools moved behind it.
 - [x] **Physics:** vector resolution and arithmetic plus numeric dimension checks, gated by `app.physics_pack_enabled`.
-- [ ] **Physics:** kinematics graphs and dimensional analysis over the unit registry.
+- [x] **Physics:** dimensional analysis over the unit registry, reported alongside the numeric check.
+- [ ] **Physics:** kinematics graphs.
 - [ ] **Chemistry:** equation balancing and molar mass. Molecule rendering from SMILES is deferred until a reviewed renderer and its license are chosen.
 - [ ] **Biology:** labeled diagrams and image annotation.
 - [ ] **Languages:** conjugation drills, listening exercises, and vocabulary review using the same scheduler.

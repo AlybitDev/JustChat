@@ -7,7 +7,7 @@
  * could disagree about which values were actually substituted.
  */
 
-import { MAX_EXPRESSION_VARIABLES } from "@/lib/math/expression";
+import { isReservedVariableName, MAX_EXPRESSION_VARIABLES } from "@/lib/math/expression";
 
 export const MAX_CHECK_VARIABLE_NAME_LENGTH = 32;
 export const MAX_CHECK_VARIABLES = MAX_EXPRESSION_VARIABLES;
@@ -59,6 +59,11 @@ export function normalizeCheckVariables(variables: Readonly<Record<string, numbe
     }
     if (RESERVED_OBJECT_NAMES.has(name)) {
       throw new CheckVariableError(`Variable name "${name}" is reserved.`);
+    }
+    if (isReservedVariableName(name)) {
+      throw new CheckVariableError(
+        `Variable name "${name}" is reserved by a function or constant. Use a different name.`,
+      );
     }
     if (seen.has(name)) {
       throw new CheckVariableError(`Duplicate variable name: ${name}.`);

@@ -7,6 +7,7 @@
 import { z } from "zod";
 
 import { MAX_CHECK_VARIABLES } from "@/lib/math/check-variables";
+import { MAX_UNIT_EXPRESSION_LENGTH } from "@/lib/math/dimension";
 
 export const PHYSICS_RESULT_VERSION = 1;
 export const MAX_PHYSICS_RESULTS_PER_MESSAGE = 4;
@@ -135,7 +136,11 @@ export const dimensionCheckInputSchema = z
       })
       .optional()
       .default({}),
-    /** Unit string per expression variable, for example { "m": "kg", "g": "m/s^2" }. */
+    /**
+     * Unit per variable, for example { "m": "kg", "g": "m/s^2" }. Supplying a
+     * unit for every variable turns the numeric check into a dimensional
+     * analysis as well; supplying none keeps it numeric-only.
+     */
     units: z
       .record(
         z
@@ -145,14 +150,59 @@ export const dimensionCheckInputSchema = z
           .refine((name) => !/[^A-Za-z0-9_]/.test(name), {
             message: "Use letters, numbers, and underscores for variable names",
           }),
-        z.string().trim().min(1).max(64),
+        z.string().trim().min(1).max(MAX_UNIT_EXPRESSION_LENGTH),
       )
+      .refine((record) => Object.keys(record).length <= MAX_CHECK_VARIABLES, {
+        message: `At most ${MAX_CHECK_VARIABLES} units are supported`,
+      })
       .optional()
       .default({}),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    const unitNames = new Set(Object.keys(value.units));
+    if (unitNames.size === 0) return;
+
+    // A partial unit map would silently compare only some terms, so require an
+    // exact match with the substituted variable names.
+    const variableNames = new Set(Object.keys(value.variables));
+    const missing = [...variableNames].filter((name) => !unitNames.has(name));
+    const extra = [...unitNames].filter((name) => !variableNames.has(name));
+
+    if (missing.length > 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["units"],
+        message: `Supply a unit for every variable; missing ${missing.join(", ")}`,
+      });
+    }
+    if (extra.length > 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["units"],
+        message: `These units name no substituted variable: ${extra.join(", ")}`,
+      });
+    }
+  });
 
 export type DimensionCheckInput = z.infer<typeof dimensionCheckInputSchema>;
+
+/**
+ * Dimensional analysis of the two sides. `consistent` is true only when the
+ * app derived matching base dimensions from the supplied units; `left` and
+ * `right` are the reduced dimensions, and `null` means no units were supplied.
+ */
+export const dimensionAnalysisSchema = z
+  .object({
+    left: z.string().min(1).max(120),
+    right: z.string().min(1).max(120),
+    consistent: z.boolean(),
+    /** Units the app actually resolved, keyed by normalized variable name. */
+    units: z.record(z.string().max(32), z.string().min(1).max(MAX_UNIT_EXPRESSION_LENGTH)),
+  })
+  .strict();
+
+export type DimensionAnalysis = z.infer<typeof dimensionAnalysisSchema>;
 
 /**
  * A checked dimension result. `verified` is true only when the app proved the
@@ -170,6 +220,8 @@ export const dimensionCheckResultSchema = z
     relativeDifference: z.number().finite().min(0),
     variables: z.record(z.string().max(32), z.number().finite()),
     verified: z.boolean(),
+    /** Present only when the caller supplied a unit for every variable. */
+    dimensionAnalysis: dimensionAnalysisSchema.nullable().default(null),
   })
   .strict();
 

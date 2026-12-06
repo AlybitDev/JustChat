@@ -114,6 +114,12 @@ export type CompiledExpression = {
   evaluate: (values?: Readonly<Record<string, number>>) => number;
 };
 
+export type ParsedExpression = {
+  source: string;
+  variables: readonly string[];
+  root: ExpressionNode;
+};
+
 type Operator = "+" | "-" | "*" | "/" | "^";
 
 type Token =
@@ -125,7 +131,12 @@ type Token =
   | { type: "comma" }
   | { type: "end" };
 
-type ExpressionNode =
+/**
+ * Parsed syntax tree. Exported so deterministic analyzers, such as the physics
+ * dimension checker, can reuse the one parser instead of writing a second one.
+ * Evaluation still goes through `evaluateExpressionNode`.
+ */
+export type ExpressionNode =
   | { type: "number"; value: number }
   | { type: "variable"; name: string }
   | { type: "unary"; operator: "-"; operand: ExpressionNode }
@@ -480,6 +491,18 @@ function finiteResult(value: number): number {
   return value;
 }
 
+/**
+ * Evaluate a parsed node with supplied variable values. Exported so analyzers
+ * can evaluate constant subexpressions, such as a dimension exponent, without
+ * reimplementing arithmetic.
+ */
+export function evaluateExpressionNode(
+  node: ExpressionNode,
+  values: Readonly<Record<string, number>> = {},
+): number {
+  return finiteResult(evaluateNode(node, values));
+}
+
 function evaluateNode(node: ExpressionNode, values: Readonly<Record<string, number>>): number {
   switch (node.type) {
     case "number":
@@ -533,6 +556,15 @@ function evaluateNode(node: ExpressionNode, values: Readonly<Record<string, numb
   }
 }
 
+/**
+ * Names a variable may not use. Constants and functions share the identifier
+ * namespace, and `log` is reserved because its base is ambiguous. Exported so
+ * every deterministic check rejects the same names before evaluation.
+ */
+export function isReservedVariableName(name: string): boolean {
+  return name === "log" || CONSTANTS.has(name) || FUNCTIONS.has(name);
+}
+
 function normalizeVariables(variables: readonly string[]): readonly string[] {
   if (variables.length > MAX_EXPRESSION_VARIABLES) {
     throw new ExpressionError(`At most ${MAX_EXPRESSION_VARIABLES} variables are supported.`);
@@ -548,9 +580,7 @@ function normalizeVariables(variables: readonly string[]): readonly string[] {
     }
 
     const name = trimmedName.toLowerCase();
-    // `log` is intentionally unsupported because its base is ambiguous. Reserve
-    // it so a declared variable cannot turn `log(100)` into multiplication.
-    if (name === "log" || CONSTANTS.has(name) || FUNCTIONS.has(name)) {
+    if (isReservedVariableName(name)) {
       throw new ExpressionError(`Variable name "${name}" is reserved.`);
     }
     if (seen.has(name)) {
@@ -565,14 +595,13 @@ function normalizeVariables(variables: readonly string[]): readonly string[] {
 }
 
 /**
- * Compile a restricted expression once, then evaluate it with different
- * variable values. Throws `ExpressionError` for invalid syntax, unsupported
- * identifiers, limit violations, and non-finite results.
+ * Parse a restricted expression into its syntax tree. This is the single
+ * parser; `compileExpression` and deterministic analyzers both build on it.
  */
-export function compileExpression(
+export function parseExpressionTree(
   source: string,
   options: CompileExpressionOptions = {},
-): CompiledExpression {
+): ParsedExpression {
   if (source.length > MAX_EXPRESSION_LENGTH) {
     throw new ExpressionError(
       `The expression is too long. Use at most ${MAX_EXPRESSION_LENGTH} characters.`,
@@ -586,13 +615,27 @@ export function compileExpression(
 
   const variables = normalizeVariables(options.variables ?? DEFAULT_VARIABLES);
   const tokens = tokenize(trimmed);
-  const ast = parseTokens(tokens, new Set(variables));
+  const root = parseTokens(tokens, new Set(variables));
+
+  return { source: trimmed, variables, root };
+}
+
+/**
+ * Compile a restricted expression once, then evaluate it with different
+ * variable values. Throws `ExpressionError` for invalid syntax, unsupported
+ * identifiers, limit violations, and non-finite results.
+ */
+export function compileExpression(
+  source: string,
+  options: CompileExpressionOptions = {},
+): CompiledExpression {
+  const { root, variables, source: trimmed } = parseExpressionTree(source, options);
 
   return {
     source: trimmed,
     variables,
     evaluate(values = {}) {
-      return finiteResult(evaluateNode(ast, values));
+      return finiteResult(evaluateNode(root, values));
     },
   };
 }
