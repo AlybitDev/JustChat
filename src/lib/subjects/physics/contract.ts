@@ -6,6 +6,8 @@
 
 import { z } from "zod";
 
+import { MAX_CHECK_VARIABLES } from "@/lib/math/check-variables";
+
 export const PHYSICS_RESULT_VERSION = 1;
 export const MAX_PHYSICS_RESULTS_PER_MESSAGE = 4;
 export const MAX_VECTOR_COMPONENTS = 6;
@@ -128,6 +130,9 @@ export const dimensionCheckInputSchema = z
           }),
         z.number().finite(),
       )
+      .refine((record) => Object.keys(record).length <= MAX_CHECK_VARIABLES, {
+        message: `At most ${MAX_CHECK_VARIABLES} variables are supported`,
+      })
       .optional()
       .default({}),
     /** Unit string per expression variable, for example { "m": "kg", "g": "m/s^2" }. */

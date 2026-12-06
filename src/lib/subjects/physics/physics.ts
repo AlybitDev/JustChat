@@ -4,6 +4,7 @@
  * vector, or operation, and the app computes the result.
  */
 
+import { CheckVariableError, normalizeCheckVariables } from "@/lib/math/check-variables";
 import { EQUATION_CHECK_TOLERANCE } from "@/lib/math/equation-check";
 import { compileExpression, ExpressionError, type CompiledExpression } from "@/lib/math/expression";
 import {
@@ -30,30 +31,21 @@ export class PhysicsError extends Error {
   }
 }
 
-const RESERVED_VARIABLE_NAMES = new Set(["__proto__", "constructor", "prototype"]);
-
-/** Normalize variable names exactly as the numeric equation check does. */
+/**
+ * Reuse the equation check's variable rule rather than a second copy, so both
+ * checks agree on name normalization, the variable cap, and reserved names.
+ */
 function normalizeAssignments(variables: Readonly<Record<string, number>>): {
   values: Record<string, number>;
   names: string[];
 } {
-  const seen = new Set<string>();
-  const values: Record<string, number> = {};
-
-  for (const [rawName, value] of Object.entries(variables)) {
-    if (!Number.isFinite(value)) {
-      throw new PhysicsError("Variable values must be finite numbers.");
-    }
-    const name = rawName.trim().toLowerCase();
-    if (RESERVED_VARIABLE_NAMES.has(name)) {
-      throw new PhysicsError(`Variable name "${name}" is reserved.`);
-    }
-    if (seen.has(name)) throw new PhysicsError(`Duplicate variable name: ${name}.`);
-    seen.add(name);
-    values[name] = Object.is(value, -0) ? 0 : value;
+  try {
+    const { values, names } = normalizeCheckVariables(variables);
+    return { values, names };
+  } catch (error) {
+    if (error instanceof CheckVariableError) throw new PhysicsError(error.message);
+    throw error;
   }
-
-  return { values, names: [...seen].sort() };
 }
 
 const DEGREES_PER_RADIAN = 180 / Math.PI;

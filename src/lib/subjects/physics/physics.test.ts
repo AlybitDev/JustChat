@@ -222,6 +222,35 @@ describe("checkDimension", () => {
     );
   });
 
+  it("rejects the same variable sets the numeric equation check rejects", () => {
+    // Both checks share one normalizer, so these must agree exactly.
+    const cases: Array<Record<string, number>> = [
+      { x: 1, " X ": 2 },
+      { __proto__: 1 },
+      Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`v${index}`, index])),
+      { x: Number.NaN },
+    ];
+    for (const variables of cases) {
+      const equationRejected = (() => {
+        try {
+          createEquationCheck({ left: "1", right: "1", variables });
+          return false;
+        } catch {
+          return true;
+        }
+      })();
+      const dimensionRejected = (() => {
+        try {
+          checkDimension({ left: "1", right: "1", variables, units: {} });
+          return false;
+        } catch {
+          return true;
+        }
+      })();
+      expect(dimensionRejected).toBe(equationRejected);
+    }
+  });
+
   it("rejects padded variable keys instead of silently dropping a value", () => {
     expect(
       dimensionCheckInputSchema.safeParse({
